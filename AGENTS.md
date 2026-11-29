@@ -32,6 +32,7 @@ pass-through tools.
 | `npm run check <stage>` | one stage: `lint`, `typecheck`, `bundle`, `unit`, `host`, `pack`, `kit` |
 | `npm run bundle` | builds the committed `dist/index.js` from `src/index.ts` |
 | `npx plugin-kit docs` | regenerates the generated doc sections from the manifest |
+| `mkdocs build --strict` | builds the docs site, as CI's `docs` job does; install `docs/requirements.txt` first |
 | `npx plugin-kit record --account <alias>` | redacts a recorded `fixtures/conformance.json`, and checks it with `--check` |
 | `npx plugin-kit release <version>` | checks and cuts the release tag; CI publishes it |
 
@@ -50,7 +51,8 @@ test/
   pack/                    the packed tarball installs and starts
   support/                 the deterministic two-alias provider and the fixture builder
 fixtures/conformance.json  the recorded two-account evidence the kit reads
-docs/                      capabilities, accounts, configuration, automations, architecture, security
+docs/                      the MkDocs site: getting started, guides, reference, development
+mkdocs.yml                 the site, on the Material theme
 skills/                    elevenlabs, elevenlabs-calls, elevenlabs-creative
 assets/                    icon.svg, icon-128.png, icon-256.png
 ```
