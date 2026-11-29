@@ -369,9 +369,9 @@ npm run check
 ```
 
 `npm run check` runs the whole gate: lint, typecheck, bundle and the committed-dist freshness check, the unit tests,
-the real 2.4.1 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate in the `ci`
-job, after the `docs` job builds this site with `mkdocs build --strict`. [CONTRIBUTING.md](CONTRIBUTING.md) has the pull
-request rules, the manifest-first order for a new capability and the release steps.
+the real 2.4.1 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate in the
+`check` job and builds this site in `docs`; the required `ci` check fails unless both succeed. [CONTRIBUTING.md](CONTRIBUTING.md)
+has the pull request rules, the manifest-first order for a new capability and the release steps.
 
 ## Release
 

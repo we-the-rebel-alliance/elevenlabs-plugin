@@ -1,15 +1,27 @@
 // The repository reads clean: the README has the standard's sections in order, every relative link resolves, the MkDocs
-// site is present and its nav points at real pages, and no legacy word is back. how-we-work/repository-style.md in
-// we-the-rebel-alliance/principles is the standard this holds.
+// site is present and its nav points at real pages, and the required CI check fails closed. how-we-work/repository-style.md
+// in we-the-rebel-alliance/principles is the standard this holds.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
+import { parse } from "yaml"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
 
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
+
+/** One workflow job, as the fields these tests hold are read from it. */
+interface Job {
+  readonly needs?: string | readonly string[]
+  readonly if?: string
+  readonly "runs-on"?: string
+  readonly steps?: readonly { readonly run?: string; readonly uses?: string }[]
+}
+
+/** A workflow file, from `yaml`, so a guard is read at the job's level and never a step's. */
+const workflow = (path: string): { readonly jobs: Readonly<Record<string, Job>> } => parse(read(path)) as { readonly jobs: Readonly<Record<string, Job>> }
 
 /** The first capture of every match, never undefined. */
 const capture = (text: string, pattern: RegExp): string[] => [...text.matchAll(pattern)].map((match) => match[1] ?? "")
@@ -79,3 +91,30 @@ describe("the docs site", () => {
     expect(requirements.filter((line) => !line.includes("=="))).toEqual([])
   })
 })
+
+describe("the CI workflows", () => {
+  test("the required ci check runs always and fails unless check and docs succeeded", () => {
+    const { jobs } = workflow(".github/workflows/ci.yml")
+    const ci = jobs.ci
+    expect(ci?.if).toBe("always()")
+    expect(ci?.needs).toEqual(["check", "docs"])
+    const script = (ci?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(script).toMatch(/test "\$\{\{ needs\.check\.result \}\}" = "success"/)
+    expect(script).toMatch(/test "\$\{\{ needs\.docs\.result \}\}" = "success"/)
+  })
+
+  test("the gate and the site build are their own jobs", () => {
+    const { jobs } = workflow(".github/workflows/ci.yml")
+    expect(jobs.check?.steps?.some((step) => step.run === "npm run check")).toBe(true)
+    expect(jobs.docs?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.docs?.steps?.some((step) => step.run?.includes("mkdocs build --strict"))).toBe(true)
+  })
+
+  test("the Pages deploy is held to a push to master on the deploy job itself", () => {
+    const { jobs } = workflow(".github/workflows/docs.yml")
+    const deploy = jobs.deploy
+    expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@"))).toBe(true)
+  })
+})
+
