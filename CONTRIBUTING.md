@@ -19,7 +19,8 @@ npm run check unit     # one stage
 
 Stages: `lint`, `typecheck`, `bundle`, `unit`, `host`, `pack`, `kit`. The `bundle` stage rewrites the committed `dist/index.js`; commit it with any source change. CI fails when it is stale. `pack` builds and installs the tarball in a temp project;
 `kit` is `plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). The same list is the `ci`
-job.
+job, which also needs CI's `docs` job: `mkdocs build --strict` with the pinned `docs/requirements.txt`. [docs/development/testing.md](docs/development/testing.md)
+has each suite.
 
 ## The manifest
 

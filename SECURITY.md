@@ -21,4 +21,4 @@ Report privately through GitHub's private vulnerability reporting on
   `mediaRoot` only.
 - Nothing else leaves the machine; there is no telemetry and no second API client.
 
-`docs/security.md` has the full account, including scopes, redaction and the access levels.
+`docs/guides/security.md` has the full account, including scopes, redaction and the access levels.
