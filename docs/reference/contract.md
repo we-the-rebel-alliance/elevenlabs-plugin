@@ -1,0 +1,44 @@
+# Contract
+
+This repository holds the OpenCode plugin for ElevenLabs' hosted MCP server and nothing else: the manifest, the
+classification of the vendor's 245 tools, four methods of the plugin's own, the conversations source and its list
+snapshot, its skills and the committed bundle. The five lines below say where that work ends.
+
+## For
+
+A person who runs an ElevenLabs workspace and works in OpenCode. The plugin brings the vendor's voice and chat agents,
+the calls they took, and generated speech, images and video into the session, with one alias and one sign-in per
+workspace and any of the five regions.
+
+## Not for
+
+The OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses the plugin,
+ElevenLabs runs its MCP server and API, and `plugin-contract` holds the contract this repository builds on. This
+repository holds no host code, no app code and no vendor code.
+
+## Publishes
+
+A tag `v0.0.0` creates a GitHub Release, not an npm package. The release carries:
+
+| Artefact | What it is, with its version |
+| --- | --- |
+| `we-the-rebel-alliance-elevenlabs-plugin-0.0.0.tgz` | the npm package at version `0.0.0`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
+| `conformance.json` | the plugin-kit conformance report against OpenCode 2.4.1 and `plugin-contract` `v0.0.0` |
+| `SHA256SUMS` | the SHA-256 digest of each file above |
+
+Nothing is published to npm. The tag is the release a consumer installs.
+
+## Consumes
+
+- **`plugin-contract` `v0.0.0`**, commit `f7f0e011f6c036766e721ead9d4d902587e04c44`, as a devDependency and bundled
+  into `dist/index.js` with its own dependencies, so the package has no runtime dependency.
+- **`@opencode/plugin` and `@opencode/sdk` `2.4.1`**, pinned as devDependencies. The host supplies `@opencode/plugin`
+  at runtime, and the bundle leaves it external.
+- **ElevenLabs' hosted MCP server**, at its `global`, `us`, `eu`, `in` and `sg` endpoints. The endpoint is a `v1` API,
+  and the seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`; the vendor's server carries no version the
+  plugin pins.
+
+## Run by
+
+The OpenCode hosts that install it: a person's OpenCode, which adds the release tag, and the app's OpenCode host in
+`app`. `deploy` does not run it.

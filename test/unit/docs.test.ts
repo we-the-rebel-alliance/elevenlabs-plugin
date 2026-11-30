@@ -8,7 +8,8 @@ import { describe, expect, test } from "vitest"
 import { parse } from "yaml"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
@@ -31,6 +32,18 @@ function prose(text: string): string {
   return text.replace(/```.*?```/gs, "").replace(/`[^`\n]*`/g, "")
 }
 
+/** The five `**Label:**` lines of a `## Contract` section, by label; an absent line reads as empty. */
+function contractLines(text: string): Map<string, string> {
+  const section = text.split(/^## /m).find((part) => /^Contract[ \t]*\r?\n/.test(part)) ?? ""
+  const body = section.slice(section.indexOf("\n") + 1)
+  return new Map(
+    CONTRACT.map((label) => {
+      const line = new RegExp(`^\\s*[-*]\\s+\\*\\*${label}:\\*\\*(.*)$`, "m").exec(body)
+      return [label, line?.[1]?.trim() ?? ""]
+    }),
+  )
+}
+
 /** Every page the standard reads for its words and its links. */
 function pages(): string[] {
   const files = ["README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md"]
@@ -51,6 +64,11 @@ describe("the README's sections", () => {
     const at = SECTIONS.map((section) => heads.findIndex((head) => head.startsWith(section.toLowerCase())))
     expect(at, `README.md sections: ${heads.join(", ")}`).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+
+  test("the contract holds its five lines, each with text", () => {
+    const lines = contractLines(read("README.md"))
+    for (const label of CONTRACT) expect(lines.get(label), `**${label}:**`).not.toBe("")
   })
 
   test("the licence heading is spelled the British way", () => {
@@ -89,6 +107,19 @@ describe("the docs site", () => {
       .filter((line) => line.trim() !== "" && !line.startsWith("#"))
     expect(requirements.length).toBeGreaterThan(0)
     expect(requirements.filter((line) => !line.includes("=="))).toEqual([])
+  })
+
+  test("the contract page states the five lines under Reference", () => {
+    const page = read("docs/reference/contract.md")
+    const sections = page.split(/^## /m).slice(1)
+    const labels = sections.map((section) => section.split("\n", 1)[0]?.trim() ?? "")
+    expect(labels).toEqual(CONTRACT)
+    for (const section of sections) expect(section.split("\n").slice(1).join("\n").trim()).not.toBe("")
+
+    const site = read("mkdocs.yml")
+    const nav = site.slice(site.indexOf("\nnav:\n"))
+    const reference = nav.slice(nav.indexOf("  - Reference:"), nav.indexOf("  - Development:"))
+    expect(reference).toContain("Contract: reference/contract.md")
   })
 })
 

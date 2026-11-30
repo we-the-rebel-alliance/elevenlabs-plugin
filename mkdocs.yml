@@ -109,6 +109,7 @@ nav:
       - Spending: guides/spending.md
       - Security: guides/security.md
   - Reference:
+      - Contract: reference/contract.md
       - Capabilities: capabilities.md
       - Errors: reference/errors.md
   - Development:
