@@ -25,8 +25,8 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
 - **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
   the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
-- **Publishes:** a GitHub Release at tag `v0.0.0`, carrying the npm tarball
-  `we-the-rebel-alliance-elevenlabs-plugin-0.0.0.tgz` (package version `0.0.0`, `capabilities` schema version `1`,
+- **Publishes:** a GitHub Release at tag `v0.0.1`, carrying the npm tarball
+  `we-the-rebel-alliance-elevenlabs-plugin-0.0.1.tgz` (package version `0.0.1`, `capabilities` schema version `1`,
   OpenCode host range `>=2.4.1 <2.5.0`), the plugin-kit `conformance.json` report against OpenCode 2.4.1, and
   `SHA256SUMS`. Nothing is published to npm.
 - **Consumes:** `plugin-contract` at `v0.0.0`, commit `f7f0e011f6c036766e721ead9d4d902587e04c44`, bundled into
@@ -56,7 +56,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 
 ```sh
 # install the plugin, then open OpenCode, run /connect and choose ElevenLabs
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.1
 opencode
 
 # ask: "Which of my agents spoke to callers this week, and what did they ask about?"
@@ -395,7 +395,7 @@ has the pull request rules, the manifest-first order for a new capability and th
 
 Releases are tags, not npm packages. A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with
 the version in `package.json` and `package-lock.json` and the `CHANGELOG.md` section. The owner runs
-`npx plugin-kit release 0.0.0` from `master` and pushes the tag; the release workflow checks that the tag names the
+`npx plugin-kit release 0.0.1` from `master` and pushes the tag; the release workflow checks that the tag names the
 version, runs the gate, packs the tarball with the conformance report and `SHA256SUMS`, and creates the GitHub Release.
 A consumer pins `github:we-the-rebel-alliance/elevenlabs-plugin#vX.Y.Z`.
 
