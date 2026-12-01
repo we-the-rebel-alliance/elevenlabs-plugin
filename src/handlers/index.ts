@@ -1,3 +1,4 @@
+import type { AccountTelemetryWiring } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Provider } from "../provider/elevenlabs.ts"
@@ -13,13 +14,15 @@ export interface HandlerDeps {
   readonly provider: Provider
   readonly hostVersion: string
   readonly accountProblems: readonly string[]
+  /** The account event log: the plugin's own data directory unless a caller names one, as a test does. */
+  readonly accountEvents?: AccountTelemetryWiring | undefined
   readonly now?: (() => number) | undefined
 }
 
 /** The one handler table the register wires every door from. Pass-through MCP tools have no handler. */
 export function createHandlers(deps: HandlerDeps): HandlerTable {
   return {
-    status: statusHandler(deps.manifest, deps.options, deps.provider, { hostVersion: deps.hostVersion, accountProblems: deps.accountProblems }),
+    status: statusHandler(deps.manifest, deps.options, deps.provider, { hostVersion: deps.hostVersion, accountProblems: deps.accountProblems }, deps.accountEvents),
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
     save_media: saveMediaHandler(deps.provider),
