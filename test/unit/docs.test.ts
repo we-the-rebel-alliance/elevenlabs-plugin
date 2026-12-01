@@ -1,7 +1,9 @@
 // The repository reads clean: the README has the standard's sections in order, every relative link resolves, the MkDocs
 // site is present and its nav points at real pages, and the required CI check fails closed. how-we-work/repository-style.md
 // in we-the-rebel-alliance/principles is the standard this holds.
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
@@ -26,6 +28,22 @@ const workflow = (path: string): { readonly jobs: Readonly<Record<string, Job>> 
 
 /** The first capture of every match, never undefined. */
 const capture = (text: string, pattern: RegExp): string[] => [...text.matchAll(pattern)].map((match) => match[1] ?? "")
+
+/** The `run` scripts of a workflow's steps, in order across its jobs. */
+function stepScripts(path: string): string[] {
+  return Object.values(workflow(path).jobs).flatMap((job) => (job.steps ?? []).map((step) => step.run ?? ""))
+}
+
+/** The first step script and trimmed line that match the pattern, with the script's place in the workflow. */
+function findLine(path: string, pattern: RegExp): { readonly at: number; readonly line: string } | undefined {
+  for (const [at, script] of stepScripts(path).entries()) {
+    for (const raw of script.split("\n")) {
+      const line = raw.trim()
+      if (pattern.test(line)) return { at, line }
+    }
+  }
+  return undefined
+}
 
 /** A page's text outside fenced code blocks and inline code, where an identifier may keep an old name. */
 function prose(text: string): string {
@@ -146,6 +164,41 @@ describe("the CI workflows", () => {
     const deploy = jobs.deploy
     expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
     expect(deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@"))).toBe(true)
+  })
+
+  test("the Release's SHA256SUMS names bare files, so sha256sum -c passes on a download", () => {
+    const write = findLine(".github/workflows/release.yml", /sha256sum\b.*> .*SHA256SUMS\)?$/)
+    if (write === undefined) throw new Error("release.yml writes no SHA256SUMS")
+    expect(write.line, "release.yml writes SHA256SUMS with a folder in each name").toBe(
+      "(cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)",
+    )
+    const check = findLine(".github/workflows/release.yml", /sha256sum -c SHA256SUMS\)?$/)
+    if (check === undefined) throw new Error("release.yml does not check SHA256SUMS")
+    expect(check.line, "release.yml checks SHA256SUMS somewhere else").toBe("(cd release && sha256sum -c SHA256SUMS)")
+    expect(check.at, "release.yml checks SHA256SUMS before it writes them").toBeGreaterThan(write.at)
+
+    // A download folder holds the files and the sums side by side, with no `release/` above them.
+    const work = mkdtempSync(join(tmpdir(), "release-sums-"))
+    const download = mkdtempSync(join(tmpdir(), "release-download-"))
+    try {
+      mkdirSync(join(work, "release"))
+      writeFileSync(join(work, "release", "elevenlabs-plugin-0.0.0.tgz"), "the tarball")
+      writeFileSync(join(work, "release", "conformance.json"), "{}\n")
+      execFileSync("bash", ["-c", `set -euo pipefail\n${write.line}\n${check.line}`], { cwd: work, stdio: "pipe" })
+      const sums = readFileSync(join(work, "release", "SHA256SUMS"), "utf8").trim().split("\n")
+      expect(sums.length, "SHA256SUMS does not name both release files").toBe(2)
+      for (const line of sums) {
+        const name = line.split(/\s+/).slice(1).join(" ")
+        expect(name, `SHA256SUMS names ${name}, not a file beside it`).toMatch(/^\.\/[^/]+$/)
+      }
+      for (const file of ["elevenlabs-plugin-0.0.0.tgz", "conformance.json", "SHA256SUMS"]) {
+        copyFileSync(join(work, "release", file), join(download, file))
+      }
+      execFileSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: download, stdio: "pipe" })
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+      rmSync(download, { recursive: true, force: true })
+    }
   })
 })
 
