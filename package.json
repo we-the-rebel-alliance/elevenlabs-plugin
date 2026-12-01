@@ -1934,6 +1934,9 @@
     "docs": "plugin-kit docs",
     "kit": "plugin-kit check"
   },
+  "overrides": {
+    "cross-spawn": "7.1.2"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@opencode/plugin": "2.4.1",
