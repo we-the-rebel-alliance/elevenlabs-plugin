@@ -2,9 +2,10 @@
 
 ## 0.0.2 (2026-12-01)
 
-- The plugin adopts plugin-contract v0.1.1: every call it handles writes one `plugin.read` or `plugin.commit` event into
-  the local log, and an alias that signs in, signs out or newly needs a sign-in writes `account.signed_in`,
-  `account.signed_out` or `account.needs_sign_in`, while a repeated state writes nothing.
+- The plugin adopts plugin-contract v0.1.1: every call it handles writes one event into the local log, `plugin.read` for
+  a read, `plugin.commit` for an act that ran and `plugin.refused` for a call that did not return; an alias that signs
+  in, signs out or newly needs a sign-in writes `account.signed_in`, `account.signed_out` or `account.needs_sign_in`,
+  while a repeated state writes nothing.
 - Each release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person
   downloads the Release into.
 - The development lockfile resolves `cross-spawn` 7.1.2, past GHSA-ghv9-86vm-4v8m, through the package's `overrides`.
