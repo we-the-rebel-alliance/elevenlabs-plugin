@@ -141,6 +141,34 @@ describe("the docs site", () => {
   })
 })
 
+describe("the release version", () => {
+  const { version } = JSON.parse(read("package.json")) as { version: string }
+
+  /** Every way a page names this repository's release: the install pin, the tarball and the command that cuts it. */
+  const INSTALL = /github:we-the-rebel-alliance\/elevenlabs-plugin#v(\d+\.\d+\.\d+)/g
+  const REFERENCES = [INSTALL, /elevenlabs-plugin-(\d+\.\d+\.\d+)\.tgz/g, /plugin-kit release (\d+\.\d+\.\d+)/g]
+
+  test("package.json, package-lock.json and the CHANGELOG name one version, which is the CHANGELOG's newest", () => {
+    const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> }
+    expect(lock.version).toBe(version)
+    expect(lock.packages[""]?.version).toBe(version)
+    const changelog = read("CHANGELOG.md")
+    expect(capture(changelog, /^## (\d+\.\d+\.\d+) /gm)[0]).toBe(version)
+  })
+
+  test("every page installs and names the version package.json carries, and at least one page installs it", () => {
+    const named = pages().flatMap((page) => REFERENCES.flatMap((pattern) => capture(read(page), pattern).map((found) => `${page}: ${found}`)))
+    expect(named.filter((found) => !found.endsWith(` ${version}`))).toEqual([])
+    expect(pages().flatMap((page) => capture(read(page), INSTALL))).toContain(version)
+  })
+
+  test("the bundle and the fixture, generated from the version, carry it too", () => {
+    expect(read("dist/index.js").split("\n").slice(0, 4).join("\n")).toContain(`// @we-the-rebel-alliance/elevenlabs-plugin ${version}.`)
+    const fixture = JSON.parse(read("fixtures/conformance.json")) as { events: { status: { version?: string } } }
+    expect(fixture.events.status.version).toBe(version)
+  })
+})
+
 describe("the CI workflows", () => {
   test("the required ci check runs always and fails unless check and docs succeeded", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")

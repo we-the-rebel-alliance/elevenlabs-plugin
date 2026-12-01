@@ -104,7 +104,7 @@ describe("status", () => {
     const answer = (await handlers.status!.run({}, fakeCall("work"))) as Record<string, unknown> & { accounts: { alias: string; state: string }[] }
     expect(answer).toMatchObject({
       name: "elevenlabs",
-      version: "0.0.1",
+      version: "0.0.2",
       host: { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
       state: "ready",
       unguardedAgents: [],
