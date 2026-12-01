@@ -7,10 +7,10 @@ without a build step.
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.1
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.2
 ```
 
-The tag is the release you install; `v0.0.1` is the latest. Run `opencode reload`, or restart OpenCode, after adding it.
+The tag is the release you install; `v0.0.2` is the latest. Run `opencode reload`, or restart OpenCode, after adding it.
 A Git install does not update by itself: to move to a newer release, remove the old entry and add the new tag.
 
 ## Sign in
@@ -29,7 +29,7 @@ One alias per workspace, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.1",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.2",
       "options": {
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } }
       }

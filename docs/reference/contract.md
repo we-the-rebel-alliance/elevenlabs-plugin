@@ -18,11 +18,11 @@ repository holds no host code, no app code and no vendor code.
 
 ## Publishes
 
-A tag `v0.0.1` creates a GitHub Release, not an npm package. The release carries:
+A tag `v0.0.2` creates a GitHub Release, not an npm package. The release carries:
 
 | Artefact | What it is, with its version |
 | --- | --- |
-| `we-the-rebel-alliance-elevenlabs-plugin-0.0.1.tgz` | the npm package at version `0.0.1`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
+| `we-the-rebel-alliance-elevenlabs-plugin-0.0.2.tgz` | the npm package at version `0.0.2`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
 | `conformance.json` | the plugin-kit conformance report against OpenCode 2.4.1 and `plugin-contract` `v0.0.0` |
 | `SHA256SUMS` | the SHA-256 digest of each file above |
 
