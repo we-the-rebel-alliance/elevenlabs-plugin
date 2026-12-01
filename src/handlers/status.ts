@@ -1,4 +1,4 @@
-import { accountStatuses, accountsOf, statusAnswer, STATUS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountStatuses, accountsOf, createAccountTelemetry, statusAnswer, STATUS_SCHEMA, type AccountTelemetryWiring } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { version } from "../manifest.ts"
@@ -13,9 +13,12 @@ export interface StatusInput {
 
 /**
  * `status`: the contract's whole answer from `statusAnswer`. The handler keeps no state between `register` and the
- * call: the generated rules and the agents they miss come from `call.unguardedAgents()`.
+ * call: the generated rules and the agents they miss come from `call.unguardedAgents()`. The one state it holds is the
+ * account recorder, built once for the handler's life, so an alias whose sign-in state has not changed writes no
+ * second event.
  */
-export function statusHandler(manifest: Manifest, options: Readonly<Record<string, unknown>>, provider: Provider, input: StatusInput): MethodHandler {
+export function statusHandler(manifest: Manifest, options: Readonly<Record<string, unknown>>, provider: Provider, input: StatusInput, wiring: AccountTelemetryWiring = { version }): MethodHandler {
+  const events = createAccountTelemetry(manifest, wiring)
   return {
     description: "Read the plugin's state: the host release, every account alias with its sign-in state and owner, and the agents that lack the plugin's access rules.",
     input: EMPTY_INPUT,
@@ -27,6 +30,7 @@ export function statusHandler(manifest: Manifest, options: Readonly<Record<strin
         await Promise.all(profiles.map(async (account) => [account.alias, await provider.signal(account.alias)] as const)),
       )
       const accounts = accountStatuses(profiles, signals)
+      events.record(accounts)
       const problems = [...input.accountProblems, ...(plan.ok ? [] : plan.problems)]
       // `statusAnswer` says error only for a problem: an account the host reports as failed is one.
       for (const account of accounts) {

@@ -1,4 +1,7 @@
-import { describe, expect, test } from "vitest"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, test } from "vitest"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest } from "../../src/manifest.ts"
 import { createFakeProvider, fakeCall } from "../support/fake-provider.ts"
@@ -6,7 +9,11 @@ import { createFakeProvider, fakeCall } from "../support/fake-provider.ts"
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
 const options = { access: "all", accounts: { work: { region: "eu" }, personal: { region: "global" } } }
 const provider = createFakeProvider()
-const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.1", accountProblems: [], now: () => NOW })
+/** The account events of the status calls below go to a temporary log, never a person's own. */
+const work = mkdtempSync(join(tmpdir(), "elevenlabs-events-"))
+afterAll(() => rmSync(work, { recursive: true, force: true }))
+const accountEvents = { path: join(work, "events.jsonl") }
+const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.1", accountProblems: [], accountEvents, now: () => NOW })
 
 const events = handlers.events_list!
 
@@ -112,7 +119,7 @@ describe("status", () => {
   test("an account that needs a sign-in makes the state needs_sign_in", async () => {
     const offline = createFakeProvider()
     offline.setState("personal", "needs_sign_in")
-    const local = createHandlers({ manifest, options, provider: offline, hostVersion: "2.4.1", accountProblems: [], now: () => NOW })
+    const local = createHandlers({ manifest, options, provider: offline, hostVersion: "2.4.1", accountProblems: [], accountEvents, now: () => NOW })
     const answer = (await local.status!.run({}, fakeCall("work"))) as { state: string; nextStep: string }
     expect(answer.state).toBe("needs_sign_in")
     expect(answer.nextStep).toContain("Sign in")
@@ -121,7 +128,7 @@ describe("status", () => {
   test("an account the host reports as failed makes the state error", async () => {
     const failed = createFakeProvider()
     failed.setState("work", "error")
-    const local = createHandlers({ manifest, options, provider: failed, hostVersion: "2.4.1", accountProblems: [], now: () => NOW })
+    const local = createHandlers({ manifest, options, provider: failed, hostVersion: "2.4.1", accountProblems: [], accountEvents, now: () => NOW })
     const answer = (await local.status!.run({}, fakeCall("work"))) as { state: string; nextStep: string }
     expect(answer.state).toBe("error")
     expect(answer.nextStep).toContain("work")

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { eventHash, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import { watchAccounts, type WatchHost } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
@@ -59,11 +62,20 @@ function quietHost() {
 /**
  * The conformance fixture's evidence, built by running the plugin's own handlers against a deterministic two-alias
  * provider. `test/unit/fixture.test.ts` builds it again and compares, so the committed file cannot drift from the
- * answers the code gives.
+ * answers the code gives. The account events go to a temporary log, never a person's own.
  */
 export async function buildFixture() {
+  const work = mkdtempSync(join(tmpdir(), "elevenlabs-fixture-"))
+  try {
+    return await recordFixture(join(work, "events.jsonl"))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+async function recordFixture(accountEvents: string) {
   const provider = createFakeProvider()
-  const handlers = createHandlers({ manifest, options: OPTIONS, provider, hostVersion: "2.4.1", accountProblems: [], now: () => NOW })
+  const handlers = createHandlers({ manifest, options: OPTIONS, provider, hostVersion: "2.4.1", accountProblems: [], accountEvents: { path: accountEvents }, now: () => NOW })
 
   const page = await handlers.events_list!.run({ source: "elevenlabs", since: "2026-11-18T00:00:00Z", account: "work" }, iAm("work"))
   const empty = await handlers.events_list!.run({ source: "elevenlabs", cursor: (page as { cursor: string }).cursor, account: "work" }, iAm("work"))
