@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.1 (2026-12-01)
+
+- The README is rewritten to the repository style: what the plugin does, the contract it keeps, a 30-second start and
+  the docs site.
+- The README states the repository's contract in its five lines: for, not for, publishes, consumes and run by.
+
 ## 0.0.0 (2026-11-25)
 
 - ElevenLabs' hosted MCP server as an OpenCode plugin: voice and chat agents, conversation review, and generated
