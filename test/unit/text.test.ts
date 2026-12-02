@@ -15,7 +15,7 @@ function descriptionOf(file: string): string {
 }
 
 describe("the fixed-context text", () => {
-  test("the namespace line is within plugin-contract v0.0.0's 300-character cap", () => {
+  test("the namespace line stays within 300 characters", () => {
     expect(manifest.plugin.summary.length).toBeLessThanOrEqual(300)
     expect(manifest.plugin.summary.length).toBeGreaterThan(0)
     expect(manifest.plugin.summary).not.toMatch(/[\r\n]/)
