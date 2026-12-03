@@ -189,7 +189,7 @@ describe("the CI workflows", () => {
   test("the docs workflow calls the reusable Pages publish with the permissions it needs", () => {
     const { jobs } = workflow(".github/workflows/docs.yml")
     expect(jobs.pages?.uses).toBe(reusable("reusable-docs-publish.yml"))
-    expect(jobs.pages?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect(jobs.pages?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
     expect(jobs.pages?.with).toEqual({ runner: "boxd-public" })
   })
 
