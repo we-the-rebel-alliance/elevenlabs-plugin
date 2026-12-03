@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, test } from "vitest"
 import { createHandlers } from "../../src/handlers/index.ts"
-import { manifest } from "../../src/manifest.ts"
+import { manifest, version } from "../../src/manifest.ts"
 import { createFakeProvider, fakeCall } from "../support/fake-provider.ts"
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
@@ -104,7 +104,7 @@ describe("status", () => {
     const answer = (await handlers.status!.run({}, fakeCall("work"))) as Record<string, unknown> & { accounts: { alias: string; state: string }[] }
     expect(answer).toMatchObject({
       name: "elevenlabs",
-      version: "0.0.2",
+      version,
       host: { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
       state: "ready",
       unguardedAgents: [],

@@ -18,10 +18,10 @@ npm run check unit     # one stage
 ```
 
 Stages: `lint`, `typecheck`, `bundle`, `unit`, `host`, `pack`, `kit`. The `bundle` stage rewrites the committed `dist/index.js`; commit it with any source change. CI fails when it is stale. `pack` builds and installs the tarball in a temp project;
-`kit` is `plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). The same list is the
-`check` job; the required `ci` check aggregates `check` and `docs` and fails unless both succeed, and `docs` builds the
-site with `mkdocs build --strict` and the pinned `docs/requirements.txt`. [docs/development/testing.md](docs/development/testing.md)
-has each suite.
+`kit` is `plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). CI runs the same stages
+through the organisation's reusable plugin workflow, which also builds the site with `mkdocs build --strict` and runs
+actionlint; the `host` and `pack` stages are its two extra jobs. The required `ci` check needs every job and fails
+unless each succeeded. [docs/development/testing.md](docs/development/testing.md) has each suite.
 
 ## The manifest
 
@@ -37,9 +37,9 @@ the committed file is clean. Never commit a real person, call or credential.
 
 ## Standards
 
-The repository follows the [plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md)
-and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md). A pull request
-is reviewed against them, and `npm run check` must be green.
+The repository follows the [plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md)
+and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md). A pull
+request is reviewed against them, and `npm run check` must be green.
 
 ## Releasing
 

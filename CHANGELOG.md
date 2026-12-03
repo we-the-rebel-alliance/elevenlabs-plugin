@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.8 (2026-12-02)
+
+- The repository moves onto the organisation's reusable CI, docs and release workflows, each pinned to one reviewed
+  commit of `we-the-rebel-alliance/.github`. The host suite and the pack test stay as their own jobs, and the required
+  `ci` check needs every job.
+- The release workflow makes a non-draft GitHub Release from the committed `dist/`, with bare-filename `SHA256SUMS`;
+  nothing is published to npm.
+- `package.json` is private, as no org package is published to npm, and the lockfile resolves `plugin-contract` over
+  HTTPS, so a runner needs no SSH key.
+- The docs build strictly and name the repository `elevenlabs-plugin`; the repository keeps no copy of the
+  organisation's issue forms, pull request template or security policy.
+
 ## 0.0.2 (2026-12-01)
 
 - The plugin adopts plugin-contract v0.1.1: every call it handles writes one event into the local log, `plugin.read` for

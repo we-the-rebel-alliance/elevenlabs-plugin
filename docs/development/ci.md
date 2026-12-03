@@ -10,20 +10,23 @@ fails unless every one of them succeeded, so a skipped job can never pass the re
 
 | Job | Runs |
 | --- | --- |
-| `check` | the whole gate: lint, typecheck, bundle, the committed-dist freshness check, tests, conformance and the pack check |
-| `docs` | `mkdocs build --strict` with the pinned requirements in `docs/requirements.txt` |
-| `ci` | the aggregate: fails unless `check` and `docs` both succeeded |
+| `plugin` | the organisation's reusable plugin CI, pinned to one reviewed commit of `we-the-rebel-alliance/.github`: lint, typecheck, the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-docs check, the docs site, actionlint and the OpenCode install smoke test |
+| `host` | the host suite against the real OpenCode 2.4.1 host |
+| `pack` | the pack test: build and install the tarball in a temporary project |
+| `ci` | the aggregate: fails unless `plugin`, `host` and `pack` all succeeded |
 
 The gate is the same one a person runs locally with `npm ci --ignore-scripts && npm run check`; see
 [Testing](testing.md).
 
 ## The other workflows
 
-- `release` runs on a tag `v*`. It checks that the tag names `package.json`'s version, runs the gate, packs the tarball
-  with the conformance report and `SHA256SUMS`, checks the files against the sums, and creates the GitHub Release. Each
-  sum names its file by bare name, so the check also passes in a folder a person downloads. See [Release](release.md).
-- `docs` runs on a push to `master`. It builds the site strictly and publishes it to GitHub Pages. The deploy job carries
-  the condition, so a manual run from another branch builds and stops.
+- `release` runs on a tag `v*` and calls the organisation's reusable plugin release workflow, pinned to the same commit.
+  It checks that the tag is on `master` and names `package.json`'s version, writes the conformance report from the
+  committed `dist/`, packs the tarball, writes `SHA256SUMS` with bare filenames, checks the files against the sums, and
+  creates a non-draft GitHub Release. See [Release](release.md).
+- `docs` runs on a push to `master` and calls the organisation's reusable docs publish workflow, pinned to the same
+  commit. It builds the site strictly and publishes it to GitHub Pages; the deploy job carries the condition, so a
+  manual run from another branch builds and stops.
 
 ## Pull requests
 

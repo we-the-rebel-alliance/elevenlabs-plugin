@@ -2,8 +2,9 @@ site_name: elevenlabs-plugin
 site_description: ElevenLabs voice and chat agents, conversation review, and generated speech, images and video for an OpenCode agent
 site_url: https://we-the-rebel-alliance.github.io/elevenlabs-plugin/
 repo_url: https://github.com/we-the-rebel-alliance/elevenlabs-plugin
-repo_name: we-the-rebel-alliance/elevenlabs-plugin
+repo_name: elevenlabs-plugin
 edit_uri: edit/master/docs/
+strict: true
 
 theme:
   name: material
