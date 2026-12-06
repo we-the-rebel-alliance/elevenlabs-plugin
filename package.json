@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/elevenlabs-plugin",
-  "version": "0.0.8",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "description": "ElevenLabs voice and chat agents, conversation review, and generated speech, images and video for an OpenCode agent",
@@ -1864,7 +1864,13 @@
       },
       "save_media": {
         "class": "export",
-        "accounts": "none"
+        "accounts": "none",
+        "commits": "plan_save_media"
+      },
+      "plan_save_media": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
       }
     },
     "sources": [
@@ -1917,7 +1923,82 @@
         "maxBytes": 65536
       }
     ],
-    "actions": [],
+    "actions": [
+      {
+        "id": "elevenlabs.media.save",
+        "effect": "local",
+        "preview": "plan_save_media",
+        "commit": "save_media",
+        "input": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Signed link",
+              "description": "The signed link a generation returned, on elevenlabsusercontent.com. It expires about two hours after the generation."
+            },
+            "name": {
+              "type": "string",
+              "title": "File name",
+              "description": "The file name to write. The extension is taken from the file's type when the name has none."
+            },
+            "overwrite": {
+              "type": "boolean",
+              "title": "Replace an existing file",
+              "description": "Replace a file of that name that is already there. Off by default."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the generation belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "path",
+            "bytes",
+            "sha256",
+            "mime"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "title": "Path",
+              "description": "The absolute path the file was written to."
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Bytes written",
+              "description": "The file's size in bytes."
+            },
+            "sha256": {
+              "type": "string",
+              "title": "SHA-256",
+              "description": "The SHA-256 of the bytes written."
+            },
+            "mime": {
+              "type": "string",
+              "title": "Media type",
+              "description": "The file's media type, as ElevenLabs declared it."
+            },
+            "durationSeconds": {
+              "type": "number",
+              "title": "Duration in seconds",
+              "description": "The duration, when the file states one."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ],
     "events": {
       "account": {},
       "status": {}

@@ -256,6 +256,7 @@ Every method, source, action and bus event the manifest declares.
 | `probe` | read | optional | — |
 | `status` | read | none | — |
 | `save_media` | export | none | — |
+| `plan_save_media` | read | optional | — |
 
 ### Sources
 
@@ -266,7 +267,9 @@ Every method, source, action and bus event the manifest declares.
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `elevenlabs.media.save` | local | `plan_save_media` | `save_media` |
 
 ### Bus events
 
@@ -282,8 +285,12 @@ None.
 - **`events_list`** reads `elevenlabs.conversations`: calls as metadata-only events, oldest first, with a cursor bound
   to the plugin, source and account. Its `list: "conversations"` input reads
   `elevenlabs.conversations.list`, a 50-item list snapshot for an app; that form is an RPC read and a model tool refuses it.
-- **`save_media`** downloads a generated file from a signed `elevenlabsusercontent.com` link and writes it under
-  `mediaRoot`. It is an `export`: the plugin makes no API call, and the file is the only thing that leaves the model's reach.
+- **`plan_save_media`** previews `elevenlabs.media.save`: it checks the link and names the folder and file the commit
+  will write, without fetching or writing anything. It is a read; its optional account names the alias the generation
+  belongs to, while the link alone carries the permission.
+- **`save_media`** commits the previewed save: it downloads the generated file from the signed
+  `elevenlabsusercontent.com` link and writes it under `mediaRoot`. It is the action's `export` commit; the plugin makes
+  no API call, and the file is the only thing that leaves the model's reach.
 
 ## Pass-through methods
 

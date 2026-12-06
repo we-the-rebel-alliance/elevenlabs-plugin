@@ -1,7 +1,7 @@
 name: docs
 
-# Builds the documentation site and publishes it to GitHub Pages. The reusable workflow's deploy job carries the
-# condition, so only a push to master deploys; a manual run from another branch builds and stops.
+# Builds the documentation site and publishes it to GitHub Pages. The deploy job carries the condition, so only a push
+# to master deploys; a manual run from another branch builds and stops.
 #
 # Public repository: every job runs on the org's public runner, `boxd-public`, as decision 0025 requires.
 
@@ -14,14 +14,45 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  pages:
-    name: pages
+  build:
+    name: build
+    runs-on: boxd-public
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned docs tools
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/docs"
+          "$RUNNER_TEMP/docs/bin/pip" install --disable-pip-version-check -r docs/requirements.txt
+          echo "$RUNNER_TEMP/docs/bin" >> "$GITHUB_PATH"
+      - name: Build the site
+        run: mkdocs build --strict
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    name: deploy
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: boxd-public
+    timeout-minutes: 15
     permissions:
-      # A job-level block sets every scope it does not name to none, and the reusable build checks out the repository.
-      contents: read
       pages: write
       id-token: write
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
-    with:
-      runner: boxd-public
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

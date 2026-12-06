@@ -163,7 +163,7 @@ describe("the CI workflows", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
     const ci = jobs.ci
     expect(ci?.if).toBe("always()")
-    expect(ci?.needs).toEqual(["plugin", "host", "pack"])
+    expect(ci?.needs).toEqual(["plugin", "host", "pack", "docs", "brand"])
     const script = (ci?.steps ?? []).map((step) => step.run ?? "").join("\n")
     expect(script).toContain("for result in $RESULTS")
     expect(script).toContain('if [ "$result" != "success" ]')
@@ -177,6 +177,10 @@ describe("the CI workflows", () => {
     expect(jobs.host?.steps?.some((step) => step.run === "npm run test:host")).toBe(true)
     expect(jobs.pack?.["runs-on"]).toBe("boxd-public")
     expect(jobs.pack?.steps?.some((step) => step.run === "npm run test:pack")).toBe(true)
+    expect(jobs.docs?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.docs?.steps?.some((step) => step.run?.includes("mkdocs build --strict"))).toBe(true)
+    expect(jobs.brand?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.brand?.steps?.some((step) => step.run === "node scripts/brand-check.mjs")).toBe(true)
   })
 
   test("CI runs on every pull request, on master and in the merge queue, and cancels only a branch", () => {
@@ -186,11 +190,14 @@ describe("the CI workflows", () => {
     expect(text).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}")
   })
 
-  test("the docs workflow calls the reusable Pages publish with the permissions it needs", () => {
+  test("the docs workflow builds strictly and deploys to Pages only from master", () => {
     const { jobs } = workflow(".github/workflows/docs.yml")
-    expect(jobs.pages?.uses).toBe(reusable("reusable-docs-publish.yml"))
-    expect(jobs.pages?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
-    expect(jobs.pages?.with).toEqual({ runner: "boxd-public" })
+    expect(jobs.build?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.build?.steps?.some((step) => step.run === "mkdocs build --strict")).toBe(true)
+    expect(jobs.deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(jobs.deploy?.needs).toBe("build")
+    expect(jobs.deploy?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect(jobs.deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346"))).toBe(true)
   })
 
   test("the release workflow calls the reusable plugin release with contents: write", () => {

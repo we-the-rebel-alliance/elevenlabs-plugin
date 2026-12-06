@@ -1,0 +1,7 @@
+# actionlint's only opinion: the organisation's runner labels, so a workflow that asks for one is not an unknown label.
+self-hosted-runner:
+  labels:
+    - boxd
+    - boxd-public
+    - boxd-windows
+    - boxd-deploy

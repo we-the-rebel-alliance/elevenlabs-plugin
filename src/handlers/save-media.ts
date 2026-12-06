@@ -1,7 +1,10 @@
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { COMMIT_INPUT, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { expandRoot } from "../provider/media/policy.ts"
+import { checkUrl } from "../provider/media.ts"
+import { ProviderError } from "../errors.ts"
 import type { Provider } from "../provider/elevenlabs.ts"
+import type { SaveMediaPlan } from "./plan-save-media.ts"
 
 export const SAVE_SCHEMA = {
   type: "object",
@@ -9,10 +12,19 @@ export const SAVE_SCHEMA = {
     url: {
       type: "string",
       minLength: 1,
+      title: "Signed link",
       description: "The signed link a generation returned, on elevenlabsusercontent.com. It expires about two hours after the generation.",
     },
-    name: { type: "string", description: "The file name to write. The extension is taken from the file's type when the name has none." },
-    overwrite: { type: "boolean", description: "Replace a file of that name that is already there. Off by default." },
+    name: {
+      type: "string",
+      title: "File name",
+      description: "The file name to write. The extension is taken from the file's type when the name has none.",
+    },
+    overwrite: {
+      type: "boolean",
+      title: "Replace an existing file",
+      description: "Replace a file of that name that is already there. Off by default.",
+    },
   },
   required: ["url"],
   additionalProperties: false,
@@ -22,32 +34,50 @@ export const SAVE_OUTPUT = {
   type: "object",
   required: ["path", "bytes", "sha256", "mime"],
   properties: {
-    path: { type: "string" },
-    bytes: { type: "integer", minimum: 0 },
-    sha256: { type: "string" },
-    mime: { type: "string" },
-    durationSeconds: { type: "number" },
+    path: { type: "string", title: "Path", description: "The absolute path the file was written to." },
+    bytes: { type: "integer", minimum: 0, title: "Bytes written", description: "The file's size in bytes." },
+    sha256: { type: "string", title: "SHA-256", description: "The SHA-256 of the bytes written." },
+    mime: { type: "string", title: "Media type", description: "The file's media type, as ElevenLabs declared it." },
+    durationSeconds: { type: "number", title: "Duration in seconds", description: "The duration, when the file states one." },
   },
   additionalProperties: false,
 } as const satisfies JsonSchema
 
-/** The model-facing description: what the tool does, where files go, and that no bytes enter the conversation. */
-function saveDescription(root: string): string {
-  return `Save a generated ElevenLabs file to disk from the signed link a generation returned, and report its path, size, sha256 and, when the file states one, its duration. Files are written under ${root}. The link expires in about two hours; this is how a result is kept. The file never enters the conversation: no bytes are returned, only the path. The first save writes outside the project, so OpenCode asks once for the "external_directory" rule as well as the plugin's own permission.`
+/** The plan a commit runs with, checked: the register stores what `plan_save_media` answered. */
+function planOf(value: unknown): SaveMediaPlan {
+  const answer = typeof value === "object" && value !== null ? (value as Record<string, unknown>)["output"] : undefined
+  const record = typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>) : undefined
+  const root = record?.["root"]
+  const url = record?.["url"]
+  const name = record?.["name"]
+  const overwrite = record?.["overwrite"]
+  if (typeof root !== "string" || root === "" || typeof url !== "string" || url === "" || typeof name !== "string" || name === "" || typeof overwrite !== "boolean") {
+    throw new ProviderError("PLAN_INVALID", "the save plan does not carry the file this commit writes", "Preview the save again, then commit the planId it answers.")
+  }
+  return { root, url, name, overwrite }
 }
 
-/** `save_media`: a generated file is downloaded under the media root; no bytes pass through the model. */
+/** The model-facing description: what the tool does, where files go, and that no bytes enter the conversation. */
+function saveDescription(root: string): string {
+  return `Commit a plan_save_media plan: save a generated ElevenLabs file to disk from the signed link a generation returned, and report its path, size, sha256 and, when the file states one, its duration. Files are written under ${root}. The link expires in about two hours; this is how a result is kept. The file never enters the conversation: no bytes are returned, only the path. The first save writes outside the project, so OpenCode asks once for the "external_directory" rule as well as the plugin's own permission.`
+}
+
+/** `save_media`: the commit of the `elevenlabs.media.save` action; no bytes pass through the model. */
 export function saveMediaHandler(provider: Provider): MethodHandler {
   const root = provider.media.root
   return {
     description: saveDescription(root),
-    input: SAVE_SCHEMA,
+    input: COMMIT_INPUT,
     output: SAVE_OUTPUT,
-    async run(input, call) {
-      const url = typeof input["url"] === "string" ? input["url"] : ""
-      const name = typeof input["name"] === "string" && input["name"].trim() !== "" ? input["name"] : undefined
-      await provider.assertDirectory(call, expandRoot(root))
-      return provider.save({ url, ...(name === undefined ? {} : { name }), ...(input["overwrite"] === true ? { overwrite: true } : {}) }, call)
+    async run(_input, call) {
+      const plan = planOf(call.plan)
+      const folder = expandRoot(root)
+      if (plan.root !== folder) {
+        throw new ProviderError("PLAN_INVALID", "the save plan names a different media folder", "Preview the save again, then commit the planId it answers.")
+      }
+      const url = checkUrl(plan.url, provider.media.hosts)
+      await provider.assertDirectory(call, folder)
+      return provider.save({ url: url.toString(), name: plan.name, overwrite: plan.overwrite }, call)
     },
   }
 }

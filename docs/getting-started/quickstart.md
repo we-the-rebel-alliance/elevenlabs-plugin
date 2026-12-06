@@ -34,10 +34,12 @@ aliases:
 await tools.elevenlabs.events_list({ account: "work", limit: 20 })
 ```
 
-A generated file is saved with the plugin's own method, and no account is needed because the link carries it:
+A generated file is saved with the plugin's own action, and no account is needed because the link carries it. Preview
+the save first, then commit the planId it answers:
 
 ```js
-await tools.elevenlabs.save_media({ url: "https://elevenlabsusercontent.com/..." })
+const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/..." })
+await tools.elevenlabs.save_media({ planId: plan.planId })
 ```
 
 ## The conversations feed

@@ -2,8 +2,8 @@
 
 The plugin is a thin layer over ElevenLabs' hosted MCP server. OpenCode owns the transport, OAuth, credentials,
 permission prompts and tool output limits. The plugin registers one server per account alias, classifies the vendor's
-tools for the contract, adds its own four methods, reads conversations as an events source, saves generated files, and
-reports status.
+tools for the contract, adds its own five methods, reads conversations as an events source, declares the media save as
+an action, and reports status.
 
 ## Layers
 
@@ -12,7 +12,7 @@ reports status.
 | `src/index.ts` | The server part: `Plugin.define`, `assertHost`, one `register` call |
 | `src/manifest.ts` | The installed `capabilities` manifest and version, read from `package.json` |
 | `src/accounts.ts` | The per-alias MCP server registration, and the sign-in watcher that emits `account` and `status` |
-| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `save_media`; `events.ts` holds the conversation logic |
+| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `plan_save_media`, `save_media`; `events.ts` holds the conversation logic |
 | `src/provider/elevenlabs.ts` | The vendor client: the five region endpoints, the OAuth scope pin, the owner/status reads, the MCP tool executor, the media options |
 | `src/provider/media.ts`, `src/provider/media/policy.ts` | The signed-link download, the host and size checks, and the private file write |
 | `src/skills.ts` | Reads every `skills/*/SKILL.md`, parses its YAML frontmatter and registers it |

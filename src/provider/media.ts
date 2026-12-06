@@ -122,10 +122,8 @@ async function follow(start: URL, deps: SaveDeps): Promise<Response> {
   throw invalid(`The link redirected more than ${HOP_LIMIT} times`)
 }
 
-/** The name to write: the caller's, else the link's, with the extension the response's type implies. */
-function nameFor(response: Response, url: URL, asked: string | undefined): string {
-  const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase()
-  const extension = EXTENSIONS[mime]
+/** The name a save starts from: the caller's, else the link's last segment, made safe to write. */
+export function mediaName(url: URL, asked: string | undefined): string {
   const last = url.pathname.split("/").filter(Boolean).at(-1) ?? ""
   // A malformed per cent escape in the link is not a reason to fail with a raw URIError.
   let fromUrl = last
@@ -134,7 +132,14 @@ function nameFor(response: Response, url: URL, asked: string | undefined): strin
   } catch {
     fromUrl = last.replace(/%(?![0-9A-Fa-f]{2})/g, "%25")
   }
-  const base = safeName(asked ?? fromUrl, `elevenlabs-${Date.now()}`)
+  return safeName(asked ?? fromUrl, "elevenlabs-download")
+}
+
+/** The name to write: the caller's, else the link's, with the extension the response's type implies. */
+function nameFor(response: Response, url: URL, asked: string | undefined): string {
+  const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase()
+  const extension = EXTENSIONS[mime]
+  const base = mediaName(url, asked)
   if (extension === undefined) return base
   return base.toLowerCase().endsWith(extension) ? base : `${base.replace(/\.[A-Za-z0-9]{1,5}$/, "")}${extension}`
 }

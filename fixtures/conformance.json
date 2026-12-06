@@ -280,7 +280,7 @@
     ],
     "status": {
       "name": "elevenlabs",
-      "version": "0.0.8",
+      "version": "0.0.0",
       "host": {
         "version": "2.4.1",
         "range": ">=2.4.1 <2.5.0",
@@ -313,9 +313,37 @@
       "nextStep": null
     }
   },
+  "actions": [
+    {
+      "id": "elevenlabs.media.save",
+      "preview": {
+        "answer": {
+          "method": "save_media",
+          "output": {
+            "root": "/tmp/elevenlabs-test",
+            "url": "https://elevenlabsusercontent.com/generated.mp3",
+            "name": "generated.mp3",
+            "overwrite": false
+          },
+          "changes": [
+            "Write /tmp/elevenlabs-test/generated.mp3. The extension follows the file's type."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "path": "/tmp/elevenlabs-test/generated.mp3",
+          "bytes": 1024,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "mime": "audio/mpeg"
+        }
+      }
+    }
+  ],
   "rpc": {
     "inputs": {
-      "save_media": {
+      "plan_save_media": {
         "url": "https://elevenlabsusercontent.com/generated.mp3"
       }
     }

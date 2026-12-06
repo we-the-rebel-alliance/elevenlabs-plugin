@@ -1,8 +1,9 @@
 # Contract
 
 This repository holds the OpenCode plugin for ElevenLabs' hosted MCP server and nothing else: the manifest, the
-classification of the vendor's 245 tools, four methods of the plugin's own, the conversations source and its list
-snapshot, its skills and the committed bundle. The five lines below say where that work ends.
+classification of the vendor's 245 tools, five methods of the plugin's own, the media save action, the conversations
+source and its list snapshot, its skills and the committed bundle. `plan_save_media` and `save_media` are one action:
+the read preview, then the export commit, both listed in `capabilities.actions`. The five lines below say where that work ends.
 
 ## For
 
@@ -18,11 +19,11 @@ repository holds no host code, no app code and no vendor code.
 
 ## Publishes
 
-A tag `v0.0.8` creates a GitHub Release, not an npm package. The release carries:
+A tag `v0.0.0` creates a GitHub Release, not an npm package. The release carries:
 
 | Artefact | What it is, with its version |
 | --- | --- |
-| `we-the-rebel-alliance-elevenlabs-plugin-0.0.8.tgz` | the npm package at version `0.0.8`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
+| `we-the-rebel-alliance-elevenlabs-plugin-0.0.0.tgz` | the npm package at version `0.0.0`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
 | `conformance.json` | the plugin-kit conformance report against OpenCode 2.4.1 and `plugin-contract` `v0.1.1` |
 | `SHA256SUMS` | the SHA-256 digest of each file above |
 

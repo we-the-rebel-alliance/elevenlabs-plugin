@@ -83,6 +83,8 @@ async function recordFixture(accountEvents: string) {
   const snapshot = await handlers.events_list!.run({ source: "elevenlabs", list: "conversations", account: "work" }, iAm("work"))
   const probe = await handlers.probe!.run({}, iAm("work"))
   const status = await handlers.status!.run({}, iAm("work"))
+  const savePlan = await handlers.plan_save_media!.run({ url: "https://elevenlabsusercontent.com/generated.mp3", name: "generated.mp3" }, iAm("work"))
+  const saved = await handlers.save_media!.run({ planId: "recorded-plan" }, { ...iAm("work"), plan: savePlan })
 
   // The watcher's two nudges: seed both aliases ready, then make one need a sign-in. The recording proves each
   // declared event is one the plugin actually emits.
@@ -122,7 +124,8 @@ async function recordFixture(accountEvents: string) {
       },
     },
     events: { emitted, status },
-    rpc: { inputs: { save_media: { url: "https://elevenlabsusercontent.com/generated.mp3" } } },
+    actions: [{ id: "elevenlabs.media.save", preview: { answer: savePlan }, commit: { answer: saved } }],
+    rpc: { inputs: { plan_save_media: { url: "https://elevenlabsusercontent.com/generated.mp3" } } },
   }
   return redactSynthetic(fixture) as typeof fixture
 }

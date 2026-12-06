@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/elevenlabs-plugin 0.0.8. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -20597,9 +20597,7 @@ async function follow(start, deps) {
   }
   throw invalid(`The link redirected more than ${HOP_LIMIT} times`);
 }
-function nameFor(response, url2, asked) {
-  const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  const extension = EXTENSIONS[mime];
+function mediaName(url2, asked) {
   const last = url2.pathname.split("/").filter(Boolean).at(-1) ?? "";
   let fromUrl = last;
   try {
@@ -20607,7 +20605,12 @@ function nameFor(response, url2, asked) {
   } catch {
     fromUrl = last.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
   }
-  const base = safeName(asked ?? fromUrl, `elevenlabs-${Date.now()}`);
+  return safeName(asked ?? fromUrl, "elevenlabs-download");
+}
+function nameFor(response, url2, asked) {
+  const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const extension = EXTENSIONS[mime];
+  const base = mediaName(url2, asked);
   if (extension === void 0) return base;
   return base.toLowerCase().endsWith(extension) ? base : `${base.replace(/\.[A-Za-z0-9]{1,5}$/, "")}${extension}`;
 }
@@ -21201,6 +21204,125 @@ function eventsListHandler(provider, now) {
   };
 }
 
+// src/handlers/plan-save-media.ts
+import { join as join2 } from "node:path";
+
+// src/handlers/save-media.ts
+var SAVE_SCHEMA = {
+  type: "object",
+  properties: {
+    url: {
+      type: "string",
+      minLength: 1,
+      title: "Signed link",
+      description: "The signed link a generation returned, on elevenlabsusercontent.com. It expires about two hours after the generation."
+    },
+    name: {
+      type: "string",
+      title: "File name",
+      description: "The file name to write. The extension is taken from the file's type when the name has none."
+    },
+    overwrite: {
+      type: "boolean",
+      title: "Replace an existing file",
+      description: "Replace a file of that name that is already there. Off by default."
+    }
+  },
+  required: ["url"],
+  additionalProperties: false
+};
+var SAVE_OUTPUT = {
+  type: "object",
+  required: ["path", "bytes", "sha256", "mime"],
+  properties: {
+    path: { type: "string", title: "Path", description: "The absolute path the file was written to." },
+    bytes: { type: "integer", minimum: 0, title: "Bytes written", description: "The file's size in bytes." },
+    sha256: { type: "string", title: "SHA-256", description: "The SHA-256 of the bytes written." },
+    mime: { type: "string", title: "Media type", description: "The file's media type, as ElevenLabs declared it." },
+    durationSeconds: { type: "number", title: "Duration in seconds", description: "The duration, when the file states one." }
+  },
+  additionalProperties: false
+};
+function planOf(value) {
+  const answer = typeof value === "object" && value !== null ? value["output"] : void 0;
+  const record4 = typeof answer === "object" && answer !== null ? answer : void 0;
+  const root = record4?.["root"];
+  const url2 = record4?.["url"];
+  const name = record4?.["name"];
+  const overwrite = record4?.["overwrite"];
+  if (typeof root !== "string" || root === "" || typeof url2 !== "string" || url2 === "" || typeof name !== "string" || name === "" || typeof overwrite !== "boolean") {
+    throw new ProviderError("PLAN_INVALID", "the save plan does not carry the file this commit writes", "Preview the save again, then commit the planId it answers.");
+  }
+  return { root, url: url2, name, overwrite };
+}
+function saveDescription(root) {
+  return `Commit a plan_save_media plan: save a generated ElevenLabs file to disk from the signed link a generation returned, and report its path, size, sha256 and, when the file states one, its duration. Files are written under ${root}. The link expires in about two hours; this is how a result is kept. The file never enters the conversation: no bytes are returned, only the path. The first save writes outside the project, so OpenCode asks once for the "external_directory" rule as well as the plugin's own permission.`;
+}
+function saveMediaHandler(provider) {
+  const root = provider.media.root;
+  return {
+    description: saveDescription(root),
+    input: COMMIT_INPUT,
+    output: SAVE_OUTPUT,
+    async run(_input, call) {
+      const plan = planOf(call.plan);
+      const folder = expandRoot(root);
+      if (plan.root !== folder) {
+        throw new ProviderError("PLAN_INVALID", "the save plan names a different media folder", "Preview the save again, then commit the planId it answers.");
+      }
+      const url2 = checkUrl(plan.url, provider.media.hosts);
+      await provider.assertDirectory(call, folder);
+      return provider.save({ url: url2.toString(), name: plan.name, overwrite: plan.overwrite }, call);
+    }
+  };
+}
+
+// src/handlers/plan-save-media.ts
+var SAVE_PLAN_SCHEMA = {
+  type: "object",
+  properties: {
+    method: { type: "string", enum: ["save_media"] },
+    output: {
+      type: "object",
+      properties: {
+        root: { type: "string", minLength: 1, title: "Media folder" },
+        url: { type: "string", minLength: 1, title: "Signed link" },
+        name: { type: "string", minLength: 1, title: "File name" },
+        overwrite: { type: "boolean", title: "Replace an existing file" }
+      },
+      required: ["root", "url", "name", "overwrite"],
+      additionalProperties: false
+    },
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["method", "output", "changes", "trust"],
+  additionalProperties: false
+};
+function planSaveMediaHandler(provider) {
+  const root = provider.media.root;
+  return {
+    description: "Preview the elevenlabs.media.save action: name the signed link a generation returned and optionally the file name and whether to replace an existing file. It writes nothing and fetches nothing; it answers the folder and file name the commit will write.",
+    input: SAVE_SCHEMA,
+    output: SAVE_PLAN_SCHEMA,
+    async run(input) {
+      const raw = typeof input["url"] === "string" ? input["url"] : "";
+      const url2 = checkUrl(raw, provider.media.hosts);
+      const asked = typeof input["name"] === "string" && input["name"].trim() !== "" ? input["name"] : void 0;
+      const name = mediaName(url2, asked);
+      const overwrite = input["overwrite"] === true;
+      const folder = expandRoot(root);
+      const described = `Write ${join2(folder, name)}${overwrite ? ", replacing an existing file" : ""}. The extension follows the file's type.`;
+      return {
+        method: "save_media",
+        output: { root: folder, url: url2.toString(), name, overwrite },
+        changes: [described],
+        trust: "untrusted"
+      };
+    }
+  };
+}
+
 // src/handlers/schemas.ts
 var EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false };
 
@@ -21212,51 +21334,6 @@ function probeHandler(provider) {
     output: PROBE_SCHEMA,
     async run(_input, call) {
       return probeAccount(provider, call.account);
-    }
-  };
-}
-
-// src/handlers/save-media.ts
-var SAVE_SCHEMA = {
-  type: "object",
-  properties: {
-    url: {
-      type: "string",
-      minLength: 1,
-      description: "The signed link a generation returned, on elevenlabsusercontent.com. It expires about two hours after the generation."
-    },
-    name: { type: "string", description: "The file name to write. The extension is taken from the file's type when the name has none." },
-    overwrite: { type: "boolean", description: "Replace a file of that name that is already there. Off by default." }
-  },
-  required: ["url"],
-  additionalProperties: false
-};
-var SAVE_OUTPUT = {
-  type: "object",
-  required: ["path", "bytes", "sha256", "mime"],
-  properties: {
-    path: { type: "string" },
-    bytes: { type: "integer", minimum: 0 },
-    sha256: { type: "string" },
-    mime: { type: "string" },
-    durationSeconds: { type: "number" }
-  },
-  additionalProperties: false
-};
-function saveDescription(root) {
-  return `Save a generated ElevenLabs file to disk from the signed link a generation returned, and report its path, size, sha256 and, when the file states one, its duration. Files are written under ${root}. The link expires in about two hours; this is how a result is kept. The file never enters the conversation: no bytes are returned, only the path. The first save writes outside the project, so OpenCode asks once for the "external_directory" rule as well as the plugin's own permission.`;
-}
-function saveMediaHandler(provider) {
-  const root = provider.media.root;
-  return {
-    description: saveDescription(root),
-    input: SAVE_SCHEMA,
-    output: SAVE_OUTPUT,
-    async run(input, call) {
-      const url2 = typeof input["url"] === "string" ? input["url"] : "";
-      const name = typeof input["name"] === "string" && input["name"].trim() !== "" ? input["name"] : void 0;
-      await provider.assertDirectory(call, expandRoot(root));
-      return provider.save({ url: url2, ...name === void 0 ? {} : { name }, ...input["overwrite"] === true ? { overwrite: true } : {} }, call);
     }
   };
 }
@@ -21298,6 +21375,7 @@ function createHandlers(deps) {
     status: statusHandler(deps.manifest, deps.options, deps.provider, { hostVersion: deps.hostVersion, accountProblems: deps.accountProblems }, deps.accountEvents),
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
+    plan_save_media: planSaveMediaHandler(deps.provider),
     save_media: saveMediaHandler(deps.provider)
   };
 }
@@ -21305,7 +21383,7 @@ function createHandlers(deps) {
 // src/skills.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
-import { join as join2 } from "node:path";
+import { join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skill } from "@opencode/plugin";
 var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
@@ -21346,7 +21424,7 @@ function readSkills(directory = SKILLS) {
     const file2 = `skills/${name}/SKILL.md`;
     let text5;
     try {
-      text5 = readFileSync3(join2(directory, name, "SKILL.md"), "utf8");
+      text5 = readFileSync3(join3(directory, name, "SKILL.md"), "utf8");
     } catch {
       throw invalid2(file2, "is missing");
     }
@@ -21358,7 +21436,7 @@ function readSkills(directory = SKILLS) {
       throw invalid2(file2, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
     }
     if (parsed.content === "") throw invalid2(file2, "has no content below its frontmatter");
-    return { id: name, name: parsed.name, description: parsed.description, path: join2(directory, name, "SKILL.md"), content: parsed.content };
+    return { id: name, name: parsed.name, description: parsed.description, path: join3(directory, name, "SKILL.md"), content: parsed.content };
   });
 }
 async function registerSkills(context, skills = readSkills()) {

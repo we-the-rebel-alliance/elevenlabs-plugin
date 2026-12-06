@@ -73,7 +73,13 @@ describe("the packed release", () => {
       expect(runHost.failure).toBeUndefined()
       expect(runHost.refusal).toBeUndefined()
       expect(runHost.definition?.id).toBe("elevenlabs")
-      expect(runHost.tools.map((tool) => tool.permission).sort()).toEqual(["elevenlabs.events_list", "elevenlabs.probe", "elevenlabs.save_media", "elevenlabs.status"])
+      expect(runHost.tools.map((tool) => tool.permission).sort()).toEqual([
+        "elevenlabs.events_list",
+        "elevenlabs.plan_save_media",
+        "elevenlabs.probe",
+        "elevenlabs.save_media",
+        "elevenlabs.status",
+      ])
       const status = await runHost.call("status", {})
       expect(status.ok).toBe(true)
     } finally {

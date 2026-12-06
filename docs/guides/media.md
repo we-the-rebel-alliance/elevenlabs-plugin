@@ -1,14 +1,17 @@
 # Generated media
 
-ElevenLabs answers a generation with a signed link. `save_media` turns that link into a file on the machine, so the
-bytes never enter the conversation and a later turn does not pay for them again.
+ElevenLabs answers a generation with a signed link. The `elevenlabs.media.save` action turns that link into a file on
+the machine, so the bytes never enter the conversation and a later turn does not pay for them again. It is a preview and
+a commit: `plan_save_media` names the folder and file without fetching or writing, and `save_media` commits the planId it
+answers.
 
 ```js
-await tools.elevenlabs.save_media({ url: "https://elevenlabsusercontent.com/..." })
+const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/...", name: "intro" })
+await tools.elevenlabs.save_media({ planId: plan.planId })
 ```
 
-The answer holds the file's path, its size, its sha256 and, when the file states one, its duration. `save_media` is an
-`export`: it makes no API call and belongs to no account, because the link itself carries the permission.
+The commit's answer holds the file's path, its size, its sha256 and, when the file states one, its duration. The action
+is `local`: it makes no API call and belongs to no account, because the link itself carries the permission.
 
 ## Where the file goes
 

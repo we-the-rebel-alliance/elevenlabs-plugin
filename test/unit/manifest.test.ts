@@ -4,10 +4,10 @@ import { manifest } from "../../src/manifest.ts"
 const entries = Object.entries(manifest.methods)
 
 describe("the capabilities manifest", () => {
-  test("declares the inventory's 249 rows: 245 pass-through tools and four own methods", () => {
-    expect(entries).toHaveLength(249)
+  test("declares the inventory's 250 rows: 245 pass-through tools and five own methods", () => {
+    expect(entries).toHaveLength(250)
     expect(entries.filter(([method]) => method.startsWith("mcp:"))).toHaveLength(245)
-    expect(entries.filter(([method]) => !method.startsWith("mcp:")).map(([method]) => method).sort()).toEqual(["events_list", "probe", "save_media", "status"])
+    expect(entries.filter(([method]) => !method.startsWith("mcp:")).map(([method]) => method).sort()).toEqual(["events_list", "plan_save_media", "probe", "save_media", "status"])
   })
 
   test("classifies every pass-through tool from the inventory, with the vendor tool as its operation", () => {
@@ -27,18 +27,27 @@ describe("the capabilities manifest", () => {
 
   test("declares the own methods with their accounts", () => {
     expect(manifest.methods["events_list"]).toMatchObject({ class: "read", accounts: "optional" })
+    expect(manifest.methods["plan_save_media"]).toMatchObject({ class: "read", accounts: "optional", plans: true })
     expect(manifest.methods["probe"]).toMatchObject({ class: "read", accounts: "optional" })
     expect(manifest.methods["status"]).toMatchObject({ class: "read", accounts: "none" })
-    expect(manifest.methods["save_media"]).toMatchObject({ class: "export", accounts: "none" })
+    expect(manifest.methods["save_media"]).toMatchObject({ class: "export", accounts: "none", commits: "plan_save_media" })
   })
 
-  test("declares the two conversations sources and the two bus events", () => {
+  test("declares the two conversations sources, the media save action and the two bus events", () => {
     expect(manifest.sources.map((source) => [source.id, source.kind])).toEqual([
       ["elevenlabs.conversations", "events"],
       ["elevenlabs.conversations.list", "snapshot"],
     ])
     expect(manifest.events).toEqual({ account: {}, status: {} })
-    expect(manifest.actions).toEqual([])
+    expect(manifest.actions).toEqual([
+      expect.objectContaining({ id: "elevenlabs.media.save", effect: "local", preview: "plan_save_media", commit: "save_media" }),
+    ])
+    const input = manifest.actions[0]?.input as { properties?: Record<string, { title?: unknown }> }
+    expect(Object.keys(input.properties ?? {}).sort()).toEqual(["account", "name", "overwrite", "url"])
+    for (const [name, property] of Object.entries(input.properties ?? {})) {
+      expect(typeof property.title, name).toBe("string")
+      expect(property.title, name).not.toBe("")
+    }
   })
 
   test("pins the host range and the fixed-context line", () => {
