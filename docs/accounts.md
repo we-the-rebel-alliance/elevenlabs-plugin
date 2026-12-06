@@ -38,9 +38,9 @@ until it is signed out.
 
 ## Picking an account
 
-Pass `account: "<alias>"` on `events_list` and `probe`. With more than one alias and none named, the call is refused
-with `ACCOUNT_REQUIRED`, whose next step lists the aliases; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`.
-`status` takes no account and lists every alias.
+Pass `account: "<alias>"` on `events_list`, `probe` and `plan_save_media`. With more than one alias and none named, the
+call is refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases; an alias the plugin does not serve is
+`ACCOUNT_UNKNOWN`. `status` and the `save_media` commit take no account; `status` lists every alias.
 
 ## Per-alias tools
 

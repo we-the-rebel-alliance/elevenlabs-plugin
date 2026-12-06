@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { checkUrl, mediaName } from "../provider/media.ts"
 import { expandRoot } from "../provider/media/policy.ts"
 import type { Provider } from "../provider/elevenlabs.ts"
-import { SAVE_SCHEMA } from "./save-media.ts"
+import { SAVE_PLAN_OUTPUT, SAVE_SCHEMA } from "./save-media.ts"
 
 /** What `plan_save_media` answers inside `output`, and what the commit reads from `call.plan`. */
 export interface SaveMediaPlan {
@@ -18,17 +18,7 @@ export const SAVE_PLAN_SCHEMA = {
   type: "object",
   properties: {
     method: { type: "string", enum: ["save_media"] },
-    output: {
-      type: "object",
-      properties: {
-        root: { type: "string", minLength: 1, title: "Media folder" },
-        url: { type: "string", minLength: 1, title: "Signed link" },
-        name: { type: "string", minLength: 1, title: "File name" },
-        overwrite: { type: "boolean", title: "Replace an existing file" },
-      },
-      required: ["root", "url", "name", "overwrite"],
-      additionalProperties: false,
-    },
+    output: SAVE_PLAN_OUTPUT,
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", enum: ["untrusted"] },
   },

@@ -6,12 +6,13 @@ a commit: `plan_save_media` names the folder and file without fetching or writin
 answers.
 
 ```js
-const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/...", name: "intro" })
+const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/...", name: "intro", account: "work" })
 await tools.elevenlabs.save_media({ planId: plan.planId })
 ```
 
-The commit's answer holds the file's path, its size, its sha256 and, when the file states one, its duration. The action
-is `local`: it makes no API call and belongs to no account, because the link itself carries the permission.
+The preview takes the optional account, so with several aliases it names the one the generation belongs to; the commit
+takes no account, because the link itself carries the permission. The commit's answer holds the file's path, its size,
+its sha256 and, when the file states one, its duration. The action is `local`: it makes no API call.
 
 ## Where the file goes
 

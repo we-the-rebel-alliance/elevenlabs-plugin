@@ -79,6 +79,23 @@ jobs:
           echo "$RUNNER_TEMP/docs/bin" >> "$GITHUB_PATH"
       - name: Build the site
         run: mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+      - name: The site carries its faces and asks no font host
+        run: |
+          set -euo pipefail
+          for file in OpenMono-Regular.woff2 OpenMono-Italic.woff2 OpenMono-SemiBold.woff2 OpenMono-Bold.woff2; do
+            test -f "$RUNNER_TEMP/site/fonts/openmono/$file"
+          done
+          for file in InterVariable.woff2 InterVariable-Italic.woff2; do
+            test -f "$RUNNER_TEMP/site/fonts/inter/$file"
+          done
+          test -f "$RUNNER_TEMP/site/fonts/openmono/OFL.txt"
+          test -f "$RUNNER_TEMP/site/fonts/inter/OFL.txt"
+          grep -q -- '--md-code-font: "OpenMono"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          grep -q -- '--md-text-font: "Inter"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$RUNNER_TEMP/site"; then
+            echo "the built site asks a font host" >&2
+            exit 1
+          fi
 
   brand:
     name: brand
@@ -92,7 +109,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: node scripts/brand-check.mjs
+      - name: The guard catches a planted name and passes the tree
+        run: node scripts/brand-check.mjs --self-test
+      - name: The tree carries no brand
+        run: node scripts/brand-check.mjs
 
   ci:
     name: ci

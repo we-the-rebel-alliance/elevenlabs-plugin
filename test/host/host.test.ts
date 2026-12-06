@@ -113,7 +113,10 @@ describe("the built bundle on OpenCode 2.4.1", () => {
         { rules: [{ action: "*", resource: "*", effect: "allow" }] },
       )
       expect(planned.ok).toBe(true)
-      if (planned.ok) expect(planned.output).toMatchObject({ method: "save_media", trust: "untrusted" })
+      if (planned.ok) {
+        expect(planned.output).toMatchObject({ method: "save_media", trust: "untrusted" })
+        expect((planned.output as { planId?: unknown }).planId).toMatch(/^[A-Za-z0-9_-]+$/)
+      }
       const refused = await run.call("save_media", { planId: "not-a-plan" }, { rules: [{ action: "*", resource: "*", effect: "allow" }] })
       expect(refused).toMatchObject({ ok: false, code: "PLAN_INVALID" })
     } finally {

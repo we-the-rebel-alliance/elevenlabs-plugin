@@ -54,7 +54,7 @@ prices nothing: ElevenLabs' own result says what it charged.
 
 ## Speech
 
-`creative_generate_speech` puts the spoken words in `prompt` — there is no `text` parameter — and needs a `voice_id`
+`creative_generate_speech` puts the spoken words in `prompt` (there is no `text` parameter) and needs a `voice_id`
 and a `model_id`. Call `creative_list_voices` first; a `voice_id` only ever comes from there or from the user. The
 default model is `eleven_multilingual_v2`, or `eleven_v3` when the script has audio tags such as `[whispering]`.
 Speech returns two takes by default and each is charged.

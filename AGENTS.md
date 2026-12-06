@@ -61,8 +61,9 @@ assets/                    icon.svg, icon-128.png, icon-256.png
 
 1. **The manifest is the source of truth.** Add or change a method, source or action in `package.json` `capabilities`
    first, then its handler, then its tests. Never register a tool by hand: `contract.register` does it.
-2. **Every method takes the account** when it takes one: `events_list` and `probe` are `accounts: "optional"`; `status`
-   and `save_media` are `none`. Resolve through the contract's `accounts` module; never assume `default`.
+2. **Every method takes the account** when it takes one: `events_list`, `probe` and `plan_save_media` are
+   `accounts: "optional"`; `status` and `save_media` are `none`. Resolve through the contract's `accounts` module; never
+   assume `default`.
 3. **Classify every method truthfully.** A delete is `delete`, a send is `send`, a share is `share`. A billed read and a
    transcribing write ask through `effect: ask`; the vendor's `readOnlyHint` is evidence, not the last word. If in doubt,
    choose the stricter class.

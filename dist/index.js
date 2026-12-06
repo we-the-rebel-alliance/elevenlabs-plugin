@@ -21231,6 +21231,17 @@ var SAVE_SCHEMA = {
   required: ["url"],
   additionalProperties: false
 };
+var SAVE_PLAN_OUTPUT = {
+  type: "object",
+  properties: {
+    root: { type: "string", minLength: 1, title: "Media folder" },
+    url: { type: "string", minLength: 1, title: "Signed link" },
+    name: { type: "string", minLength: 1, title: "File name" },
+    overwrite: { type: "boolean", title: "Replace an existing file" }
+  },
+  required: ["root", "url", "name", "overwrite"],
+  additionalProperties: false
+};
 var SAVE_OUTPUT = {
   type: "object",
   required: ["path", "bytes", "sha256", "mime"],
@@ -21241,6 +21252,15 @@ var SAVE_OUTPUT = {
     mime: { type: "string", title: "Media type", description: "The file's media type, as ElevenLabs declared it." },
     durationSeconds: { type: "number", title: "Duration in seconds", description: "The duration, when the file states one." }
   },
+  additionalProperties: false
+};
+var SAVE_ANSWER = {
+  type: "object",
+  properties: {
+    output: SAVE_OUTPUT,
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["output", "trust"],
   additionalProperties: false
 };
 function planOf(value) {
@@ -21263,7 +21283,7 @@ function saveMediaHandler(provider) {
   return {
     description: saveDescription(root),
     input: COMMIT_INPUT,
-    output: SAVE_OUTPUT,
+    output: SAVE_ANSWER,
     async run(_input, call) {
       const plan = planOf(call.plan);
       const folder = expandRoot(root);
@@ -21272,7 +21292,8 @@ function saveMediaHandler(provider) {
       }
       const url2 = checkUrl(plan.url, provider.media.hosts);
       await provider.assertDirectory(call, folder);
-      return provider.save({ url: url2.toString(), name: plan.name, overwrite: plan.overwrite }, call);
+      const saved = await provider.save({ url: url2.toString(), name: plan.name, overwrite: plan.overwrite }, call);
+      return { output: saved, trust: "untrusted" };
     }
   };
 }
@@ -21282,17 +21303,7 @@ var SAVE_PLAN_SCHEMA = {
   type: "object",
   properties: {
     method: { type: "string", enum: ["save_media"] },
-    output: {
-      type: "object",
-      properties: {
-        root: { type: "string", minLength: 1, title: "Media folder" },
-        url: { type: "string", minLength: 1, title: "Signed link" },
-        name: { type: "string", minLength: 1, title: "File name" },
-        overwrite: { type: "boolean", title: "Replace an existing file" }
-      },
-      required: ["root", "url", "name", "overwrite"],
-      additionalProperties: false
-    },
+    output: SAVE_PLAN_OUTPUT,
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", enum: ["untrusted"] }
   },

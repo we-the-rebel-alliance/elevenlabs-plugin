@@ -34,11 +34,11 @@ aliases:
 await tools.elevenlabs.events_list({ account: "work", limit: 20 })
 ```
 
-A generated file is saved with the plugin's own action, and no account is needed because the link carries it. Preview
-the save first, then commit the planId it answers:
+A generated file is saved with the plugin's own action. Its preview takes the optional account so it can name one of
+several aliases, while the commit takes only the planId because the link carries the permission:
 
 ```js
-const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/..." })
+const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/...", account: "work" })
 await tools.elevenlabs.save_media({ planId: plan.planId })
 ```
 

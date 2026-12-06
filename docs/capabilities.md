@@ -296,7 +296,7 @@ Every method, source, action and bus event the manifest declares.
 
 The 245 `mcp:<tool>` rows are ElevenLabs' own hosted tools, classified from their names and descriptions: reads, writes,
 sends, deletes, one export, the billed RAG read and the transcribing write that ask. The plugin does not register or proxy them; the vendor's
-MCP server owns them, and OpenCode names them `<server>_<tool>` — `elevenlabs_agents_list` for `default`,
+MCP server owns them, and OpenCode names them `<server>_<tool>`, such as `elevenlabs_agents_list` for `default`,
 `elevenlabs-work_agents_list` for the alias `work`, and so on. `agents_outbound_call`, `agents_publish_draft`,
 `agents_request_merge_proposal_review`, `agents_retry_batch_call`, `agents_submit_batch_call` and
 `agents_update_whatsapp_account` are `send`: they reach people outside this conversation. `agents_get_signed_url` is the

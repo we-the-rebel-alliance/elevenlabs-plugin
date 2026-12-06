@@ -13,7 +13,9 @@ fails unless every one of them succeeded, so a skipped job can never pass the re
 | `plugin` | the organisation's reusable plugin CI, pinned to one reviewed commit of `we-the-rebel-alliance/.github`: lint, typecheck, the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-docs check, the docs site, actionlint and the OpenCode install smoke test |
 | `host` | the host suite against the real OpenCode 2.4.1 host |
 | `pack` | the pack test: build and install the tarball in a temporary project |
-| `ci` | the aggregate: fails unless `plugin`, `host` and `pack` all succeeded |
+| `docs` | `mkdocs build --strict`, then the OpenMono proof: the built site carries the four faces and their licence, sets code in OpenMono, and asks no font host |
+| `brand` | `scripts/brand-check.mjs`: no product brand in a tracked path or text, proved by its own `--self-test` |
+| `ci` | the aggregate: fails unless `plugin`, `host`, `pack`, `docs` and `brand` all succeeded |
 
 The gate is the same one a person runs locally with `npm ci --ignore-scripts && npm run check`; see
 [Testing](testing.md).
@@ -24,9 +26,9 @@ The gate is the same one a person runs locally with `npm ci --ignore-scripts && 
   It checks that the tag is on `master` and names `package.json`'s version, writes the conformance report from the
   committed `dist/`, packs the tarball, writes `SHA256SUMS` with bare filenames, checks the files against the sums, and
   creates a non-draft GitHub Release. See [Release](release.md).
-- `docs` runs on a push to `master` and calls the organisation's reusable docs publish workflow, pinned to the same
-  commit. It builds the site strictly and publishes it to GitHub Pages; the deploy job carries the condition, so a
-  manual run from another branch builds and stops.
+- `docs` runs on a push to `master` and builds the site strictly, then publishes it to GitHub Pages through the pinned
+  `actions/deploy-pages` action. The deploy job carries the condition, so a manual run from another branch builds and
+  stops.
 
 ## Pull requests
 

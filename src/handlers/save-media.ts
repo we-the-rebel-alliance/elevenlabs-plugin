@@ -30,6 +30,20 @@ export const SAVE_SCHEMA = {
   additionalProperties: false,
 } as const satisfies JsonSchema
 
+/** What the preview answers: the folder, link and name the commit will write, without fetching anything. */
+export const SAVE_PLAN_OUTPUT = {
+  type: "object",
+  properties: {
+    root: { type: "string", minLength: 1, title: "Media folder" },
+    url: { type: "string", minLength: 1, title: "Signed link" },
+    name: { type: "string", minLength: 1, title: "File name" },
+    overwrite: { type: "boolean", title: "Replace an existing file" },
+  },
+  required: ["root", "url", "name", "overwrite"],
+  additionalProperties: false,
+} as const satisfies JsonSchema
+
+/** What the commit answers: the file it wrote. */
 export const SAVE_OUTPUT = {
   type: "object",
   required: ["path", "bytes", "sha256", "mime"],
@@ -40,6 +54,22 @@ export const SAVE_OUTPUT = {
     mime: { type: "string", title: "Media type", description: "The file's media type, as ElevenLabs declared it." },
     durationSeconds: { type: "number", title: "Duration in seconds", description: "The duration, when the file states one." },
   },
+  additionalProperties: false,
+} as const satisfies JsonSchema
+
+/** The action's one output shape: the preview's plan or the commit's file, as `act` validates both. */
+export const SAVE_ACTION_OUTPUT = {
+  anyOf: [SAVE_PLAN_OUTPUT, SAVE_OUTPUT],
+} as const satisfies JsonSchema
+
+/** The commit's answer: the file, marked untrusted, as `act` reads it. */
+export const SAVE_ANSWER = {
+  type: "object",
+  properties: {
+    output: SAVE_OUTPUT,
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["output", "trust"],
   additionalProperties: false,
 } as const satisfies JsonSchema
 
@@ -68,7 +98,7 @@ export function saveMediaHandler(provider: Provider): MethodHandler {
   return {
     description: saveDescription(root),
     input: COMMIT_INPUT,
-    output: SAVE_OUTPUT,
+    output: SAVE_ANSWER,
     async run(_input, call) {
       const plan = planOf(call.plan)
       const folder = expandRoot(root)
@@ -77,7 +107,8 @@ export function saveMediaHandler(provider: Provider): MethodHandler {
       }
       const url = checkUrl(plan.url, provider.media.hosts)
       await provider.assertDirectory(call, folder)
-      return provider.save({ url: url.toString(), name: plan.name, overwrite: plan.overwrite }, call)
+      const saved = await provider.save({ url: url.toString(), name: plan.name, overwrite: plan.overwrite }, call)
+      return { output: saved, trust: "untrusted" }
     },
   }
 }
