@@ -216,6 +216,7 @@ describe("the CI workflows", () => {
   test("the docs workflow builds strictly and deploys to Pages only from master", () => {
     const { jobs } = workflow(".github/workflows/docs.yml")
     expect(jobs.build?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.build?.permissions).toEqual({ contents: "read", pages: "write" })
     expect(jobs.build?.steps?.some((step) => step.run === "mkdocs build --strict")).toBe(true)
     expect(jobs.deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
     expect(jobs.deploy?.needs).toBe("build")

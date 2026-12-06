@@ -6,17 +6,26 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
 
-const TEXT = new Set([".css", ".html", ".js", ".json", ".md", ".mjs", ".ts", ".txt", ".yaml", ".yml"])
+// The formats that are bytes, not words. Every other tracked file is read, including extensionless files such as NOTICE.
+const BINARY = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".avif", ".pdf", ".zip", ".gz", ".tgz", ".tar",
+  ".wasm", ".node", ".so", ".dylib", ".dll", ".exe", ".mp4", ".mov", ".mp3", ".wav", ".ogg",
+  ".woff", ".woff2", ".ttf", ".otf", ".eot", ".jar", ".class", ".pyc",
+])
 const SKIP = /^(?:dist|node_modules|release)\//u
-// The three names are built from their bytes, so this guard never carries one itself and cannot trip the kit's scan.
-const WORDS = new RegExp(`\\b(?:${["6a656c6c79", "746f71616e", "72756e65"].map((hex) => Buffer.from(hex, "hex").toString()).join("|")})\\b`, "iu")
+// The two longer names are matched inside an identifier; the four-letter one keeps letter boundaries so `prune` passes.
+// Every name is built from its bytes, so this guard never carries one itself and cannot trip the kit's scan.
+const LONG_B = Buffer.from("6a656c6c79", "hex").toString()
+const LONG_A = Buffer.from("746f71616e", "hex").toString()
+const SHORT = Buffer.from("72756e65", "hex").toString()
+const WORDS = new RegExp(`(?:${LONG_B}|${LONG_A}|(?<![A-Za-z])${SHORT}(?![A-Za-z]))`, "iu")
 
 function scan(root, files) {
   const findings = []
   for (const file of files) {
+    if (BINARY.has(extname(file).toLowerCase())) continue
     const name = WORDS.exec(file)
     if (name !== null) findings.push(`${file}: the path names ${name[0]}`)
-    if (!TEXT.has(extname(file))) continue
     const lines = readFileSync(join(root, file), "utf8").split("\n")
     for (const [index, line] of lines.entries()) {
       const match = WORDS.exec(line)
@@ -29,12 +38,17 @@ function scan(root, files) {
 function selfTest() {
   const root = mkdtempSync(join(tmpdir(), "brand-check-"))
   try {
-    writeFileSync(join(root, "clean.txt"), "a neutral sentence\n")
-    writeFileSync(join(root, "planted.txt"), `a ${Buffer.from("6a656c6c79", "hex").toString()} name\n`)
-    const plantedPath = `${Buffer.from("746f71616e", "hex").toString()}-note.txt`
+    writeFileSync(join(root, "clean.txt"), "prune the tree\n")
+    writeFileSync(join(root, "underscored.txt"), `${LONG_A}_app\n`)
+    writeFileSync(join(root, "concatenated.txt"), `hey${LONG_B}\n`)
+    writeFileSync(join(root, "NOTICE"), `my_${LONG_B}_helper\n`)
+    writeFileSync(join(root, "script.sh"), `${SHORT}_note\n`)
+    const plantedPath = `${LONG_A}_note.txt`
     writeFileSync(join(root, plantedPath), "a neutral sentence\n")
-    const caught = scan(root, ["clean.txt", "planted.txt", plantedPath])
-    if (caught.length < 2) throw new Error(`the self-test caught ${caught.length} planted findings, not both`)
+    const caught = scan(root, ["clean.txt", "underscored.txt", "concatenated.txt", "NOTICE", "script.sh", plantedPath])
+    for (const where of ["underscored.txt", "concatenated.txt", "NOTICE", "script.sh", plantedPath]) {
+      if (!caught.some((finding) => finding.startsWith(where))) throw new Error(`the self-test missed ${where}`)
+    }
     const clean = scan(root, ["clean.txt"])
     if (clean.length !== 0) throw new Error(`the self-test failed a clean file: ${clean.join("; ")}`)
   } finally {
