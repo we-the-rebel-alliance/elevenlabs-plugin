@@ -6,7 +6,7 @@ The options and their defaults, generated from `capabilities.options`.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
-| `accounts` | object | — | One profile per account alias. |
+| `accounts` | object | none | One profile per account alias. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 | `mediaRoot` | string | `"~/Downloads/elevenlabs"` | The folder save_media writes under; ~ is your home folder. |
 | `maxMediaBytes` | integer | `209715200` | The largest file save_media writes, in bytes. |
