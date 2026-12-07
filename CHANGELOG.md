@@ -18,4 +18,6 @@
   the transcribing write ask through `effect: ask`.
 - Access through the contract's `access` module (`all`, `ask-changes`, `read-only`), generated docs, three skills and a
   two-account conformance fixture.
+- The contract pin is `plugin-contract` v0.4.0, commit `842ab9885458dc39c6264066802e19542062bbd2`, over `git+https://`;
+  `package.json`, the lockfile and the contract pages name the tag and commit.
 - OpenCode `>=2.4.1 <2.5.0`, tested on 2.4.1. No runtime dependencies. Released as a GitHub Release, never to npm.
