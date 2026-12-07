@@ -42,7 +42,7 @@ beforeAll(() => {
 })
 
 describe("the built bundle on OpenCode 2.4.1", () => {
-  test("registers the four own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
+  test("registers the five own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
     const run = await createHost({ directory: root, version: "2.4.1", pluginId: "elevenlabs", options })
     try {
       expect(run.failure).toBeUndefined()
@@ -51,6 +51,7 @@ describe("the built bundle on OpenCode 2.4.1", () => {
       expect(run.namespace).toEqual({ name: "elevenlabs", description: manifest.plugin.summary })
       expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
         "elevenlabs.events_list",
+        "elevenlabs.plan_save_media",
         "elevenlabs.probe",
         "elevenlabs.save_media",
         "elevenlabs.status",
@@ -60,7 +61,7 @@ describe("the built bundle on OpenCode 2.4.1", () => {
         expect(tool.codemode).toBe(true)
       }
       expect(run.rpc).toMatchObject({ id: "elevenlabs", events: expect.arrayContaining(["account", "status"]) })
-      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["events_list", "probe", "save_media", "status"])
+      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["events_list", "plan_save_media", "probe", "save_media", "status"])
     } finally {
       await run.close()
     }
@@ -106,8 +107,18 @@ describe("the built bundle on OpenCode 2.4.1", () => {
       expect(await run.call("events_list", {})).toMatchObject({ ok: false, code: "ACCOUNT_REQUIRED" })
       expect(await run.call("events_list", { account: "nobodyhere" })).toMatchObject({ ok: false, code: "ACCOUNT_UNKNOWN" })
       expect(await run.call("probe", { account: "work" })).toMatchObject({ ok: false, code: "NEEDS_SIGN_IN" })
-      const refused = await run.call("save_media", { url: "https://elevenlabsusercontent.com/generated.mp3" }, { rules: [{ action: "*", resource: "*", effect: "allow" }] })
-      expect(refused).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
+      const planned = await run.call(
+        "plan_save_media",
+        { url: "https://elevenlabsusercontent.com/generated.mp3", account: "work" },
+        { rules: [{ action: "*", resource: "*", effect: "allow" }] },
+      )
+      expect(planned.ok).toBe(true)
+      if (planned.ok) {
+        expect(planned.output).toMatchObject({ method: "save_media", trust: "untrusted" })
+        expect((planned.output as { planId?: unknown }).planId).toMatch(/^[A-Za-z0-9_-]+$/)
+      }
+      const refused = await run.call("save_media", { planId: "not-a-plan" }, { rules: [{ action: "*", resource: "*", effect: "allow" }] })
+      expect(refused).toMatchObject({ ok: false, code: "PLAN_INVALID" })
     } finally {
       await run.close()
     }

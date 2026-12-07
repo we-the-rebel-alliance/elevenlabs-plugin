@@ -3,6 +3,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Provider } from "../provider/elevenlabs.ts"
 import { eventsListHandler } from "./events-list.ts"
+import { planSaveMediaHandler } from "./plan-save-media.ts"
 import { probeHandler } from "./probe.ts"
 import { saveMediaHandler } from "./save-media.ts"
 import { statusHandler } from "./status.ts"
@@ -25,6 +26,7 @@ export function createHandlers(deps: HandlerDeps): HandlerTable {
     status: statusHandler(deps.manifest, deps.options, deps.provider, { hostVersion: deps.hostVersion, accountProblems: deps.accountProblems }, deps.accountEvents),
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
+    plan_save_media: planSaveMediaHandler(deps.provider),
     save_media: saveMediaHandler(deps.provider),
   }
 }

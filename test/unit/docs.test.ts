@@ -1,6 +1,7 @@
 // The repository reads clean: the README has the standard's sections in order, every relative link resolves, the MkDocs
 // site is present and its nav points at real pages, and the required CI check fails closed. how-we-work/repository-style.md
 // in we-the-rebel-alliance/principles is the standard this holds.
+import { createHash } from "node:crypto"
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -112,6 +113,26 @@ describe("the docs site", () => {
     expect(requirements.filter((line) => !line.includes("=="))).toEqual([])
   })
 
+  test("the site sets code in self-hosted OpenMono and text in Inter, with every face pinned", () => {
+    const site = parse(read("mkdocs.yml")) as { theme?: { font?: unknown } }
+    expect(site.theme?.font).toBe(false)
+    const css = read("docs/stylesheets/extra.css")
+    expect(css).toContain('--md-code-font: "OpenMono"')
+    expect(css).toContain('--md-text-font: "Inter"')
+    for (const directory of ["openmono", "inter"]) {
+      const page = read(`docs/fonts/${directory}/ATTRIBUTION.md`)
+      const pins = [...page.matchAll(/^\|\s*`([^`]+\.woff2)`\s*\|[^|]+\|[^|]+\|\s*`([0-9a-f]{64})`\s*\|$/gm)]
+      expect(pins.length, `${directory} pins`).toBeGreaterThan(0)
+      for (const match of pins) {
+        const face = match[1]!
+        const pin = match[2]!
+        expect(css, `${face} in extra.css`).toContain(`url("../fonts/${directory}/${face}")`)
+        expect(createHash("sha256").update(readFileSync(join(root, "docs", "fonts", directory, face))).digest("hex"), face).toBe(pin)
+      }
+      expect(existsSync(join(root, "docs", "fonts", directory, "OFL.txt"))).toBe(true)
+    }
+  })
+
   test("the contract page states the five lines under Reference", () => {
     const page = read("docs/reference/contract.md")
     const sections = page.split(/^## /m).slice(1)
@@ -163,7 +184,7 @@ describe("the CI workflows", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
     const ci = jobs.ci
     expect(ci?.if).toBe("always()")
-    expect(ci?.needs).toEqual(["plugin", "host", "pack"])
+    expect(ci?.needs).toEqual(["plugin", "host", "pack", "docs", "brand"])
     const script = (ci?.steps ?? []).map((step) => step.run ?? "").join("\n")
     expect(script).toContain("for result in $RESULTS")
     expect(script).toContain('if [ "$result" != "success" ]')
@@ -177,6 +198,12 @@ describe("the CI workflows", () => {
     expect(jobs.host?.steps?.some((step) => step.run === "npm run test:host")).toBe(true)
     expect(jobs.pack?.["runs-on"]).toBe("boxd-public")
     expect(jobs.pack?.steps?.some((step) => step.run === "npm run test:pack")).toBe(true)
+    expect(jobs.docs?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.docs?.steps?.some((step) => step.run?.includes("mkdocs build --strict"))).toBe(true)
+    expect(jobs.docs?.steps?.some((step) => step.run?.includes('--md-code-font: "OpenMono"'))).toBe(true)
+    expect(jobs.docs?.steps?.some((step) => step.run?.includes("fonts\\.googleapis\\.com"))).toBe(true)
+    expect(jobs.brand?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.brand?.steps?.some((step) => step.run === "node scripts/brand-check.mjs")).toBe(true)
   })
 
   test("CI runs on every pull request, on master and in the merge queue, and cancels only a branch", () => {
@@ -186,11 +213,15 @@ describe("the CI workflows", () => {
     expect(text).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}")
   })
 
-  test("the docs workflow calls the reusable Pages publish with the permissions it needs", () => {
+  test("the docs workflow builds strictly and deploys to Pages only from master", () => {
     const { jobs } = workflow(".github/workflows/docs.yml")
-    expect(jobs.pages?.uses).toBe(reusable("reusable-docs-publish.yml"))
-    expect(jobs.pages?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
-    expect(jobs.pages?.with).toEqual({ runner: "boxd-public" })
+    expect(jobs.build?.["runs-on"]).toBe("boxd-public")
+    expect(jobs.build?.permissions).toEqual({ contents: "read", pages: "write" })
+    expect(jobs.build?.steps?.some((step) => step.run === "mkdocs build --strict")).toBe(true)
+    expect(jobs.deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(jobs.deploy?.needs).toBe("build")
+    expect(jobs.deploy?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect(jobs.deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346"))).toBe(true)
   })
 
   test("the release workflow calls the reusable plugin release with contents: write", () => {

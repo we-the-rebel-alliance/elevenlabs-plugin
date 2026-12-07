@@ -54,7 +54,7 @@ prices nothing: ElevenLabs' own result says what it charged.
 
 ## Speech
 
-`creative_generate_speech` puts the spoken words in `prompt` — there is no `text` parameter — and needs a `voice_id`
+`creative_generate_speech` puts the spoken words in `prompt` (there is no `text` parameter) and needs a `voice_id`
 and a `model_id`. Call `creative_list_voices` first; a `voice_id` only ever comes from there or from the user. The
 default model is `eleven_multilingual_v2`, or `eleven_v3` when the script has audio tags such as `[whispering]`.
 Speech returns two takes by default and each is charged.
@@ -77,13 +77,15 @@ related call and wire with `connect_from` (a `node_id` from a tool result or `cr
 ## Keeping a file
 
 A result carries a signed link on `elevenlabsusercontent.com` that **expires in about two hours**, plus a canvas `url`
-that does not. To keep the file, call `tools.elevenlabs.save_media` with the link:
+that does not. To keep the file, preview the save with `tools.elevenlabs.plan_save_media`, then commit the `planId` it
+answers with `tools.elevenlabs.save_media`:
 
 ```json
 { "url": "https://…elevenlabsusercontent.com/…", "name": "intro-voiceover.mp3" }
 ```
 
-It answers the path, size, sha256 and, when the container states one, the duration. Files go under the plugin's
+The preview fetches nothing and names the folder and file. The commit answers the path, size, sha256 and, when the
+container states one, the duration. Files go under the plugin's
 `mediaRoot` (the default is `~/Downloads/elevenlabs`). Never paste the bytes into the conversation, never put a generated
 file in a git repository unless the user asks, and never re-generate to "refresh" an expired link: fetch the generation
 again, or open the flow.
