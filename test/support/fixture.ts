@@ -27,6 +27,7 @@ const REDACTIONS = [
   ["agent_checkout", "agent_1"],
   ["agent_support", "agent_2"],
   ["agent_notes", "agent_3"],
+  ["generated.mp3", "<redacted:personal>"],
 ] as const
 
 /** Replace the synthetic names in every string, then repair the hash of every event whose content changed. */
