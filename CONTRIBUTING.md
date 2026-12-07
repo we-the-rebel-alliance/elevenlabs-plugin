@@ -41,6 +41,10 @@ The repository follows the [plugin standard](https://github.com/we-the-rebel-all
 and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md). A pull
 request is reviewed against them, and `npm run check` must be green.
 
+The contract is pinned to its release tag in `package.json`,
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.0`, and `package-lock.json` resolves that tag to
+commit `842ab9885458dc39c6264066802e19542062bbd2`. Move the pin with the contract's releases; never follow a branch.
+
 ## Releasing
 
 The owner cuts a release with `npx plugin-kit release <version>` after the version and the CHANGELOG section are in the

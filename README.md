@@ -29,7 +29,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   `we-the-rebel-alliance-elevenlabs-plugin-0.0.0.tgz` (package version `0.0.0`, `capabilities` schema version `1`,
   OpenCode host range `>=2.4.1 <2.5.0`), the plugin-kit `conformance.json` report against OpenCode 2.4.1, and
   `SHA256SUMS`. Nothing is published to npm.
-- **Consumes:** `plugin-contract` at `v0.1.1`, commit `a6d5e94509995a05c24724564a5beebfc176fad0`, bundled into
+- **Consumes:** `plugin-contract` at `v0.4.0`, commit `842ab9885458dc39c6264066802e19542062bbd2`, bundled into
   `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.4.1`, pinned as devDependencies, with `@opencode/plugin`
   supplied by the host at runtime; and ElevenLabs' hosted MCP server at its five region endpoints, on a `v1` API whose
   seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
