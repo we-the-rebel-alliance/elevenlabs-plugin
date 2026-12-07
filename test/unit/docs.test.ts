@@ -133,6 +133,28 @@ describe("the docs site", () => {
     }
   })
 
+  test("every page that names the contract pin names the tag and commit it is installed at", () => {
+    const pkg = JSON.parse(read("package.json")) as { devDependencies: Record<string, string> }
+    const spec = pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
+    const pin = /#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1]
+    const lock = JSON.parse(read("package-lock.json")) as {
+      packages: Record<string, { version?: string; resolved?: string }>
+    }
+    const entry = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"] ?? {}
+    const commit = /#([0-9a-f]{40})$/.exec(entry.resolved ?? "")?.[1]
+    expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${pin}`)
+    expect(pin).toMatch(/^v\d+\.\d+\.\d+$/)
+    expect(commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(entry.version).toBe(pin!.slice(1))
+    for (const file of ["README.md", "docs/reference/contract.md", "CONTRIBUTING.md", "docs/development/testing.md"]) {
+      expect({ file, tag: read(file).includes(pin!) }).toEqual({ file, tag: true })
+      expect({ file, commit: read(file).includes(commit!) }).toEqual({ file, commit: true })
+    }
+    expect(read("CHANGELOG.md")).toContain(pin!)
+    expect(read("CHANGELOG.md")).toContain(commit!)
+    expect(read("NOTICE")).toContain(`## @we-the-rebel-alliance/plugin-contract ${pin!.slice(1)} (MIT)`)
+  })
+
   test("the contract page states the five lines under Reference", () => {
     const page = read("docs/reference/contract.md")
     const sections = page.split(/^## /m).slice(1)

@@ -24,14 +24,14 @@ A tag `v0.0.0` creates a GitHub Release, not an npm package. The release carries
 | Artefact | What it is, with its version |
 | --- | --- |
 | `we-the-rebel-alliance-elevenlabs-plugin-0.0.0.tgz` | the npm package at version `0.0.0`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
-| `conformance.json` | the plugin-kit conformance report against OpenCode 2.4.1 and `plugin-contract` `v0.4.0` |
+| `conformance.json` | the plugin-kit conformance report against OpenCode 2.4.1 and `plugin-contract` `v0.4.1` |
 | `SHA256SUMS` | the SHA-256 digest of each file above |
 
 Nothing is published to npm. The tag is the release a consumer installs.
 
 ## Consumes
 
-- **`plugin-contract` `v0.4.0`**, commit `842ab9885458dc39c6264066802e19542062bbd2`, as a devDependency and bundled
+- **`plugin-contract` `v0.4.1`**, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, as a devDependency and bundled
   into `dist/index.js` with its own dependencies, so the package has no runtime dependency.
 - **`@opencode/plugin` and `@opencode/sdk` `2.4.1`**, pinned as devDependencies. The host supplies `@opencode/plugin`
   at runtime, and the bundle leaves it external.

@@ -9,7 +9,7 @@ import { describe, expect, test } from "vitest"
 const root = fileURLToPath(new URL("../..", import.meta.url))
 
 interface Lockfile {
-  readonly packages: Readonly<Record<string, { readonly version?: string }>>
+  readonly packages: Readonly<Record<string, { readonly version?: string; readonly resolved?: string }>>
 }
 
 const lockfile = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8")) as Lockfile
@@ -27,10 +27,35 @@ function vulnerable(version: string): boolean {
   return major < 7 || (major === 7 && minor < 1)
 }
 
+/** The contract's entry in the lockfile: its resolved source and version. */
+const contract = lockfile.packages["node_modules/@we-the-rebel-alliance/plugin-contract"] ?? {}
+
+/** Whether a source is the contract's repository over `git+https://`, at one 40-hex commit. */
+const overHttps = (resolved: string | undefined): boolean =>
+  /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/.test(resolved ?? "")
+
 describe("the lockfile", () => {
   test("resolves cross-spawn 7.1.0 or later, past GHSA-ghv9-86vm-4v8m", () => {
     const found = copies("cross-spawn")
     expect(found.length).toBeGreaterThan(0)
     expect(found.filter(({ version }) => vulnerable(version))).toEqual([])
+  })
+
+  test("resolves the contract over git+https, at the tag package.json names", () => {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      readonly devDependencies: Readonly<Record<string, string>>
+    }
+    const spec = pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
+    const tag = /#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1]
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/)
+    expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${tag}`)
+    expect(overHttps(contract.resolved)).toBe(true)
+    expect(contract.version).toBe(tag!.slice(1))
+  })
+
+  test("an ssh resolution or a source outside one commit is reported", () => {
+    expect(overHttps("git+ssh://git@github.com/we-the-rebel-alliance/plugin-contract.git#ae5b758c92cc6652d8738ce130b766026cfbbabd")).toBe(false)
+    expect(overHttps("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1")).toBe(false)
+    expect(overHttps("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#ae5b758c92cc6652d8738ce130b766026cfbbabd")).toBe(true)
   })
 })

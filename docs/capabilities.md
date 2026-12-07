@@ -253,10 +253,10 @@ Every method, source, action and bus event the manifest declares.
 | `mcp:creative_upload_flow_reference` | write | none | `creative_upload_flow_reference` |
 | `mcp:get_more_tools` | write | none | `get_more_tools` |
 | `events_list` | read | optional | `agents_list_conversations`, `agents_list`, `agents_get` |
-| `probe` | read | optional | — |
-| `status` | read | none | — |
-| `save_media` | export | none | — |
-| `plan_save_media` | read | optional | — |
+| `probe` | read | optional | none |
+| `status` | read | none | none |
+| `save_media` | export | none | none |
+| `plan_save_media` | read | optional | none |
 
 ### Sources
 
