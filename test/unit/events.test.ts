@@ -13,7 +13,7 @@ const provider = createFakeProvider()
 const work = mkdtempSync(join(tmpdir(), "elevenlabs-events-"))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 const accountEvents = { path: join(work, "events.jsonl") }
-const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.1", accountProblems: [], accountEvents, now: () => NOW })
+const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.5", accountProblems: [], accountEvents, now: () => NOW })
 
 const events = handlers.events_list!
 
@@ -47,7 +47,7 @@ describe("events_list", () => {
       { conversation_id: "conv_same_2", start_time_unix_secs: same, agent_id: "agent_checkout", agent_name: "Checkout", status: "done", call_successful: "success", direction: "inbound" },
       { conversation_id: "conv_same_1", start_time_unix_secs: same, agent_id: "agent_checkout", agent_name: "Checkout", status: "done", call_successful: "success", direction: "inbound" },
     ])
-    const local = createHandlers({ manifest, options, provider: paged, hostVersion: "2.4.1", accountProblems: [], now: () => NOW })
+    const local = createHandlers({ manifest, options, provider: paged, hostVersion: "2.4.5", accountProblems: [], now: () => NOW })
     const method = local.events_list!
     const first = (await method.run({ source: "elevenlabs", since: "2026-11-18T00:00:00Z", limit: 1, account: "work" }, fakeCall("work"))) as { events: { external_id: string }[]; cursor: string; more: boolean }
     const second = (await method.run({ source: "elevenlabs", cursor: first.cursor, limit: 1, account: "work" }, fakeCall("work"))) as { events: { external_id: string }[]; cursor: string; more: boolean }
@@ -105,7 +105,7 @@ describe("status", () => {
     expect(answer).toMatchObject({
       name: "elevenlabs",
       version,
-      host: { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
+      host: { version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] },
       state: "ready",
       unguardedAgents: [],
       nextStep: null,
@@ -119,7 +119,7 @@ describe("status", () => {
   test("an account that needs a sign-in makes the state needs_sign_in", async () => {
     const offline = createFakeProvider()
     offline.setState("personal", "needs_sign_in")
-    const local = createHandlers({ manifest, options, provider: offline, hostVersion: "2.4.1", accountProblems: [], accountEvents, now: () => NOW })
+    const local = createHandlers({ manifest, options, provider: offline, hostVersion: "2.4.5", accountProblems: [], accountEvents, now: () => NOW })
     const answer = (await local.status!.run({}, fakeCall("work"))) as { state: string; nextStep: string }
     expect(answer.state).toBe("needs_sign_in")
     expect(answer.nextStep).toContain("Sign in")
@@ -128,7 +128,7 @@ describe("status", () => {
   test("an account the host reports as failed makes the state error", async () => {
     const failed = createFakeProvider()
     failed.setState("work", "error")
-    const local = createHandlers({ manifest, options, provider: failed, hostVersion: "2.4.1", accountProblems: [], accountEvents, now: () => NOW })
+    const local = createHandlers({ manifest, options, provider: failed, hostVersion: "2.4.5", accountProblems: [], accountEvents, now: () => NOW })
     const answer = (await local.status!.run({}, fakeCall("work"))) as { state: string; nextStep: string }
     expect(answer.state).toBe("error")
     expect(answer.nextStep).toContain("work")

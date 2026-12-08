@@ -198,7 +198,7 @@ describe("the release version", () => {
 })
 
 describe("the CI workflows", () => {
-  const REUSABLE = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+  const REUSABLE = "9845d9676dc7424f09171cec82ebefa97e77b88a"
   const reusable = (name: string): string =>
     `we-the-rebel-alliance/.github/.github/workflows/${name}@${REUSABLE}`
 

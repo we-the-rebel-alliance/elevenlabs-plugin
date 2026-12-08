@@ -3,7 +3,7 @@
 Releases are tags, not npm packages. A consumer pins the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.9
 ```
 
 ## Cutting a release
@@ -17,7 +17,7 @@ A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, wit
 After the pull request merges, the owner runs the kit's release from `master`:
 
 ```sh
-npx plugin-kit release 0.0.8
+npx plugin-kit release 0.0.9
 ```
 
 The kit runs the checks, refuses a version outside the `0.0` line, and cuts the annotated tag locally; the owner pushes

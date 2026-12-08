@@ -47,7 +47,7 @@ src/
   provider/                elevenlabs.ts (endpoints, owner, status, MCP tools) and media.ts + media/policy.ts
 test/
   unit/                    handlers, provider, accounts, manifest, fixture
-  host/                    the built bundle in the real 2.4.1 host (the kit's harness)
+  host/                    the built bundle in the real 2.4.5 host (the kit's harness)
   pack/                    the packed tarball installs and starts
   support/                 the deterministic two-alias provider and the fixture builder
 fixtures/conformance.json  the recorded two-account evidence the kit reads
@@ -77,7 +77,7 @@ assets/                    icon.svg, icon-128.png, icon-256.png
 7. **No secrets anywhere:** code, fixtures, docs, logs or status.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code.
 9. **One provider endpoint**, named once in `src/provider/elevenlabs.ts`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final.
+10. **Public OpenCode API only** (`@opencode/plugin` 2.4.5); the kit's forbidden list is final.
 
 ## Contract wiring
 

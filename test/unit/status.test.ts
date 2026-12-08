@@ -15,7 +15,7 @@ const options = { access: "all", accounts: { work: { region: "eu" }, personal: {
 
 /** The handlers of one plugin, with their account events in this test's own log. */
 function installed(provider: FakeProvider, log: string) {
-  const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.1", accountProblems: [], accountEvents: { path: log }, now: () => Date.parse("2026-11-20T12:00:00.000Z") })
+  const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.5", accountProblems: [], accountEvents: { path: log }, now: () => Date.parse("2026-11-20T12:00:00.000Z") })
   const status = handlers.status
   if (status === undefined) throw new Error("the handler table has no status")
   return status

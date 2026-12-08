@@ -11,7 +11,7 @@ fails unless every one of them succeeded, so a skipped job can never pass the re
 | Job | Runs |
 | --- | --- |
 | `plugin` | the organisation's reusable plugin CI, pinned to one reviewed commit of `we-the-rebel-alliance/.github`: lint, typecheck, the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-docs check, the docs site, actionlint and the OpenCode install smoke test |
-| `host` | the host suite against the real OpenCode 2.4.1 host |
+| `host` | the host suite against the real OpenCode 2.4.5 host |
 | `pack` | the pack test: build and install the tarball in a temporary project |
 | `docs` | `mkdocs build --strict`, then the OpenMono proof: the built site carries the four faces and their licence, sets code in OpenMono, and asks no font host |
 | `brand` | `scripts/brand-check.mjs`: no product brand in a tracked path or text, proved by its own `--self-test` |

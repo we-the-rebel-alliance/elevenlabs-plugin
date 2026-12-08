@@ -46,7 +46,7 @@ ElevenLabs through the host's tool executors. The cursor is the app's, not the p
 
 ## OpenCode APIs
 
-Only the public `@opencode/plugin` 2.4.1 context: `ctx.app.version`, `ctx.options`, `ctx.mcp.transform`, `ctx.mcp.list`,
+Only the public `@opencode/plugin` 2.4.5 context: `ctx.app.version`, `ctx.options`, `ctx.mcp.transform`, `ctx.mcp.list`,
 `ctx.integration.connection.active`, `ctx.agent.transform`, `ctx.agent.list`, `ctx.tool.list`, `ctx.permission.assert`,
 `ctx.event.subscribe`, `ctx.rpc.register` (through `register`) and `ctx.storage` (not used).
 

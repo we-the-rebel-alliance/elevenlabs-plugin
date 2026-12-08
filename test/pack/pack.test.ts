@@ -29,7 +29,7 @@ beforeAll(() => {
   const project = join(work, "consumer")
   mkdirSync(project, { recursive: true })
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "elevenlabs-pack-consumer", private: true, type: "module" }))
-  run("npm", ["install", tarball, "@opencode/plugin@2.4.1", "@opencode/sdk@2.4.1", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], project)
+  run("npm", ["install", tarball, "@opencode/plugin@2.4.5", "@opencode/sdk@2.4.5", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], project)
   installed = join(project, "node_modules", ...pkg.name.split("/"))
 }, 600_000)
 
@@ -68,7 +68,7 @@ describe("the packed release", () => {
     const found = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as { version: string; capabilities: { plugin: { name: string } } }
     expect(found.version).toBe(pkg.version)
     expect(found.capabilities.plugin.name).toBe("elevenlabs")
-    const runHost = await createHost({ directory: installed, version: "2.4.1", pluginId: "elevenlabs", options: { access: "all", accounts: { work: {}, personal: {} } } })
+    const runHost = await createHost({ directory: installed, version: "2.4.5", pluginId: "elevenlabs", options: { access: "all", accounts: { work: {}, personal: {} } } })
     try {
       expect(runHost.failure).toBeUndefined()
       expect(runHost.refusal).toBeUndefined()
