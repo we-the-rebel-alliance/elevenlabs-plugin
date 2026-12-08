@@ -25,12 +25,12 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
 - **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
   the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
-- **Publishes:** a GitHub Release at tag `v0.0.8`, carrying the npm tarball
-  `we-the-rebel-alliance-elevenlabs-plugin-0.0.8.tgz` (package version `0.0.8`, `capabilities` schema version `1`,
-  OpenCode host range `>=2.4.1 <2.5.0`), the plugin-kit `conformance.json` report against OpenCode 2.4.1, and
+- **Publishes:** a GitHub Release at tag `v0.0.9`, carrying the npm tarball
+  `we-the-rebel-alliance-elevenlabs-plugin-0.0.9.tgz` (package version `0.0.9`, `capabilities` schema version `1`,
+  OpenCode host range `>=2.4.1 <2.5.0`), the plugin-kit `conformance.json` report against OpenCode 2.4.5, and
   `SHA256SUMS`. Nothing is published to npm.
-- **Consumes:** `plugin-contract` at `v0.4.1`, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, bundled into
-  `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.4.1`, pinned as devDependencies, with `@opencode/plugin`
+- **Consumes:** `plugin-contract` at `v0.4.3`, commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, bundled into
+  `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.4.5`, pinned as devDependencies, with `@opencode/plugin`
   supplied by the host at runtime; and ElevenLabs' hosted MCP server at its five region endpoints, on a `v1` API whose
   seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
 - **Run by:** the OpenCode hosts that install it: a person's OpenCode, and the app's OpenCode host in `app`. `deploy`
@@ -56,7 +56,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 
 ```sh
 # install the plugin, then open OpenCode, run /connect and choose ElevenLabs
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.9
 opencode
 
 # ask: "Which of my agents spoke to callers this week, and what did they ask about?"
@@ -373,7 +373,7 @@ Every failure reads `CODE: What happened. Next step: What to do.`
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
@@ -390,7 +390,7 @@ npm run check
 ```
 
 `npm run check` runs the whole gate: lint, typecheck, bundle and the committed-dist freshness check, the unit tests,
-the real 2.4.1 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate through the
+the real 2.4.5 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate through the
 organisation's reusable plugin workflow, which also builds the site and runs actionlint; the host and pack stages are
 its two extra jobs, and the required `ci` check needs every job. [CONTRIBUTING.md](CONTRIBUTING.md)
 has the pull request rules, the manifest-first order for a new capability and the release steps.
@@ -399,7 +399,7 @@ has the pull request rules, the manifest-first order for a new capability and th
 
 Releases are tags, not npm packages. A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with
 the version in `package.json` and `package-lock.json` and the `CHANGELOG.md` section. The owner runs
-`npx plugin-kit release 0.0.8` from `master` and pushes the tag; the release workflow checks that the tag names the
+`npx plugin-kit release 0.0.9` from `master` and pushes the tag; the release workflow checks that the tag names the
 version, writes the conformance report from the committed `dist/` and packs the tarball with `SHA256SUMS`, and creates a
 non-draft GitHub Release. A consumer pins `github:we-the-rebel-alliance/elevenlabs-plugin#vX.Y.Z`.
 

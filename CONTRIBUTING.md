@@ -8,7 +8,7 @@ cd elevenlabs-plugin
 npm ci
 ```
 
-Node 24 is required: the conformance host and pack tests run the real OpenCode 2.4.1 host, which needs it.
+Node 24 is required: the conformance host and pack tests run the real OpenCode 2.4.5 host, which needs it.
 
 ## Checks
 
@@ -42,8 +42,8 @@ and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob
 request is reviewed against them, and `npm run check` must be green.
 
 The contract is pinned to its release tag in `package.json`,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1`, and `package-lock.json` resolves that tag to
-commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`. Move the pin with the contract's releases; never follow a branch.
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3`, and `package-lock.json` resolves that tag to
+commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`. Move the pin with the contract's releases; never follow a branch.
 
 ## Releasing
 

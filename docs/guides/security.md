@@ -4,7 +4,7 @@ Unofficial; not affiliated with ElevenLabs.
 
 ## Supported versions
 
-OpenCode `>=2.4.1 <2.5.0`. Tested on 2.4.1.
+OpenCode `>=2.4.1 <2.5.0`. Tested on 2.4.5.
 
 ## Reporting a vulnerability
 

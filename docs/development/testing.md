@@ -15,7 +15,7 @@ npm run check
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild, and the committed file must match (`git diff --exit-code dist/`) |
 | `npm run test` | the unit tests |
-| `npm run test:host` | the built bundle in the real OpenCode 2.4.1 host |
+| `npm run test:host` | the built bundle in the real OpenCode 2.4.5 host |
 | `npm run test:pack` | the tarball `npm pack` builds, and that its entry loads |
 | `npm run kit` | `plugin-kit check`: conformance T0 and T1, the recorded fixture, accounts, status, the forbidden scan and no bundled kit |
 
@@ -27,7 +27,7 @@ docs site builds. CI runs both.
 | Suite | Proves |
 | --- | --- |
 | `test/unit` | the manifest against the recorded 245-tool list, the provider's names and error codes, the conversations page and its cursor, probe, status, accounts, the media checks, the skills loader, NOTICE and the docs site |
-| `test/host` | the built bundle in the real OpenCode 2.4.1 host: id, namespace, tools, RPC, status, the access rules and the skills list in an empty project |
+| `test/host` | the built bundle in the real OpenCode 2.4.5 host: id, namespace, tools, RPC, status, the access rules and the skills list in an empty project |
 | `test/pack` | the tarball `npm pack` builds, and that its entry loads |
 
 ## Fixtures
@@ -46,8 +46,8 @@ used, `plugin-kit record` redacts credentials, emails, phone numbers and home di
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1`, and
-`package-lock.json` resolves it to `ae5b758c92cc6652d8738ce130b766026cfbbabd`. Move the pin to the contract's next
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3`, and
+`package-lock.json` resolves it to `a1c2ddc6f4337d061285081cb70a884ce8891f90`. Move the pin to the contract's next
 release tag; never follow
 a branch, and never copy a contract module into this repository.
 

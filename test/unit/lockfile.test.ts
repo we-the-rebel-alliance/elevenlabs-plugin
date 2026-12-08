@@ -54,8 +54,8 @@ describe("the lockfile", () => {
   })
 
   test("an ssh resolution or a source outside one commit is reported", () => {
-    expect(overHttps("git+ssh://git@github.com/we-the-rebel-alliance/plugin-contract.git#ae5b758c92cc6652d8738ce130b766026cfbbabd")).toBe(false)
-    expect(overHttps("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1")).toBe(false)
-    expect(overHttps("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#ae5b758c92cc6652d8738ce130b766026cfbbabd")).toBe(true)
+    expect(overHttps("git+ssh://git@github.com/we-the-rebel-alliance/plugin-contract.git#a1c2ddc6f4337d061285081cb70a884ce8891f90")).toBe(false)
+    expect(overHttps("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3")).toBe(false)
+    expect(overHttps("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#a1c2ddc6f4337d061285081cb70a884ce8891f90")).toBe(true)
   })
 })

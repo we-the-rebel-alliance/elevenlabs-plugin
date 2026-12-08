@@ -11,7 +11,7 @@ import { createFakeProvider, fakeCall } from "../support/fake-provider.ts"
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const options = { access: "all", accounts: { work: {} } } as const
 const handlers = (provider = createFakeProvider()) =>
-  createHandlers({ manifest, options, provider, hostVersion: "2.4.1", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+  createHandlers({ manifest, options, provider, hostVersion: "2.4.5", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
 
 describe("the elevenlabs.media.save action", () => {
   test("declares the one own write, its preview and its commit", () => {
@@ -81,7 +81,7 @@ describe("the elevenlabs.media.save action", () => {
         throw new Error(`unexpected method ${method}`)
       },
     }
-    const installed = readInstalledManifest(root, { version: "0.0.8" })
+    const installed = readInstalledManifest(root, { version: "0.0.9" })
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const grant = { consumer: "consumer:test", action: "elevenlabs.media.save", account: "work", manifestHash: installed.value.hash }
