@@ -18,15 +18,15 @@ and pass that cursor on the next run:
 const previous = state.cursor
 const since = new Date(Date.now() - 86_400_000).toISOString()
 const page = await tools.elevenlabs.events_list({ account: "work", ...(previous ? { cursor: previous } : { since }) })
-// Apply page.events, then page.removals. Save the cursor only when page.failed is empty.
+// Apply page.events. The feed lists events only; a failed read throws rather than answering a short page.
 return { state: { cursor: page.cursor } }
 ```
 
 The first run without a cursor starts 24 hours back; `since` takes an ISO date-time, not a relative string. The cursor
 is bound to the plugin, source and account, so a cursor from `work` is `CURSOR_INVALID` under `personal`.
-`failed[]` holds the cursor back; `refused[]` does not. `more: false` is not "done": the next scheduled run asks again
-with the saved cursor. A read that starts before an agent's retention horizon answers `gap: { reason: "expired" }` once;
-render the gap, never invent the missing calls.
+`refused[]` names the items the contract's screen left out, and the cursor moves past them. `more: false` is not
+"done": the next scheduled run asks again with the saved cursor. A read that starts before an agent's retention
+horizon answers `gap: { reason: "expired" }` once; render the gap, never invent the missing calls.
 
 The source is metadata only. A call's `external_id` is the conversation id `agents_get_conversation` and
 `agents_get_conversation_summary` take.

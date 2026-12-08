@@ -14,7 +14,7 @@ export interface SaveMediaPlan {
   readonly overwrite: boolean
 }
 
-export const SAVE_PLAN_SCHEMA = {
+const SAVE_PLAN_SCHEMA = {
   type: "object",
   properties: {
     method: { type: "string", enum: ["save_media"] },

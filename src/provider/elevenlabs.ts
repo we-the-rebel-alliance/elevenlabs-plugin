@@ -16,12 +16,12 @@ export const REGIONS = {
   sg: "https://api.sg.residency.elevenlabs.io/v1/mcp",
 } as const
 
-export type Region = keyof typeof REGIONS
-export const REGION_VALUES = Object.keys(REGIONS) as readonly Region[]
-export const DEFAULT_REGION: Region = "global"
+type Region = keyof typeof REGIONS
+const REGION_VALUES = Object.keys(REGIONS) as readonly Region[]
+const DEFAULT_REGION: Region = "global"
 
 /** The five regions a profile may name, or the default one. */
-export function regionOf(profile: AccountProfile["profile"]): Region {
+function regionOf(profile: AccountProfile["profile"]): Region {
   const named = (profile as { readonly region?: unknown } | undefined)?.region
   return typeof named === "string" && (REGION_VALUES as readonly string[]).includes(named) ? (named as Region) : DEFAULT_REGION
 }
@@ -30,11 +30,21 @@ export function regionOf(profile: AccountProfile["profile"]): Region {
 export const endpointFor = (profile: AccountProfile["profile"]): string => REGIONS[regionOf(profile)]
 
 /**
- * The scopes OpenCode asks for. ElevenLabs advertises eight and this plugin has no advertising tool, so the pin is the
- * seven ElevenLabs' own MCP client asks for; OpenCode sends `oauth.scope` as written when it is set.
+ * The scopes OpenCode asks for. ElevenLabs advertises eight and this plugin has no advertising tool, so the set is the
+ * seven ElevenLabs' own MCP client asks for. OpenCode sends `oauth.scope` as written when it is set, and `probe` reports
+ * the same seven as the most a credential can hold, so both read this one list.
  */
-export const OAUTH_SCOPES =
-  "convai_read convai_write text_to_speech speech_history_read flows image_video_generation voice_generation"
+export const OAUTH_SCOPE_LIST: readonly string[] = [
+  "convai_read",
+  "convai_write",
+  "text_to_speech",
+  "speech_history_read",
+  "flows",
+  "image_video_generation",
+  "voice_generation",
+]
+
+const OAUTH_SCOPES = OAUTH_SCOPE_LIST.join(" ")
 
 /** The only host a generated file's signed link may point at. */
 export const MEDIA_HOSTS: readonly string[] = ["elevenlabsusercontent.com"]
@@ -71,7 +81,7 @@ type Tool = Awaited<ReturnType<Plugin.Context["tool"]["list"]>>[number]
 type ToolResult = Awaited<ReturnType<Tool["execute"]>>
 
 /** The part of the host context the provider reads. */
-export interface ProviderHost {
+interface ProviderHost {
   readonly mcp: Pick<Plugin.Context["mcp"], "list">
   readonly integration: { readonly connection: Pick<Plugin.Context["integration"]["connection"], "active"> }
   readonly tool: Pick<Plugin.Context["tool"], "list">
@@ -122,7 +132,7 @@ const SIGN_IN_NEXT = "Run /connect, choose ElevenLabs, and sign in to that accou
 const STATUS_NEXT = "Read the plugin's status, and follow its next step."
 
 /** The tools `events_list` may run, and no others. */
-export const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
+const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
 
 /**
  * One plugin instance's provider. The credentials stay OpenCode's: the provider reads an alias's sign-in through the

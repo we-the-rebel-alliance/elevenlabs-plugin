@@ -6,7 +6,7 @@ import type { Provider } from "../provider/elevenlabs.ts"
 import { EMPTY_INPUT } from "./schemas.ts"
 
 /** What setup knows before the handler table exists: the host release, and what registering the accounts could not do. */
-export interface StatusInput {
+interface StatusInput {
   readonly hostVersion: string
   readonly accountProblems: readonly string[]
 }

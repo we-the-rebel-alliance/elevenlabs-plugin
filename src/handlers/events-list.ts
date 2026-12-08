@@ -1,7 +1,7 @@
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
-import { conversationList, EVENTS_DESCRIPTION, EVENTS_INPUT, EVENTS_OUTPUT, listEvents, SOURCE } from "./events.ts"
+import { conversationList, EVENTS_DESCRIPTION, EVENTS_INPUT, EVENTS_OUTPUT, listEvents } from "./events.ts"
 import type { Provider } from "../provider/elevenlabs.ts"
 
 /** The list discriminator is an app's read: a model calling the tool reads events, not a list. */
@@ -28,5 +28,3 @@ export function eventsListHandler(provider: Provider, now: () => number): Method
     },
   }
 }
-
-export { SOURCE }

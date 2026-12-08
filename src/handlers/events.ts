@@ -21,7 +21,7 @@ import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest
 import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import { PACKAGE } from "../manifest.ts"
 import { ProviderError, reasonOf } from "../errors.ts"
-import type { Provider, Read, ToolCall } from "../provider/elevenlabs.ts"
+import { OAUTH_SCOPE_LIST, type Provider, type Read, type ToolCall } from "../provider/elevenlabs.ts"
 
 /**
  * ElevenLabs' conversations as the contract's events source `elevenlabs.conversations`: the calls the workspace's
@@ -39,27 +39,25 @@ import type { Provider, Read, ToolCall } from "../provider/elevenlabs.ts"
  * number, no transcript, summary, score or feedback, and an empty `text`.
  */
 
-export const SOURCE = "elevenlabs"
-export const SOURCE_ID = "elevenlabs.conversations"
-export const SOURCE_LIST = "elevenlabs.conversations.list"
-export const LIST_TOOL = "agents_list_conversations"
-export const AGENTS_TOOL = "agents_list"
-export const AGENT_TOOL = "agents_get"
-export const MAX_BYTES = 65_536
-/** The protocol's page bounds; `PAGE` itself is internal to the contract. */
-const PAGE = { default: 100, min: 1, max: 500 } as const
+const SOURCE = "elevenlabs"
+const LIST_TOOL = "agents_list_conversations"
+const AGENTS_TOOL = "agents_list"
+const AGENT_TOOL = "agents_get"
+const MAX_BYTES = 65_536
+/** The protocol's page bounds, as the contract's input schema declares them. */
+const PAGE = { min: 1, max: 500 } as const
 
 /** A conversation still running or being processed is listed this long after its start, whatever its status. */
-export const SETTLE_MS = 2 * 3_600_000
+const SETTLE_MS = 2 * 3_600_000
 const PAGE_SIZE = 100
 const LIST_CAP = 50
 const MAX_PAGES = 20
 const AGENT_PAGE_SIZE = 100
 const AGENT_PAGES = 20
 const PRIVACY_FIELD = "platform_settings.privacy"
-export const DEFAULT_RETENTION_DAYS = 730
+const DEFAULT_RETENTION_DAYS = 730
 const DAY_MS = 86_400_000
-export const GAP_WINDOW_MS = 3_600_000
+const GAP_WINDOW_MS = 3_600_000
 const FINAL = new Set(["done", "failed"])
 
 const CURSOR_NEXT = "Pass a cursor from a previous result for the same account, or start again with since."
@@ -76,8 +74,6 @@ export const EVENTS_DESCRIPTION =
 
 export const PROBE_DESCRIPTION =
   "Report who is signed in to an ElevenLabs account, and nothing else: the account's owner, taken from OpenCode's sign-in for that alias. It reads no content and calls ElevenLabs for nothing."
-
-const STRING = { type: "string" } as const
 
 /** The contract's events_list input, plus this plugin's one list discriminator for the snapshot source. */
 const CONTRACT_INPUT = EVENTS_LIST_INPUT_SCHEMA as {
@@ -113,7 +109,7 @@ const LIST_DATA = {
   properties: { items: { type: "array", maxItems: LIST_CAP, items: LIST_ITEM }, editable: { type: "boolean" } },
 } as const
 
-export const LIST_OUTPUT = {
+const LIST_OUTPUT = {
   type: "object",
   additionalProperties: false,
   required: ["source", "account", "data", "asOf", "trust"],
@@ -131,7 +127,7 @@ export const EVENTS_OUTPUT = { anyOf: [PAGE_SCHEMA, LIST_OUTPUT] } as const sati
 type Call = ToolCall & { readonly account: string }
 
 /** One conversation, as the list gives it: only the metadata an event carries. */
-export interface ConversationFacts {
+interface ConversationFacts {
   readonly id: string
   /** The start, epoch milliseconds. */
   readonly time: number
@@ -156,7 +152,7 @@ const word = (value: unknown) => {
 }
 
 /** A list page's conversations, next cursor and has_more. A conversation without an id or a start is left out. */
-export function readPage(data: unknown): Page {
+function readPage(data: unknown): Page {
   if (!record(data) || !Array.isArray(data["conversations"])) {
     return fail("UNAVAILABLE", `ElevenLabs' ${LIST_TOOL} answered without a conversations list`, "Read again with the same cursor; if it keeps failing, check the plugin's status.")
   }
@@ -233,7 +229,7 @@ function cursorState(account: string, cursor: string): CursorState {
 }
 
 /** One agent's retention: a number of days, or none when it keeps conversations without limit or never keeps them. */
-export function retentionOf(data: unknown): number | "unlimited" | "none" {
+function retentionOf(data: unknown): number | "unlimited" | "none" {
   if (!record(data)) return fail("UNAVAILABLE", `ElevenLabs' ${AGENT_TOOL} answered without an agent`, "Read again with the same cursor; if it keeps failing, check the plugin's status.")
   const config = record(data["config"]) ? data["config"] : {}
   const settings = record(data["platform_settings"]) ? data["platform_settings"] : record(config["platform_settings"]) ? config["platform_settings"] : {}
@@ -279,7 +275,7 @@ async function agentIDs(read: Read): Promise<string[]> {
  * The latest retention horizon among the workspace's agents: now less the retention of the agent that keeps
  * conversations for the fewest days. Undefined when no agent deletes conversations after a number of days.
  */
-export async function retentionHorizon(read: Read, now: number): Promise<number | undefined> {
+async function retentionHorizon(read: Read, now: number): Promise<number | undefined> {
   let horizon: number | undefined
   for (const id of await agentIDs(read)) {
     const days = retentionOf(await read(AGENT_TOOL, { agent_id: id, fields: [PRIVACY_FIELD] }))
@@ -440,8 +436,5 @@ export async function conversationList(provider: Provider, alias: string, call: 
 /** `probe`: who is signed in to the alias, from OpenCode's own credential, and nothing ElevenLabs reads. */
 export async function probeAccount(provider: Provider, alias: string): Promise<ProbeResult> {
   const owner = await provider.owner(alias)
-  return probeResult({ source: SOURCE, account: alias, owner }, { scopes: providerScopes })
+  return probeResult({ source: SOURCE, account: alias, owner }, { scopes: OAUTH_SCOPE_LIST })
 }
-
-/** The scopes OpenCode's sign-in was asked for; a credential can only hold these. */
-const providerScopes = ["convai_read", "convai_write", "text_to_speech", "speech_history_read", "flows", "image_video_generation", "voice_generation"]

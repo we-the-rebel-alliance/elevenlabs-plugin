@@ -12,7 +12,7 @@ an action, and reports status.
 | `src/index.ts` | The server part: `Plugin.define`, `assertHost`, one `register` call |
 | `src/manifest.ts` | The installed `capabilities` manifest and version, read from `package.json` |
 | `src/accounts.ts` | The per-alias MCP server registration, and the sign-in watcher that emits `account` and `status` |
-| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `plan_save_media`, `save_media`; `events.ts` holds the conversation logic |
+| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `plan_save_media`, `save_media`; `events.ts` holds the conversation logic and `schemas.ts` the input and output schemas the handlers share |
 | `src/provider/elevenlabs.ts` | The vendor client: the five region endpoints, the OAuth scope pin, the owner/status reads, the MCP tool executor, the media options |
 | `src/provider/media.ts`, `src/provider/media/policy.ts` | The signed-link download, the host and size checks, and the private file write |
 | `src/skills.ts` | Reads every `skills/*/SKILL.md`, parses its YAML frontmatter and registers it |
@@ -46,9 +46,21 @@ ElevenLabs through the host's tool executors. The cursor is the app's, not the p
 
 ## OpenCode APIs
 
-Only the public `@opencode/plugin` 2.4.5 context: `ctx.app.version`, `ctx.options`, `ctx.mcp.transform`, `ctx.mcp.list`,
-`ctx.integration.connection.active`, `ctx.agent.transform`, `ctx.agent.list`, `ctx.tool.list`, `ctx.permission.assert`,
-`ctx.event.subscribe`, `ctx.rpc.register` (through `register`) and `ctx.storage` (not used).
+Only the public `@opencode/plugin` 2.4.5 context, and only the calls this plugin needs. Two groups: the calls its own
+code makes, and the calls the contract makes for it.
+
+Its own code reads `ctx.app.version` and `ctx.options`; registers one MCP server per alias through `ctx.mcp.transform`
+(`registerAccounts`, which touches `ctx.integration.transform` only for the `integration` mechanism, and this manifest
+declares `mcp`); lists servers with `ctx.mcp.list`; reads a sign-in through `ctx.integration.connection.active`; runs
+the three vendor read tools with `ctx.tool.list`; asks for the folder with `ctx.permission.assert`; subscribes to
+`ctx.event.subscribe`; and adds the skills through `ctx.skill.transform`.
+
+The contract's `register` and `applyAccess` add `ctx.tool.transform` (the tools), `ctx.rpc.register` (the Code Mode
+entries and RPC), `ctx.agent.transform` (the access rules installed on each agent) and `ctx.agent.list` and
+`ctx.agent.get` (the agents those rules reach, for `status`); `ctx.session.get` for a session's rules; and
+`ctx.permission.hook`, `ctx.permission.list` and `ctx.permission.reply` for an ask. `ctx.permission.assert` is used by
+both, the plugin's own save and the contract's every method. Nothing else is reached, and no private or internal host
+module is imported.
 
 ## One endpoint, one name
 

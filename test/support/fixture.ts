@@ -2,17 +2,16 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { eventHash, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
-import { watchAccounts, type WatchHost } from "../../src/accounts.ts"
+import { watchAccounts } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest } from "../../src/manifest.ts"
-import type { Provider } from "../../src/provider/elevenlabs.ts"
 import { createFakeProvider, fakeBus, fakeCall } from "./fake-provider.ts"
 
 /** The clock every recorded answer was made at. */
-export const NOW = Date.parse("2026-11-20T12:00:00.000Z")
+const NOW = Date.parse("2026-11-20T12:00:00.000Z")
 
 /** The two synthetic aliases and their regions. */
-export const OPTIONS = { access: "all", accounts: { work: { region: "eu" }, personal: { region: "global" } } } as const
+const OPTIONS = { access: "all", accounts: { work: { region: "eu" }, personal: { region: "global" } } } as const
 
 const iAm = (account: string) => fakeCall(account)
 
@@ -56,7 +55,6 @@ function quietHost() {
         })()
       },
     },
-    mcp: { list: async () => ({ data: [] }) },
   }
 }
 
@@ -94,7 +92,7 @@ async function recordFixture(accountEvents: string) {
   // declared event is one the plugin actually emits.
   const { bus, events } = fakeBus()
   const changing = createFakeProvider()
-  const watcher = watchAccounts(quietHost() as unknown as WatchHost, { manifest, options: OPTIONS, provider: changing, problems: [], bus })
+  const watcher = watchAccounts(quietHost() as never, { manifest, options: OPTIONS, provider: changing, problems: [], bus })
   await watcher.check()
   changing.setState("personal", "needs_sign_in")
   await watcher.check()

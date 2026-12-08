@@ -62,7 +62,6 @@ describe("the sign-in watcher", () => {
             await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }))
           })(),
       },
-      mcp: { list: async () => ({ data: [] }) },
     }
     const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
     try {
@@ -82,7 +81,7 @@ describe("the sign-in watcher", () => {
   test("an account error makes the status nudge say error", async () => {
     const provider = createFakeProvider()
     const { bus, events } = fakeBus()
-    const host = { event: { subscribe: () => (async function* () {})() }, mcp: { list: async () => ({ data: [] }) } }
+    const host = { event: { subscribe: () => (async function* () {})() } }
     const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
     try {
       await watcher.check()
@@ -98,7 +97,7 @@ describe("the sign-in watcher", () => {
 describe("the provider", () => {
   test("names the one endpoint per region and pins seven scopes", async () => {
     expect(Object.keys(REGIONS)).toEqual(["global", "us", "eu", "in", "sg"])
-    for (const [region, endpoint] of Object.entries(REGIONS)) expect(endpoint).toMatch(new RegExp(`^https://[^/]+/v1/mcp$`))
+    for (const endpoint of Object.values(REGIONS)) expect(endpoint).toMatch(new RegExp(`^https://[^/]+/v1/mcp$`))
     const { serverConfig } = await import("../../src/provider/elevenlabs.ts")
     expect(serverConfig({ region: "in" })).toMatchObject({
       type: "remote",

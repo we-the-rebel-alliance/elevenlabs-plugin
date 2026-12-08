@@ -9,7 +9,7 @@ import { saveMediaHandler } from "./save-media.ts"
 import { statusHandler } from "./status.ts"
 
 /** What every handler is built with: the installed manifest, the options, the provider and what setup already knows. */
-export interface HandlerDeps {
+interface HandlerDeps {
   readonly manifest: Manifest
   readonly options: Readonly<Record<string, unknown>>
   readonly provider: Provider

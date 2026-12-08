@@ -20781,7 +20781,7 @@ function laterIdsFrom(read, offset, fileSize) {
   }
   return ids;
 }
-function riffReadingWith(read, fileSize) {
+function riffSecondsWith(read, fileSize) {
   const riff = riffPcmWith(read, fileSize);
   if (riff === void 0 || riff.laterData || riff.laterFormat) return void 0;
   const following = Math.max(0, fileSize - riff.dataOffset);
@@ -20790,15 +20790,7 @@ function riffReadingWith(read, fileSize) {
   const bytes = trailing ? stated : following;
   const perSecond = bytesPerSecondOf(riff.format);
   if (!(bytes > 0) || !(perSecond > 0)) return void 0;
-  return {
-    seconds: seconds(bytes / perSecond),
-    stated: seconds(Math.min(stated, following) / perSecond),
-    toTheEnd: seconds(following / perSecond),
-    understated: bytes > stated
-  };
-}
-function riffSecondsWith(read, fileSize) {
-  return riffReadingWith(read, fileSize)?.seconds;
+  return seconds(bytes / perSecond);
 }
 var MAX_BOXES = 1e3;
 var BOX_TYPE = CHUNK_ID;
@@ -21021,7 +21013,16 @@ function regionOf(profile) {
   return typeof named === "string" && REGION_VALUES.includes(named) ? named : DEFAULT_REGION;
 }
 var endpointFor = (profile) => REGIONS[regionOf(profile)];
-var OAUTH_SCOPES = "convai_read convai_write text_to_speech speech_history_read flows image_video_generation voice_generation";
+var OAUTH_SCOPE_LIST = [
+  "convai_read",
+  "convai_write",
+  "text_to_speech",
+  "speech_history_read",
+  "flows",
+  "image_video_generation",
+  "voice_generation"
+];
+var OAUTH_SCOPES = OAUTH_SCOPE_LIST.join(" ");
 var MEDIA_HOSTS = ["elevenlabsusercontent.com"];
 var DEFAULT_MEDIA_ROOT = "~/Downloads/elevenlabs";
 var DEFAULT_MEDIA_BYTES = 200 * 1024 * 1024;
@@ -21254,7 +21255,7 @@ var LIST_TOOL = "agents_list_conversations";
 var AGENTS_TOOL = "agents_list";
 var AGENT_TOOL = "agents_get";
 var MAX_BYTES2 = 65536;
-var PAGE2 = { default: 100, min: 1, max: 500 };
+var PAGE2 = { min: 1, max: 500 };
 var SETTLE_MS = 2 * 36e5;
 var PAGE_SIZE = 100;
 var LIST_CAP = 50;
@@ -21534,9 +21535,8 @@ async function conversationList(provider, alias, call, now) {
 }
 async function probeAccount(provider, alias) {
   const owner = await provider.owner(alias);
-  return probeResult({ source: SOURCE2, account: alias, owner }, { scopes: providerScopes });
+  return probeResult({ source: SOURCE2, account: alias, owner }, { scopes: OAUTH_SCOPE_LIST });
 }
-var providerScopes = ["convai_read", "convai_write", "text_to_speech", "speech_history_read", "flows", "image_video_generation", "voice_generation"];
 
 // src/handlers/events-list.ts
 function checkList(input, door) {

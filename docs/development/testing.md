@@ -7,13 +7,17 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` is the whole gate, in the order CI runs it. `npm run check <stage>` runs one stage.
+`npm run check` is the whole gate, in the order CI runs it. `npm run check <stage>` runs one stage. The `bundle`
+and `dist` stages are a pair, and each answers one question: `bundle` writes the file, `dist` compares the working tree
+with the commit. A source change with no rebuilt and committed bundle fails `dist`; to check one on its own after
+editing, run `npm run check bundle && npm run check dist`.
 
 | Step | What it proves |
 | --- | --- |
 | `npm run lint` | `@biomejs/biome` finds no lint error |
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
-| `npm run bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild, and the committed file must match (`git diff --exit-code dist/`) |
+| `npm run bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild |
+| `npm run check dist` | the working tree's `dist/index.js` matches the committed one, after `bundle`; a stale bundle fails here, not in CI |
 | `npm run test` | the unit tests |
 | `npm run test:host` | the built bundle in the real OpenCode 2.4.5 host |
 | `npm run test:pack` | the tarball `npm pack` builds, and that its entry loads |
