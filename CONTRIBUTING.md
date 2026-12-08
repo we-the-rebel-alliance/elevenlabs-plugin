@@ -17,8 +17,10 @@ npm run check          # every stage, in order, stopping at the first failure
 npm run check unit     # one stage
 ```
 
-Stages: `lint`, `typecheck`, `bundle`, `unit`, `host`, `pack`, `kit`. The `bundle` stage rewrites the committed `dist/index.js`; commit it with any source change. CI fails when it is stale. `pack` builds and installs the tarball in a temp project;
-`kit` is `plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). CI runs the same stages
+Stages: `lint`, `typecheck`, `bundle`, `dist`, `unit`, `host`, `pack`, `kit`. The `bundle` stage rewrites the committed
+`dist/index.js`, and `dist` fails when the result differs from the commit, so commit the bundle with any source change.
+CI fails the same way when it is stale. `pack` builds and installs the tarball in a temp project; `kit` is
+`plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). CI runs the same stages
 through the organisation's reusable plugin workflow, which also builds the site with `mkdocs build --strict` and runs
 actionlint; the `host` and `pack` stages are its two extra jobs. The required `ci` check needs every job and fails
 unless each succeeded. [docs/development/testing.md](docs/development/testing.md) has each suite.

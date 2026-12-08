@@ -6,7 +6,7 @@ import type { Provider } from "./provider/elevenlabs.ts"
 import { serverConfig } from "./provider/elevenlabs.ts"
 
 /** The part of the host context account registration uses: both transforms the accounts module takes. */
-export interface AccountsHost {
+interface AccountsHost {
   readonly mcp: Pick<Plugin.Context["mcp"], "transform">
   readonly integration: Pick<Plugin.Context["integration"], "transform">
 }

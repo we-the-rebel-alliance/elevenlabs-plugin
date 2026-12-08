@@ -369,7 +369,7 @@ interface RiffReading {
  * into seconds, so two `fmt ` chunks are two lengths for one file, and the gap between them is as wide as the gap
  * between their rates. Taking the first was not a rule but an accident of the walk.
  */
-export function riffReadingWith(read: ChunkReader, fileSize: number): RiffReading | undefined {
+function riffReadingWith(read: ChunkReader, fileSize: number): RiffReading | undefined {
   const riff = riffPcmWith(read, fileSize)
   if (riff === undefined || riff.laterData || riff.laterFormat) return undefined
   const following = Math.max(0, fileSize - riff.dataOffset)

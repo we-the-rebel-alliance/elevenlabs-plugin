@@ -16,12 +16,12 @@ export const REGIONS = {
   sg: "https://api.sg.residency.elevenlabs.io/v1/mcp",
 } as const
 
-export type Region = keyof typeof REGIONS
-export const REGION_VALUES = Object.keys(REGIONS) as readonly Region[]
-export const DEFAULT_REGION: Region = "global"
+type Region = keyof typeof REGIONS
+const REGION_VALUES = Object.keys(REGIONS) as readonly Region[]
+const DEFAULT_REGION: Region = "global"
 
 /** The five regions a profile may name, or the default one. */
-export function regionOf(profile: AccountProfile["profile"]): Region {
+function regionOf(profile: AccountProfile["profile"]): Region {
   const named = (profile as { readonly region?: unknown } | undefined)?.region
   return typeof named === "string" && (REGION_VALUES as readonly string[]).includes(named) ? (named as Region) : DEFAULT_REGION
 }
@@ -33,7 +33,7 @@ export const endpointFor = (profile: AccountProfile["profile"]): string => REGIO
  * The scopes OpenCode asks for. ElevenLabs advertises eight and this plugin has no advertising tool, so the pin is the
  * seven ElevenLabs' own MCP client asks for; OpenCode sends `oauth.scope` as written when it is set.
  */
-export const OAUTH_SCOPES =
+const OAUTH_SCOPES =
   "convai_read convai_write text_to_speech speech_history_read flows image_video_generation voice_generation"
 
 /** The only host a generated file's signed link may point at. */
@@ -122,7 +122,7 @@ const SIGN_IN_NEXT = "Run /connect, choose ElevenLabs, and sign in to that accou
 const STATUS_NEXT = "Read the plugin's status, and follow its next step."
 
 /** The tools `events_list` may run, and no others. */
-export const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
+const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
 
 /**
  * One plugin instance's provider. The credentials stay OpenCode's: the provider reads an alias's sign-in through the

@@ -44,7 +44,7 @@ export const SAVE_PLAN_OUTPUT = {
 } as const satisfies JsonSchema
 
 /** What the commit answers: the file it wrote. */
-export const SAVE_OUTPUT = {
+const SAVE_OUTPUT = {
   type: "object",
   required: ["path", "bytes", "sha256", "mime"],
   properties: {

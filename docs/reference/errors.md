@@ -22,7 +22,7 @@ The full table of codes is generated from the contract into the
 - **`INPUT_INVALID`**: the input does not match the method's schema. A model calling `events_list` with `list` is the
   common case: a list snapshot is an app's read, through RPC.
 - **`RATE_LIMITED`**: ElevenLabs asked the plugin to slow down. Wait a short while, do not retry in a loop.
-- **`HOST_UNTESTED`**: OpenCode is outside the plugin's tested range (`>=2.4.1 <2.5.0`). Pin a release that supports
+- **`HOST_UNTESTED`**: OpenCode is outside the plugin's supported range (`>=2.4.1 <2.5.0`). Pin a release that supports
   the host, or set `allowUntestedHost` when you mean to try one that is not tested.
 - **`OPTIONS_INVALID`**: an option's value does not match its schema. `mediaRoot` must be a non-empty path, and
   `maxMediaBytes` a whole number of at least 1024.

@@ -1,6 +1,6 @@
 # Installation
 
-You need OpenCode `>=2.4.1 <2.5.0`, the plugin's tested range, and an ElevenLabs account with a workspace. Generations
+You need OpenCode `>=2.4.1 <2.5.0`, the plugin's supported range, and an ElevenLabs account with a workspace. Generations
 spend that workspace's credits. Nothing else: the plugin has no runtime dependency, and the committed entry installs
 without a build step.
 

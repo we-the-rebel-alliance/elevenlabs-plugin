@@ -93,7 +93,7 @@ describe("the skill loader", () => {
       ["no description", "---\nname: broken\n---\n\n# Body\n", /has no frontmatter description/],
       ["empty content", "---\nname: broken\ndescription: A description.\n---\n\n", /has no content below its frontmatter/],
     ]
-    for (const [name, text, expected] of cases) {
+    for (const [, text, expected] of cases) {
       const directory = fixture({ broken: text })
       try {
         expect(() => readSkills(directory)).toThrow(expected)

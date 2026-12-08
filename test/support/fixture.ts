@@ -5,7 +5,6 @@ import { eventHash, type SourceEvent } from "@we-the-rebel-alliance/plugin-contr
 import { watchAccounts, type WatchHost } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest } from "../../src/manifest.ts"
-import type { Provider } from "../../src/provider/elevenlabs.ts"
 import { createFakeProvider, fakeBus, fakeCall } from "./fake-provider.ts"
 
 /** The clock every recorded answer was made at. */

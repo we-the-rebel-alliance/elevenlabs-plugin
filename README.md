@@ -389,10 +389,10 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` runs the whole gate: lint, typecheck, bundle and the committed-dist freshness check, the unit tests,
-the real 2.4.5 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate through the
-organisation's reusable plugin workflow, which also builds the site and runs actionlint; the host and pack stages are
-its two extra jobs, and the required `ci` check needs every job. [CONTRIBUTING.md](CONTRIBUTING.md)
+`npm run check` runs the whole gate: lint, typecheck, the bundle and the check that it is the committed one, the unit
+tests, the real 2.4.5 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate
+through the organisation's reusable plugin workflow, which also builds the site and runs actionlint; the host and pack
+stages are its two extra jobs, and the required `ci` check needs every job. [CONTRIBUTING.md](CONTRIBUTING.md)
 has the pull request rules, the manifest-first order for a new capability and the release steps.
 
 ## Release

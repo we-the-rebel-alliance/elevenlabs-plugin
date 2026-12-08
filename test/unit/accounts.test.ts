@@ -98,7 +98,7 @@ describe("the sign-in watcher", () => {
 describe("the provider", () => {
   test("names the one endpoint per region and pins seven scopes", async () => {
     expect(Object.keys(REGIONS)).toEqual(["global", "us", "eu", "in", "sg"])
-    for (const [region, endpoint] of Object.entries(REGIONS)) expect(endpoint).toMatch(new RegExp(`^https://[^/]+/v1/mcp$`))
+    for (const endpoint of Object.values(REGIONS)) expect(endpoint).toMatch(new RegExp(`^https://[^/]+/v1/mcp$`))
     const { serverConfig } = await import("../../src/provider/elevenlabs.ts")
     expect(serverConfig({ region: "in" })).toMatchObject({
       type: "remote",
