@@ -41,13 +41,12 @@ const delay = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", done, { once: true })
   })
 
-/** The host context the watcher reads: the event stream. */
-export interface WatchHost {
+/** The host context the watcher reads: the event stream, and nothing else. */
+interface WatchHost {
   readonly event: Pick<Plugin.Context["event"], "subscribe">
-  readonly mcp: Pick<Plugin.Context["mcp"], "list">
 }
 
-export interface WatchOptions {
+interface WatchOptions {
   readonly manifest: Manifest
   readonly options: Readonly<Record<string, unknown>>
   readonly provider: Provider
@@ -57,7 +56,7 @@ export interface WatchOptions {
 }
 
 /** The watcher's one handle: a manual comparison, and the disposal of its subscription and timer. */
-export interface AccountWatch {
+interface AccountWatch {
   /** One comparison now; the first call only seeds it. */
   check(): Promise<void>
   stop(): Promise<void>

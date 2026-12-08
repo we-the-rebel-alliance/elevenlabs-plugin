@@ -62,7 +62,6 @@ describe("the sign-in watcher", () => {
             await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }))
           })(),
       },
-      mcp: { list: async () => ({ data: [] }) },
     }
     const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
     try {
@@ -82,7 +81,7 @@ describe("the sign-in watcher", () => {
   test("an account error makes the status nudge say error", async () => {
     const provider = createFakeProvider()
     const { bus, events } = fakeBus()
-    const host = { event: { subscribe: () => (async function* () {})() }, mcp: { list: async () => ({ data: [] }) } }
+    const host = { event: { subscribe: () => (async function* () {})() } }
     const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
     try {
       await watcher.check()

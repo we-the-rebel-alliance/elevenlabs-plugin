@@ -30,11 +30,21 @@ function regionOf(profile: AccountProfile["profile"]): Region {
 export const endpointFor = (profile: AccountProfile["profile"]): string => REGIONS[regionOf(profile)]
 
 /**
- * The scopes OpenCode asks for. ElevenLabs advertises eight and this plugin has no advertising tool, so the pin is the
- * seven ElevenLabs' own MCP client asks for; OpenCode sends `oauth.scope` as written when it is set.
+ * The scopes OpenCode asks for. ElevenLabs advertises eight and this plugin has no advertising tool, so the set is the
+ * seven ElevenLabs' own MCP client asks for. OpenCode sends `oauth.scope` as written when it is set, and `probe` reports
+ * the same seven as the most a credential can hold, so both read this one list.
  */
-const OAUTH_SCOPES =
-  "convai_read convai_write text_to_speech speech_history_read flows image_video_generation voice_generation"
+export const OAUTH_SCOPE_LIST: readonly string[] = [
+  "convai_read",
+  "convai_write",
+  "text_to_speech",
+  "speech_history_read",
+  "flows",
+  "image_video_generation",
+  "voice_generation",
+]
+
+const OAUTH_SCOPES = OAUTH_SCOPE_LIST.join(" ")
 
 /** The only host a generated file's signed link may point at. */
 export const MEDIA_HOSTS: readonly string[] = ["elevenlabsusercontent.com"]
@@ -71,7 +81,7 @@ type Tool = Awaited<ReturnType<Plugin.Context["tool"]["list"]>>[number]
 type ToolResult = Awaited<ReturnType<Tool["execute"]>>
 
 /** The part of the host context the provider reads. */
-export interface ProviderHost {
+interface ProviderHost {
   readonly mcp: Pick<Plugin.Context["mcp"], "list">
   readonly integration: { readonly connection: Pick<Plugin.Context["integration"]["connection"], "active"> }
   readonly tool: Pick<Plugin.Context["tool"], "list">

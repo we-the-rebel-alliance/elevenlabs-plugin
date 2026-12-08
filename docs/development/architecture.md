@@ -46,13 +46,21 @@ ElevenLabs through the host's tool executors. The cursor is the app's, not the p
 
 ## OpenCode APIs
 
-Only the public `@opencode/plugin` 2.4.5 context, and only the calls this plugin needs. Its own code reads
-`ctx.app.version` and `ctx.options`, registers the aliases through `ctx.mcp.transform` and `ctx.integration.transform`,
-lists servers with `ctx.mcp.list`, reads a sign-in through `ctx.integration.connection.active`, runs vendor tools with
-`ctx.tool.list`, asks with `ctx.permission.assert`, subscribes to `ctx.event.subscribe` and adds the skills through
-`ctx.skill.transform`. The contract's `register` adds the rest: `ctx.tool.transform`, `ctx.rpc.register`,
-`ctx.permission.hook`, `ctx.session.get`, `ctx.agent.get` and `ctx.agent.list`. Nothing else is reached, and no
-private or internal host module is imported.
+Only the public `@opencode/plugin` 2.4.5 context, and only the calls this plugin needs. Two groups: the calls its own
+code makes, and the calls the contract makes for it.
+
+Its own code reads `ctx.app.version` and `ctx.options`; registers one MCP server per alias through `ctx.mcp.transform`
+(`registerAccounts`, which touches `ctx.integration.transform` only for the `integration` mechanism, and this manifest
+declares `mcp`); lists servers with `ctx.mcp.list`; reads a sign-in through `ctx.integration.connection.active`; runs
+the three vendor read tools with `ctx.tool.list`; asks for the folder with `ctx.permission.assert`; subscribes to
+`ctx.event.subscribe`; and adds the skills through `ctx.skill.transform`.
+
+The contract's `register` and `applyAccess` add `ctx.tool.transform` (the tools), `ctx.rpc.register` (the Code Mode
+entries and RPC), `ctx.agent.transform` (the access rules installed on each agent) and `ctx.agent.list` and
+`ctx.agent.get` (the agents those rules reach, for `status`); `ctx.session.get` for a session's rules; and
+`ctx.permission.hook`, `ctx.permission.list` and `ctx.permission.reply` for an ask. `ctx.permission.assert` is used by
+both, the plugin's own save and the contract's every method. Nothing else is reached, and no private or internal host
+module is imported.
 
 ## One endpoint, one name
 

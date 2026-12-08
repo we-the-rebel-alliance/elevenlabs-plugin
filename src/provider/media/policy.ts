@@ -326,22 +326,6 @@ function laterIdsFrom(read: ChunkReader, offset: number, fileSize: number): Set<
 }
 
 /**
- * The two readings a RIFF/WAVE file admits, and which one the saved line is taken at. Both are the `data` chunk's
- * bytes at the rate the `fmt ` fields imply; they differ only in how many bytes `data` holds when the file disagrees
- * with itself.
- */
-interface RiffReading {
-  /** The seconds that are reported: the longer of the two, except where the stated size is believed. */
-  readonly seconds: number
-  /** The seconds the `data` size field states, clamped to the bytes that really follow it. */
-  readonly stated: number
-  /** The seconds every byte after `data` comes to. */
-  readonly toTheEnd: number
-  /** True when the `data` size understates the bytes that follow and the longer reading was taken. */
-  readonly understated: boolean
-}
-
-/**
  * The seconds of audio a decoder reads out of a RIFF/WAVE file: the `data` chunk's bytes at the rate its `fmt `
  * fields imply. The audio is every byte that follows `data`, because a `data` size that understates the audio is
  * ordinary — a truncated file, one still being written, a bad mux — and a decoder that reads to the end of what it
@@ -355,21 +339,15 @@ interface RiffReading {
  * below is kept because a figure shown to the owner should be the one a decoder would agree with, not because a
  * cap depends on it.
  *
- * Decoders disagree about an understating `data` size, so the disagreement is reported rather than hidden: macOS
- * `afinfo` and Python's `wave` both call 480,000 bytes of audio behind a `data` size of 8,000 one second long,
- * where this walk reads the sixty seconds that are really there. `understated` says which file this was, so a line
- * that disagrees with the owner's own player can be explained.
- *
  * A second `data` chunk is not metadata, and it is not measured either. CoreAudio reads the last `data` chunk and
  * Python's `wave` the first, so how long such a file is depends on which decoder opens it. A length this plugin
- * cannot know is not one it guesses at: the file is unmeasured, and the saved line simply carries no duration
- *.
+ * cannot know is not one it guesses at: the file is unmeasured, and the saved line simply carries no duration.
  *
  * A second `fmt ` chunk is the same ambiguity and gets the same answer. The sample rate is what turns bytes
  * into seconds, so two `fmt ` chunks are two lengths for one file, and the gap between them is as wide as the gap
  * between their rates. Taking the first was not a rule but an accident of the walk.
  */
-function riffReadingWith(read: ChunkReader, fileSize: number): RiffReading | undefined {
+function riffSecondsWith(read: ChunkReader, fileSize: number): number | undefined {
   const riff = riffPcmWith(read, fileSize)
   if (riff === undefined || riff.laterData || riff.laterFormat) return undefined
   const following = Math.max(0, fileSize - riff.dataOffset)
@@ -378,17 +356,7 @@ function riffReadingWith(read: ChunkReader, fileSize: number): RiffReading | und
   const bytes = trailing ? stated : following
   const perSecond = bytesPerSecondOf(riff.format)
   if (!(bytes > 0) || !(perSecond > 0)) return undefined
-  return {
-    seconds: seconds(bytes / perSecond),
-    stated: seconds(Math.min(stated, following) / perSecond),
-    toTheEnd: seconds(following / perSecond),
-    understated: bytes > stated,
-  }
-}
-
-/** The seconds reported for a RIFF/WAVE file, which is `riffReadingWith`'s own reading. */
-function riffSecondsWith(read: ChunkReader, fileSize: number): number | undefined {
-  return riffReadingWith(read, fileSize)?.seconds
+  return seconds(bytes / perSecond)
 }
 
 /** More boxes than any container the save tool writes down. Past it the file is not one this walk reads. */
@@ -445,8 +413,8 @@ function findBox(read: ChunkReader, type: string, start: number, end: number): {
  * duration over its timescale. Every read is bounded by the file's own size, the walk is bounded by a box count, and
  * a duration the file's bytes could not hold is dropped.
  *
- * This is the file's word, not a figure read out of the audio, which is why nothing priced may call it. The codec
- * under an M4A is one this plugin cannot read, so a cap measures a PCM WAV or refuses — see `riffSecondsWith`.
+ * This is the file's word, not a figure read out of the audio, which is why nothing priced may call it: it is only
+ * the duration the save tool prints beside the file, never a measurement of what a decoder would play.
  */
 function isoSecondsWith(read: ChunkReader, fileSize: number): number | undefined {
   const head = read(0, 8)

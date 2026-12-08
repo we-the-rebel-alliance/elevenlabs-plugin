@@ -2,7 +2,7 @@ import { ProviderError } from "../errors.ts"
 import { durationOf, safeName, writeMedia } from "./media/policy.ts"
 
 /** The link checks, the download and the file write, with the seams a test needs. */
-export interface SaveDeps {
+interface SaveDeps {
   readonly root: string
   readonly maxBytes: number
   /** The hosts a link may point at. The real list is ElevenLabs' user-content domain; a test adds its own. */

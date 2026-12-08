@@ -1,9 +1,11 @@
 // The repository check: lint, typecheck, bundle, dist, unit, host, pack, then plugin-kit check. CI runs this same list in
 // one job. `node scripts/check.mjs <stage>` runs one stage, so a failure can be worked on alone.
 //
-// `bundle` builds `dist/index.js`; `dist` then compares it with the commit. They are two stages so the freshness check
-// can be run and proved on its own: a stage that only rebuilt would pass a stale bundle, and CI would be the first to
-// notice. `--dir <path>` reads another checkout, which is how the dist stage's own test plants a stale bundle.
+// `bundle` writes `dist/index.js` from the sources, and `dist` then compares it with the commit. They are two stages
+// because they answer two questions, and a failure names the one that broke: `bundle` is the build, `dist` is the
+// freshness of the committed file. Run `dist` alone it compares the working tree, so a source change with no rebuilt
+// and committed bundle fails it. `--dir <path>` reads another checkout, which is how the `dist` stage's own test plants
+// a stale bundle.
 import { spawnSync } from "node:child_process"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -16,7 +18,7 @@ const requested = args.find((arg, index) => !arg.startsWith("--") && args[index 
 /** The tools this repository installs; another checkout the `dist` stage reads needs none of them. */
 const bin = (name) => join(fileURLToPath(new URL("..", import.meta.url)), "node_modules", ".bin", process.platform === "win32" ? `${name}.cmd` : name)
 
-/** The committed bundle, compared with the one the sources produce. A stale bundle is a failure, never a quiet rebuild. */
+/** The committed bundle, compared with the one `bundle` just wrote. A stale bundle is a failure, never a quiet rebuild. */
 const dist = () => {
   const result = spawnSync("git", ["diff", "--exit-code", "--stat", "--", "dist/"], { cwd: root, stdio: "inherit" })
   if (result.status !== 0) {

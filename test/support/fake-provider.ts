@@ -5,7 +5,7 @@ import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register
 import type { Provider } from "../../src/provider/elevenlabs.ts"
 
 /** One conversation as the fake list answers it. */
-export interface ConversationRow {
+interface ConversationRow {
   readonly conversation_id: string
   readonly start_time_unix_secs: number
   readonly agent_id: string
@@ -38,7 +38,7 @@ export interface FakeProvider extends Provider {
 }
 
 /** The fake list's page cap: 100 unless a test asks the provider to page smaller. */
-export interface FakeProviderOptions {
+interface FakeProviderOptions {
   readonly conversationPageSize?: number | undefined
 }
 

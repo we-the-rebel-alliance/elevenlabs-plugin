@@ -21,7 +21,7 @@ import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest
 import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import { PACKAGE } from "../manifest.ts"
 import { ProviderError, reasonOf } from "../errors.ts"
-import type { Provider, Read, ToolCall } from "../provider/elevenlabs.ts"
+import { OAUTH_SCOPE_LIST, type Provider, type Read, type ToolCall } from "../provider/elevenlabs.ts"
 
 /**
  * ElevenLabs' conversations as the contract's events source `elevenlabs.conversations`: the calls the workspace's
@@ -44,8 +44,8 @@ const LIST_TOOL = "agents_list_conversations"
 const AGENTS_TOOL = "agents_list"
 const AGENT_TOOL = "agents_get"
 const MAX_BYTES = 65_536
-/** The protocol's page bounds; `PAGE` itself is internal to the contract. */
-const PAGE = { default: 100, min: 1, max: 500 } as const
+/** The protocol's page bounds, as the contract's input schema declares them. */
+const PAGE = { min: 1, max: 500 } as const
 
 /** A conversation still running or being processed is listed this long after its start, whatever its status. */
 const SETTLE_MS = 2 * 3_600_000
@@ -436,8 +436,5 @@ export async function conversationList(provider: Provider, alias: string, call: 
 /** `probe`: who is signed in to the alias, from OpenCode's own credential, and nothing ElevenLabs reads. */
 export async function probeAccount(provider: Provider, alias: string): Promise<ProbeResult> {
   const owner = await provider.owner(alias)
-  return probeResult({ source: SOURCE, account: alias, owner }, { scopes: providerScopes })
+  return probeResult({ source: SOURCE, account: alias, owner }, { scopes: OAUTH_SCOPE_LIST })
 }
-
-/** The scopes OpenCode's sign-in was asked for; a credential can only hold these. */
-const providerScopes = ["convai_read", "convai_write", "text_to_speech", "speech_history_read", "flows", "image_video_generation", "voice_generation"]
