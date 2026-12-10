@@ -47,7 +47,8 @@ billed RAG read (`agents_query_knowledge_base_rag`) asks at every level; the tra
 (`creative_transcribe_audio`) asks at `all` and `ask-changes` and is denied at `read-only`.
 
 The 245 pass-through tools are classified in `capabilities.methods`: `agents_delete*` and `creative_delete*` are
-`delete`, the batch and outbound call tools and `agents_publish_draft` are `send`, `agents_get_signed_url` is `export`,
+`delete`, the batch and outbound call tools, `agents_publish_draft`, `agents_request_merge_proposal_review` and
+`agents_update_whatsapp_account` are `send`, `agents_get_signed_url` is `export`,
 and everything that spends or changes is `write` unless a name says otherwise. A tool ElevenLabs adds later is not in
 the table; the access rules do not cover it, so the person's own rule decides.
 

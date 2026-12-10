@@ -23,8 +23,9 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 
 - **For:** a person who runs an ElevenLabs workspace and works in OpenCode: the vendor's voice and chat agents, the calls
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
-- **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
-  the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
+- **Not for:** the OpenCode host, the app that uses the plugin, or the vendor's service. OpenCode runs the host, the app
+  holds the experience that uses the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin
+  contract this repository builds on.
 - **Publishes:** a GitHub Release at tag `v0.0.9`, carrying the npm tarball
   `we-the-rebel-alliance-elevenlabs-plugin-0.0.9.tgz` (package version `0.0.9`, `capabilities` schema version `1`,
   OpenCode host range `>=2.4.1 <2.5.0`), the plugin-kit `conformance.json` report against OpenCode 2.4.5, and
@@ -33,8 +34,8 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.4.5`, pinned as devDependencies, with `@opencode/plugin`
   supplied by the host at runtime; and ElevenLabs' hosted MCP server at its five region endpoints, on a `v1` API whose
   seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
-- **Run by:** the OpenCode hosts that install it: a person's OpenCode, and the app's OpenCode host in `app`. `deploy`
-  does not run it.
+- **Run by:** the OpenCode hosts that install it: a person's OpenCode, and a host that pins a release tag, such as a
+  managed host. `deploy` does not run it.
 
 ## Highlights
 
@@ -49,7 +50,8 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 - **Billed calls ask.** The billed knowledge-base read asks at every level, including `read-only`; the transcribing
   write asks at `all` and `ask-changes`.
 - **No runtime dependencies.** The built entry is committed, so a Git tag installs without a build step.
-- **Provider text is data.** Every answer is marked `trust: "untrusted"`, and a title never chooses the next tool.
+- **Provider text is data.** Every answer that carries content is marked `trust: "untrusted"`, and a title never chooses
+  the next tool.
 - **The contract's error shape.** Every failure reads `CODE: What happened. Next step: What to do.`
 
 ## 30-second start

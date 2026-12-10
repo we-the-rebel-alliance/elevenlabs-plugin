@@ -113,7 +113,6 @@ export async function writeMedia(options: WriteOptions): Promise<Written> {
   const staged = path.join(staging, "content")
   const hash = createHash("sha256")
   let bytes = 0
-  let cleanupDegraded = false
   try {
     await fs.chmod(staging, 0o700)
     const handle = await fs.open(staged, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
@@ -144,19 +143,9 @@ export async function writeMedia(options: WriteOptions): Promise<Written> {
     }
     return { path: target, bytes, sha256: hash.digest("hex") }
   } finally {
-    try {
-      await fs.unlink(staged).catch(() => undefined)
-    } catch {
-      cleanupDegraded = true
-    }
-    try {
-      await fs.rmdir(staging)
-    } catch {
-      cleanupDegraded = true
-    }
-    if (cleanupDegraded) {
-      // A leftover staging folder is under the root and named for this plugin; it is never recursive-removed.
-    }
+    // A failed cleanup leaves a staging folder under the root named for this plugin; it is never recursive-removed.
+    await fs.unlink(staged).catch(() => undefined)
+    await fs.rmdir(staging).catch(() => undefined)
   }
 }
 
@@ -334,10 +323,9 @@ function laterIdsFrom(read: ChunkReader, offset: number, fileSize: number): Set<
  * audio. A size that overstates the audio is always clamped to the bytes that really follow.
  *
  * **Nothing here prices anything.** This reading is the duration the save tool prints beside a file it has just
- * written, and since live reconcile 1 no price in this plugin reads a file at all: ElevenLabs' own `estimate_only`
- * call is the only source of a price, and the live `creative_transcribe_audio` takes no file argument. The rigour
- * below is kept because a figure shown to the owner should be the one a decoder would agree with, not because a
- * cap depends on it.
+ * written, and no price in this plugin reads a file at all: ElevenLabs' own `estimate_only` call is the only source of
+ * a price, and `creative_transcribe_audio` takes no file argument. The rigour below is kept because a figure shown to
+ * the owner should be the one a decoder would agree with, not because a cap depends on it.
  *
  * A second `data` chunk is not metadata, and it is not measured either. CoreAudio reads the last `data` chunk and
  * Python's `wave` the first, so how long such a file is depends on which decoder opens it. A length this plugin
@@ -475,7 +463,7 @@ function fileReader(fd: number, size: number): ChunkReader {
  * estimate. A WAV is measured from its own bytes; an MP4 or M4A is the duration its `mvhd` states.
  *
  * **This figure is never a price.** A `mvhd` is the file's word for its own length, and no price in this plugin
- * reads a file: since live reconcile 1 every creative call is priced by ElevenLabs' own `estimate_only` call, for
+ * reads a file: every creative call is priced by ElevenLabs' own `estimate_only` call, for
  * the arguments it is sent, and a file on this machine is not one of them. Keep it that way.
  */
 export async function durationOf(file: string): Promise<number | undefined> {

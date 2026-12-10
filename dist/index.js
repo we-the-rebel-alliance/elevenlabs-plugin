@@ -20653,7 +20653,6 @@ async function writeMedia(options) {
   const staged = path.join(staging, "content");
   const hash2 = createHash6("sha256");
   let bytes = 0;
-  let cleanupDegraded = false;
   try {
     await fs.chmod(staging, 448);
     const handle = await fs.open(staged, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 384);
@@ -20682,18 +20681,8 @@ async function writeMedia(options) {
     }
     return { path: target, bytes, sha256: hash2.digest("hex") };
   } finally {
-    try {
-      await fs.unlink(staged).catch(() => void 0);
-    } catch {
-      cleanupDegraded = true;
-    }
-    try {
-      await fs.rmdir(staging);
-    } catch {
-      cleanupDegraded = true;
-    }
-    if (cleanupDegraded) {
-    }
+    await fs.unlink(staged).catch(() => void 0);
+    await fs.rmdir(staging).catch(() => void 0);
   }
 }
 var seconds = (value) => Math.round(value * 1e3) / 1e3;
