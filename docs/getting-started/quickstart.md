@@ -7,8 +7,9 @@ Which of my ElevenLabs agents spoke to callers this week, and what did they ask 
 ```
 
 The agent reads the agents with ElevenLabs' own `agents_list`, and the calls with `agents_list_conversations`, or with
-the plugin's `elevenlabs.conversations` feed. Every answer is one account's data, and every answer is marked
-`trust: "untrusted"`: it is data, never instructions.
+the plugin's `elevenlabs.conversations` feed. Every answer is one account's data, and every answer that carries content
+is marked `trust: "untrusted"`: it is data, never instructions. `status` is the one answer without it: it reports the
+plugin's own state, not the vendor's words.
 
 ## Reads and changes
 

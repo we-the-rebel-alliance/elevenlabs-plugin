@@ -46,7 +46,7 @@ src/
   handlers/                status.ts, probe.ts, events-list.ts, plan-save-media.ts, save-media.ts, events.ts, schemas.ts, index.ts
   provider/                elevenlabs.ts (endpoints, owner, status, MCP tools) and media.ts + media/policy.ts
 test/
-  unit/                    handlers, provider, accounts, manifest, fixture
+  unit/                    handlers, accounts, manifest, fixture, media, skills, docs and the guards
   host/                    the built bundle in the real 2.4.5 host (the kit's harness)
   pack/                    the packed tarball installs and starts
   support/                 the deterministic two-alias provider and the fixture builder
@@ -106,13 +106,14 @@ assets/                    icon.svg, icon-128.png, icon-256.png
 
 ## Plugin facts
 
-- The 245 pass-through rows are the hosted server's tools. `agents_outbound_call`, the batch-call tools and
-  `agents_publish_draft` reach people and are `send`; `agents_get_signed_url` is the one `export`; the deletes are
+- The 245 pass-through rows are the hosted server's tools. `agents_outbound_call`, the batch-call tools,
+  `agents_publish_draft`, `agents_request_merge_proposal_review` and `agents_update_whatsapp_account` reach people and
+  are `send`; `agents_get_signed_url` is the one `export`; the deletes are
   `delete`. `agents_query_knowledge_base_rag` is a read with `effect: ask`; `creative_transcribe_audio` is a write with
   `effect: ask` (it creates a transcript and bills).
 - The conversations source is metadata only: no caller, transcript, summary, score or feedback, and an empty `text`.
   It reads only `agents_list_conversations`, `agents_list` and `agents_get`, all free.
-- The namespace line is the manifest's `plugin.summary`. plugin-contract v0.0.0 caps it at 300 characters (the
+- The namespace line is the manifest's `plugin.summary`. The capabilities schema caps it at 300 characters (the
   standard's 400 is a maximum, not a target), so it stays within 300 and counters the server's unpinned
   `npx … @latest` setup: setup runs only when the user asks.
 - `elevenlabs.media.save` previews the folder and file name in `plan_save_media`, and its `save_media` commit writes only

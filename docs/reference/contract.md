@@ -13,9 +13,9 @@ workspace and any of the five regions.
 
 ## Not for
 
-The OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses the plugin,
-ElevenLabs runs its MCP server and API, and `plugin-contract` holds the contract this repository builds on. This
-repository holds no host code, no app code and no vendor code.
+The OpenCode host, the app that uses the plugin, or the vendor's service. OpenCode runs the host, the app holds the
+experience that uses the plugin, ElevenLabs runs its MCP server and API, and `plugin-contract` holds the contract this
+repository builds on. This repository holds no host code, no app code and no vendor code.
 
 ## Publishes
 
@@ -41,5 +41,5 @@ Nothing is published to npm. The tag is the release a consumer installs.
 
 ## Run by
 
-The OpenCode hosts that install it: a person's OpenCode, which adds the release tag, and the app's OpenCode host in
-`app`. `deploy` does not run it.
+The OpenCode hosts that install it: a person's OpenCode, which adds the release tag, and a host that pins a release
+tag, such as a managed host. `deploy` does not run it.

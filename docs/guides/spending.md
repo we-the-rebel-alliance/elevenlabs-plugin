@@ -15,8 +15,8 @@ own answer says what a call charged.
 | `export` | mints a signed link, or saves a generated file                         |
 
 The classes are the spend risk. A `send` reaches people outside the conversation, so confirm it with the person first;
-a call, a batch and a published agent are the tools that do it. Confirm a generation too before making it, especially a
-long one.
+a call, a batch, a published agent, a review request and a WhatsApp account change are the tools that do it. Confirm a
+generation too before making it, especially a long one.
 
 ## What is free
 
