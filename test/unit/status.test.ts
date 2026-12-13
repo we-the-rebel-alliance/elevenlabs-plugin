@@ -26,7 +26,7 @@ function accountEvents(log: string): [string, unknown][] {
   return createEventLog({ path: log })
     .read()
     .filter((event) => event.type.startsWith("account."))
-    .map((event) => [event.type, event.data.account?.value])
+    .map((event) => [event.type, event.data["account"]])
 }
 
 /** One status read, as the register hands it to the handler. */
@@ -43,9 +43,9 @@ describe("status account telemetry", () => {
     await read(status, "work")
 
     expect(accountEvents(log)).toEqual([
-      ["account.signed_in.v1", "work"],
-      ["account.signed_in.v1", "personal"],
-      ["account.signed_out.v1", "personal"],
+      ["account.signed_in@1", "work"],
+      ["account.signed_in@1", "personal"],
+      ["account.signed_out@1", "personal"],
     ])
   })
 
@@ -59,8 +59,8 @@ describe("status account telemetry", () => {
     await read(status, "personal")
 
     expect(first).toEqual([
-      ["account.signed_in.v1", "work"],
-      ["account.signed_in.v1", "personal"],
+      ["account.signed_in@1", "work"],
+      ["account.signed_in@1", "personal"],
     ])
     expect(accountEvents(log)).toEqual(first)
   })
