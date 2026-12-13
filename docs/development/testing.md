@@ -50,8 +50,8 @@ used, `plugin-kit record` redacts credentials, emails, phone numbers and home di
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3`, and
-`package-lock.json` resolves it to `a1c2ddc6f4337d061285081cb70a884ce8891f90`. Move the pin to the contract's next
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.5.0`, and
+`package-lock.json` resolves it to `998140ecede77730e394dbde4dbdbc5fdb253557`. Move the pin to the contract's next
 release tag; never follow
 a branch, and never copy a contract module into this repository.
 

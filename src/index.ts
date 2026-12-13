@@ -3,7 +3,7 @@ import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/reg
 import { registerFor, watchAccounts } from "./accounts.ts"
 import { ProviderError } from "./errors.ts"
 import { createHandlers } from "./handlers/index.ts"
-import { manifest } from "./manifest.ts"
+import { manifest, version } from "./manifest.ts"
 import { createProvider, DEFAULT_MEDIA_BYTES, DEFAULT_MEDIA_ROOT, MEDIA_HOSTS, type MediaOptions } from "./provider/elevenlabs.ts"
 import { registerSkills } from "./skills.ts"
 
@@ -40,7 +40,7 @@ export default Plugin.define({
       hostVersion: ctx.app.version,
       accountProblems: accounts.problems,
     })
-    const registration = await register(ctx, manifest, handlers)
+    const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
     const skills = await registerSkills(ctx)
 
     const watcher = watchAccounts(ctx, {
