@@ -1,9 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.0.10 (2026-12-14)
 
-- **Contract:** pinned to `plugin-contract` v0.5.0, commit `998140ecede77730e394dbde4dbdbc5fdb253557`, passing
-  `{ telemetry: { version } }` to `register(...)`.
+Moves the plugin to OpenCode 2.5.1 and plugin-contract v0.6.0, and carries the organisation baseline into `AGENTS.md`.
+No change below breaks an install.
+
+- **OpenCode 2.5.1:** `@opencode/plugin` and `@opencode/sdk` move from 2.4.5 to 2.5.1, and
+  `capabilities.plugin.host.tested` names `2.5.1`. The host range becomes `>=2.4.5 <2.6.0`, the one-release 2.4.5 floor
+  the contract carries, so a 2.4.5 install still starts and a 2.6.0 host is `HOST_UNTESTED`. The host and pack suites
+  boot the real 2.5.1 host, and CI installs the pushed commit on 2.5.1.
+- **plugin-contract v0.6.0:** the pin moves from `v0.5.0` to `v0.6.0`, commit
+  `b3af392c48abf670a85706b13230af0db119d63e`, over `git+https://`. That release moves the host matrix to OpenCode 2.5.1
+  with the 2.4.5 floor, adds the host-neutral `resourceToken(audience)` accessor, refuses plugin-settable payer, org,
+  plan, app and host telemetry fields, and makes a completed `planId` commit replay-safe. `register(...)` keeps the
+  `{ telemetry: { version } }` wiring.
+- **Traced account events:** `status` passes the call's `traceparent` and `tracestate` to
+  `createAccountTelemetry().record`, so an `account.*@1` record continues the host's trace instead of starting a root
+  one.
+- **The organisation baseline:** `AGENTS.md` carries the managed `## Organisation baseline` block within its 120-line
+  budget and names no `2.4.x` literal, and `LICENSE` names the alliance as the copyright holder. The README managed
+  header is rendered by `repo-check`, which CI now runs as its own job through the reusable repository check. The
+  reusable plugin CI runs from `master` on OpenCode 2.5.1, and the release workflow is pinned to
+  `df619fa03ec7fcd69cf0c415170edc204c6418b9`.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `NOTICE`, `fixtures/conformance.json` and this
+  changelog name version 0.0.10.
 
 ## 0.0.9 (2026-12-08)
 

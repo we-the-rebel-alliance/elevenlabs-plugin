@@ -19,7 +19,7 @@ editing, run `npm run check bundle && npm run check dist`.
 | `npm run bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild |
 | `npm run check dist` | the working tree's `dist/index.js` matches the committed one, after `bundle`; a stale bundle fails here, not in CI |
 | `npm run test` | the unit tests |
-| `npm run test:host` | the built bundle in the real OpenCode 2.4.5 host |
+| `npm run test:host` | the built bundle in the real OpenCode 2.5.1 host |
 | `npm run test:pack` | the tarball `npm pack` builds, and that its entry loads |
 | `npm run kit` | `plugin-kit check`: conformance T0 and T1, the recorded fixture, accounts, status, the forbidden scan and no bundled kit |
 
@@ -31,7 +31,7 @@ docs site builds. CI runs both.
 | Suite | Proves |
 | --- | --- |
 | `test/unit` | the manifest against the recorded 245-tool list, the provider's names and error codes, the conversations page and its cursor, probe, status, accounts, the media checks, the skills loader, NOTICE and the docs site |
-| `test/host` | the built bundle in the real OpenCode 2.4.5 host: id, namespace, tools, RPC, status, the access rules and the skills list in an empty project |
+| `test/host` | the built bundle in the real OpenCode 2.5.1 host: id, namespace, tools, RPC, status, the access rules and the skills list in an empty project |
 | `test/pack` | the tarball `npm pack` builds, and that its entry loads |
 
 ## Fixtures
@@ -50,10 +50,9 @@ used, `plugin-kit record` redacts credentials, emails, phone numbers and home di
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.5.0`, and
-`package-lock.json` resolves it to `998140ecede77730e394dbde4dbdbc5fdb253557`. Move the pin to the contract's next
-release tag; never follow
-a branch, and never copy a contract module into this repository.
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0`, and
+`package-lock.json` resolves it to `b3af392c48abf670a85706b13230af0db119d63e`. Move the pin to the contract's next
+release tag; never follow a branch, and never copy a contract module into this repository.
 
 The lock records the contract's repository over `git+https`, so CI and a person's `npm ci` both reach it without an SSH
 key.

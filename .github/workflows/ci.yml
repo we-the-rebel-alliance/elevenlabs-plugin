@@ -1,10 +1,10 @@
 name: CI
 
 # The reusable plugin CI does the gate: lint, typecheck, the committed dist/ that the sources produce, the unit tests,
-# plugin-kit's conformance and generated-docs checks, the site, actionlint and the OpenCode install smoke test. The two
-# suites it does not run, the host suite and the pack test, are their own jobs here. `ci` is the one required check: it
-# runs even when a job it needs failed or was cancelled, and fails unless every one of them succeeded, so a skipped job
-# can never pass it.
+# plugin-kit's conformance and generated-docs checks, the site, actionlint and the OpenCode 2.5.1 install smoke test. The
+# suites it does not run, the host suite, the pack test, the docs build, the brand guard and the organisation's repository
+# check, are their own jobs here. `ci` is the one required check: it runs even when a job it needs failed or was
+# cancelled, and fails unless every one of them succeeded, so a skipped job can never pass it.
 #
 # They run locally too: npm ci --ignore-scripts && npm run check.
 #
@@ -34,10 +34,11 @@ concurrency:
 jobs:
   plugin:
     name: plugin
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@master
     with:
       runner: boxd-public
       install: true
+      opencode-version: "2.5.1"
 
   host:
     name: host
@@ -120,10 +121,17 @@ jobs:
       - name: The tree carries no brand
         run: node scripts/brand-check.mjs
 
+  repo-check:
+    name: repo-check
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    with:
+      runner: boxd-public
+      kind: plugin
+
   ci:
     name: ci
     if: always()
-    needs: [plugin, host, pack, docs, brand]
+    needs: [plugin, host, pack, docs, brand, repo-check]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:

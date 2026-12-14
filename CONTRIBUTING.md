@@ -8,7 +8,7 @@ cd elevenlabs-plugin
 npm ci
 ```
 
-Node 24 is required: the conformance host and pack tests run the real OpenCode 2.4.5 host, which needs it.
+Node 24 is required: the conformance host and pack tests run the real OpenCode 2.5.1 host, which needs it.
 
 ## Checks
 
@@ -21,9 +21,10 @@ Stages: `lint`, `typecheck`, `bundle`, `dist`, `unit`, `host`, `pack`, `kit`. Th
 `dist/index.js`, and `dist` fails when the result differs from the commit, so commit the bundle with any source change.
 CI fails the same way when it is stale. `pack` builds and installs the tarball in a temp project; `kit` is
 `plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). CI runs the same stages
-through the organisation's reusable plugin workflow, which also builds the site with `mkdocs build --strict` and runs
-actionlint; the `host` and `pack` stages are its two extra jobs. The required `ci` check needs every job and fails
-unless each succeeded. [docs/development/testing.md](docs/development/testing.md) has each suite.
+through the organisation's reusable plugin workflow on OpenCode 2.5.1, which also builds the site with
+`mkdocs build --strict` and runs actionlint. The `host`, `pack`, `docs`, `brand` and `repo-check` stages are its own
+jobs, and the required `ci` check needs every job and fails unless each succeeded.
+[docs/development/testing.md](docs/development/testing.md) has each suite.
 
 ## The manifest
 
@@ -44,8 +45,8 @@ and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob
 request is reviewed against them, and `npm run check` must be green.
 
 The contract is pinned to its release tag in `package.json`,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.5.0`, and `package-lock.json` resolves that tag to
-commit `998140ecede77730e394dbde4dbdbc5fdb253557`. Move the pin with the contract's releases; never follow a branch.
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0`, and `package-lock.json` resolves that tag to
+commit `b3af392c48abf670a85706b13230af0db119d63e`. Move the pin with the contract's releases; never follow a branch.
 
 ## Releasing
 

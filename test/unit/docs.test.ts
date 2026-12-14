@@ -198,24 +198,26 @@ describe("the release version", () => {
 })
 
 describe("the CI workflows", () => {
-  const REUSABLE = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+  // Every reusable workflow except the release runs from master, so a reviewed fix reaches every caller. The release
+  // workflow pins one commit, because a release is cut from exactly the workflow that was reviewed.
   const reusable = (name: string): string =>
-    `we-the-rebel-alliance/.github/.github/workflows/${name}@${REUSABLE}`
+    `we-the-rebel-alliance/.github/.github/workflows/${name}@master`
+  const RELEASE = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 
   test("the required ci check runs always and fails unless every job succeeded", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
     const ci = jobs.ci
     expect(ci?.if).toBe("always()")
-    expect(ci?.needs).toEqual(["plugin", "host", "pack", "docs", "brand"])
+    expect(ci?.needs).toEqual(["plugin", "host", "pack", "docs", "brand", "repo-check"])
     const script = (ci?.steps ?? []).map((step) => step.run ?? "").join("\n")
     expect(script).toContain("for result in $RESULTS")
     expect(script).toContain('if [ "$result" != "success" ]')
   })
 
-  test("the plugin job calls the reusable plugin CI, and the host and pack suites are their own jobs", () => {
+  test("the plugin job calls the reusable plugin CI on OpenCode 2.5.1, and the host and pack suites are their own jobs", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
     expect(jobs.plugin?.uses).toBe(reusable("reusable-plugin-ci.yml"))
-    expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true })
+    expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
     expect(jobs.host?.["runs-on"]).toBe("boxd-public")
     expect(jobs.host?.steps?.some((step) => step.run === "npm run test:host")).toBe(true)
     expect(jobs.pack?.["runs-on"]).toBe("boxd-public")
@@ -226,6 +228,13 @@ describe("the CI workflows", () => {
     expect(jobs.docs?.steps?.some((step) => step.run?.includes("fonts\\.googleapis\\.com"))).toBe(true)
     expect(jobs.brand?.["runs-on"]).toBe("boxd-public")
     expect(jobs.brand?.steps?.some((step) => step.run === "node scripts/brand-check.mjs")).toBe(true)
+  })
+
+  test("the repo-check job calls the reusable repository check as a plugin", () => {
+    const { jobs } = workflow(".github/workflows/ci.yml")
+    expect(jobs["repo-check"]?.uses).toBe(reusable("reusable-repository-check.yml"))
+    expect(jobs["repo-check"]?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
+    expect(jobs["repo-check"]?.["runs-on"]).toBeUndefined()
   })
 
   test("CI runs on every pull request, on master and in the merge queue, and cancels only a branch", () => {
@@ -246,9 +255,9 @@ describe("the CI workflows", () => {
     expect(jobs.deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346"))).toBe(true)
   })
 
-  test("the release workflow calls the reusable plugin release with contents: write", () => {
+  test("the release workflow calls the pinned reusable plugin release with contents: write", () => {
     const { jobs } = workflow(".github/workflows/release.yml")
-    expect(jobs.release?.uses).toBe(reusable("reusable-plugin-release.yml"))
+    expect(jobs.release?.uses).toBe(`we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@${RELEASE}`)
     expect(jobs.release?.permissions).toEqual({ contents: "write" })
     expect(jobs.release?.with).toEqual({ runner: "boxd-public" })
   })
