@@ -30,7 +30,10 @@ export function statusHandler(manifest: Manifest, options: Readonly<Record<strin
         await Promise.all(profiles.map(async (account) => [account.alias, await provider.signal(account.alias)] as const)),
       )
       const accounts = accountStatuses(profiles, signals)
-      events.record(accounts)
+      events.record(accounts, {
+        traceparent: call.traceparent,
+        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+      })
       const problems = [...input.accountProblems, ...(plan.ok ? [] : plan.problems)]
       // `statusAnswer` says error only for a problem: an account the host reports as failed is one.
       for (const account of accounts) {

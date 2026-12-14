@@ -15,7 +15,7 @@ const options = { access: "all", accounts: { work: { region: "eu" }, personal: {
 
 /** The handlers of one plugin, with their account events in this test's own log. */
 function installed(provider: FakeProvider, log: string) {
-  const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.4.5", accountProblems: [], accountEvents: { path: log }, now: () => Date.parse("2026-11-20T12:00:00.000Z") })
+  const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.5.1", accountProblems: [], accountEvents: { path: log }, now: () => Date.parse("2026-11-20T12:00:00.000Z") })
   const status = handlers.status
   if (status === undefined) throw new Error("the handler table has no status")
   return status
@@ -63,5 +63,19 @@ describe("status account telemetry", () => {
       ["account.signed_in@1", "personal"],
     ])
     expect(accountEvents(log)).toEqual(first)
+  })
+
+  test("continues the call's trace onto every account event", async () => {
+    const log = join(work, "traced.jsonl")
+    const status = installed(createFakeProvider(), log)
+    const call = fakeCall("work")
+
+    await status.run({}, call)
+    const written = createEventLog({ path: log })
+      .read()
+      .filter((event) => event.type.startsWith("account."))
+    expect(written).toHaveLength(2)
+    // The W3C traceparent the call carried survives onto the record, so a collector sees one trace, not a new root.
+    expect(written.map((event) => event.traceparent)).toEqual([call.traceparent, call.traceparent])
   })
 })

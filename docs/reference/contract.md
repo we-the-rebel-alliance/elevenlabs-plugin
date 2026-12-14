@@ -19,21 +19,21 @@ repository holds no host code, no app code and no vendor code.
 
 ## Publishes
 
-A tag `v0.0.9` creates a GitHub Release, not an npm package. The release carries:
+A tag `v0.0.10` creates a GitHub Release, not an npm package. The release carries:
 
 | Artefact | What it is, with its version |
 | --- | --- |
-| `we-the-rebel-alliance-elevenlabs-plugin-0.0.9.tgz` | the npm package at version `0.0.9`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.1 <2.5.0` |
-| `conformance.json` | the plugin-kit conformance report against OpenCode 2.4.5 and `plugin-contract` `v0.5.0` |
+| `we-the-rebel-alliance-elevenlabs-plugin-0.0.10.tgz` | the npm package at version `0.0.10`, with the `capabilities` manifest at schema version `1` and the OpenCode host range `>=2.4.5 <2.6.0` |
+| `conformance.json` | the plugin-kit conformance report against OpenCode 2.5.1 and `plugin-contract` `v0.6.0` |
 | `SHA256SUMS` | the SHA-256 digest of each file above |
 
 Nothing is published to npm. The tag is the release a consumer installs.
 
 ## Consumes
 
-- **`plugin-contract` `v0.5.0`**, commit `998140ecede77730e394dbde4dbdbc5fdb253557`, as a devDependency and bundled
+- **`plugin-contract` `v0.6.0`**, commit `b3af392c48abf670a85706b13230af0db119d63e`, as a devDependency and bundled
   into `dist/index.js` with its own dependencies, so the package has no runtime dependency.
-- **`@opencode/plugin` and `@opencode/sdk` `2.4.5`**, pinned as devDependencies. The host supplies `@opencode/plugin`
+- **`@opencode/plugin` and `@opencode/sdk` `2.5.1`**, pinned as devDependencies. The host supplies `@opencode/plugin`
   at runtime, and the bundle leaves it external.
 - **ElevenLabs' hosted MCP server**, at its `global`, `us`, `eu`, `in` and `sg` endpoints. The endpoint is a `v1` API,
   and the seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`; the vendor's server carries no version the

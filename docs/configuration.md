@@ -18,7 +18,7 @@ The options and their defaults, generated from `capabilities.options`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.9",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.10",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } },
@@ -60,5 +60,5 @@ which the plugin asks for at the first save.
 
 ## Host
 
-`allowUntestedHost` starts the plugin outside `>=2.4.1 <2.5.0`. Leave it off: an untested host is refused with
+`allowUntestedHost` starts the plugin outside `>=2.4.5 <2.6.0`. Leave it off: an untested host is refused with
 `HOST_UNTESTED`, which is safer than starting code no test ran.
