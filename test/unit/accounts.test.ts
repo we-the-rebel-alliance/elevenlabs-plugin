@@ -47,6 +47,35 @@ describe("the account plan", () => {
   test("refuses a profile region the manifest does not declare", () => {
     expect(accountsOf(manifest, { accounts: { work: { region: "mars" } } })).toMatchObject({ ok: false })
   })
+
+  test("default, work and personal aliases register, resolve and revoke independently", async () => {
+    const servers = new Map<string, unknown>()
+    const ctx = {
+      mcp: {
+        transform: async (callback: (editor: unknown) => void) => {
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+        },
+      },
+      integration: { transform: async () => undefined },
+    }
+    const multi = { access: "all", accounts: { default: {}, work: { region: "eu" }, personal: { region: "us" } } }
+    const revoked: string[] = []
+    const { registerFor } = await import("../../src/accounts.ts")
+    const result = await registerFor(ctx as never, manifest, multi, { onRevoke: (alias) => void revoked.push(alias) })
+    expect(result.problems).toEqual([])
+    expect([...servers.keys()].sort()).toEqual(["elevenlabs", "elevenlabs-personal", "elevenlabs-work"])
+
+    const multiPlan = accountsOf(manifest, multi)
+    expect(multiPlan.ok).toBe(true)
+    if (!multiPlan.ok) return
+    expect(resolveAccount(multiPlan.value.accounts, { account: "default" })).toMatchObject({ ok: true, alias: "default" })
+    expect(resolveAccount(multiPlan.value.accounts, { account: "work" })).toMatchObject({ ok: true, alias: "work" })
+    expect(resolveAccount(multiPlan.value.accounts, { account: "personal" })).toMatchObject({ ok: true, alias: "personal" })
+
+    await result.revoke("work")
+    await result.revoke("unknown")
+    expect(revoked).toEqual(["work"])
+  })
 })
 
 describe("the sign-in watcher", () => {

@@ -45,8 +45,8 @@ and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob
 request is reviewed against them, and `npm run check` must be green.
 
 The contract is pinned to its release tag in `package.json`,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0`, and `package-lock.json` resolves that tag to
-commit `b3af392c48abf670a85706b13230af0db119d63e`. Move the pin with the contract's releases; never follow a branch.
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0`, and `package-lock.json` resolves that tag to
+commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`. Move the pin with the contract's releases; never follow a branch.
 
 ## Releasing
 

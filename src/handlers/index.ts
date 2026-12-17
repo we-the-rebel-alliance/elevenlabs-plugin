@@ -2,6 +2,7 @@ import type { AccountTelemetryWiring } from "@we-the-rebel-alliance/plugin-contr
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Provider } from "../provider/elevenlabs.ts"
+import { accountsHandler } from "./accounts.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { planSaveMediaHandler } from "./plan-save-media.ts"
 import { probeHandler } from "./probe.ts"
@@ -24,6 +25,7 @@ interface HandlerDeps {
 export function createHandlers(deps: HandlerDeps): HandlerTable {
   return {
     status: statusHandler(deps.manifest, deps.options, deps.provider, { hostVersion: deps.hostVersion, accountProblems: deps.accountProblems }, deps.accountEvents),
+    accounts_list: accountsHandler(deps.manifest, deps.options, deps.provider),
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
     plan_save_media: planSaveMediaHandler(deps.provider),

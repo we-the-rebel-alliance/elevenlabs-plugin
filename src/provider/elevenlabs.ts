@@ -96,12 +96,25 @@ export interface MediaOptions {
   readonly fetch?: typeof fetch
 }
 
+/** One configured account's non-secret summary for `accounts_list`. */
+export interface AccountListEntry {
+  readonly account: string
+  readonly server: string
+  readonly region: Region
+  readonly integrationID?: string
+  readonly credentialID?: string
+  readonly label?: string
+  readonly active: boolean
+}
+
 /** One plugin instance's view of ElevenLabs. */
 export interface Provider {
   readonly media: MediaOptions
   nameOf(alias: string): string
   owner(alias: string): Promise<Owner>
   signal(alias: string): Promise<AccountSignal>
+  accountInfo(alias: string, profile?: AccountProfile["profile"]): Promise<AccountListEntry>
+  revoke(alias: string): void
   read(alias: string, call: ToolCall): Read
   assertDirectory(call: ToolCall, folder: string): Promise<void>
   save(input: SaveInput, call: ToolCall): Promise<Saved>
@@ -141,6 +154,7 @@ const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list
  */
 export function createProvider(plugin: string, host: ProviderHost, media: MediaOptions): Provider {
   const nameOf = (alias: string) => accountName(plugin, alias)
+  const cachedOwners = new Map<string, Owner>()
 
   const serverOf = async (alias: string) => (await host.mcp.list()).data.find((entry) => entry.name === nameOf(alias))
 
@@ -153,7 +167,9 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
     if (connection?.type !== "credential" || String(connection.id ?? "").trim() === "") {
       throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no active credential`, SIGN_IN_NEXT)
     }
-    return ownerOf(connection)
+    const resolvedOwner = ownerOf(connection)
+    cachedOwners.set(alias, resolvedOwner)
+    return resolvedOwner
   }
 
   const signal = async (alias: string): Promise<AccountSignal> => {
@@ -177,6 +193,33 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
       case "pending":
         return { state: "needs_sign_in", reason: `${nameOf(alias)} is still connecting.` }
     }
+  }
+
+  const accountInfo = async (alias: string, profile?: AccountProfile["profile"]): Promise<AccountListEntry> => {
+    const serverName = nameOf(alias)
+    const region = regionOf(profile)
+    const server = await serverOf(alias).catch(() => undefined)
+    const integrationID = typeof server?.integrationID === "string" && server.integrationID !== "" ? server.integrationID : undefined
+    const connection = integrationID === undefined ? undefined : await host.integration.connection.active(integrationID).catch(() => undefined)
+    const credential = connection?.type === "credential" ? connection : undefined
+    const credentialID = credential !== undefined && typeof credential.id === "string" && credential.id.trim() !== "" ? credential.id : undefined
+    const rawLabel = credentialID !== undefined && typeof credential?.label === "string" ? credential.label.replace(/\p{Cc}+/gu, " ").trim() : ""
+    const cached = cachedOwners.get(alias)
+    const label = rawLabel !== "" ? rawLabel : cached?.label
+    const active = server?.status.status === "connected" && credentialID !== undefined
+    return {
+      account: alias,
+      server: serverName,
+      region,
+      ...(integrationID === undefined ? {} : { integrationID }),
+      ...(credentialID === undefined ? {} : { credentialID }),
+      ...(label === undefined || label === "" ? {} : { label }),
+      active,
+    }
+  }
+
+  const revoke = (alias: string): void => {
+    cachedOwners.delete(alias)
   }
 
   const read = (alias: string, call: ToolCall): Read => {
@@ -239,5 +282,5 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
   const save = (input: SaveInput, call: ToolCall): Promise<Saved> =>
     saveMedia(input, { ...media, ...(call.signal === undefined ? {} : { signal: call.signal }) })
 
-  return { media, nameOf, owner, signal, read, assertDirectory, save }
+  return { media, nameOf, owner, signal, accountInfo, revoke, read, assertDirectory, save }
 }

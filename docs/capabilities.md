@@ -255,6 +255,7 @@ Every method, source, action and bus event the manifest declares.
 | `events_list` | read | optional | `agents_list_conversations`, `agents_list`, `agents_get` |
 | `probe` | read | optional | none |
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
 

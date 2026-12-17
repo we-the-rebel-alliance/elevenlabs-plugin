@@ -146,7 +146,7 @@ function rpcVendorProxy(context: Plugin.Context, now: number): Plugin.Context {
 }
 
 describe("the built bundle on OpenCode 2.5.1", () => {
-  test("registers the five own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
+  test("registers the six own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
     const run = await createHost({ directory: root, version: "2.5.1", pluginId: "elevenlabs", options })
     try {
       expect(run.failure).toBeUndefined()
@@ -154,6 +154,7 @@ describe("the built bundle on OpenCode 2.5.1", () => {
       expect(run.definition?.id).toBe("elevenlabs")
       expect(run.namespace).toEqual({ name: "elevenlabs", description: manifest.plugin.summary })
       expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
+        "elevenlabs.accounts_list",
         "elevenlabs.events_list",
         "elevenlabs.plan_save_media",
         "elevenlabs.probe",
@@ -165,7 +166,7 @@ describe("the built bundle on OpenCode 2.5.1", () => {
         expect(tool.codemode).toBe(true)
       }
       expect(run.rpc).toMatchObject({ id: "elevenlabs", events: expect.arrayContaining(["account", "status"]) })
-      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["events_list", "plan_save_media", "probe", "save_media", "status"])
+      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["accounts_list", "events_list", "plan_save_media", "probe", "save_media", "status"])
     } finally {
       await run.close()
     }

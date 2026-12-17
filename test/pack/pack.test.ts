@@ -61,7 +61,7 @@ describe("the packed release", () => {
     const notice = run("tar", ["-xOzf", tarball, "package/NOTICE"], work)
     expect(notice).toContain("yaml 2.9.1 (ISC)")
     expect(notice).toContain("Copyright Eemeli Aro")
-    expect(notice).toContain("Copyright (c) 2026 Joe Broadhead")
+    expect(notice).toContain("Copyright (c) 2026 we-the-rebel-alliance")
   })
 
   test("installs with scripts disabled and starts in the real host", async () => {
@@ -74,6 +74,7 @@ describe("the packed release", () => {
       expect(runHost.refusal).toBeUndefined()
       expect(runHost.definition?.id).toBe("elevenlabs")
       expect(runHost.tools.map((tool) => tool.permission).sort()).toEqual([
+        "elevenlabs.accounts_list",
         "elevenlabs.events_list",
         "elevenlabs.plan_save_media",
         "elevenlabs.probe",

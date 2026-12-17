@@ -9,6 +9,9 @@ No change below breaks an install.
   `capabilities.plugin.host.tested` names `2.5.1`. The host range becomes `>=2.4.5 <2.6.0`, the one-release 2.4.5 floor
   the contract carries, so a 2.4.5 install still starts and a 2.6.0 host is `HOST_UNTESTED`. The host and pack suites
   boot the real 2.5.1 host, and CI installs the pushed commit on 2.5.1.
+- **plugin-contract v0.8.0 and multi-account reconciliation:** updates the pin to `v0.8.0`
+  (`97fdf34a7deb0aebacf364b94174312a9ed41eff`), adds `accounts_list` (`accounts: "none"`) returning every configured
+  alias with its region and `active` flag without mutating active credentials, and adds per-alias `revoke` cleanup.
 - **plugin-contract v0.6.0:** the pin moves from `v0.5.0` to `v0.6.0`, commit
   `b3af392c48abf670a85706b13230af0db119d63e`, over `git+https://`. That release moves the host matrix to OpenCode 2.5.1
   with the 2.4.5 floor, adds the host-neutral `resourceToken(audience)` accessor, refuses plugin-settable payer, org,

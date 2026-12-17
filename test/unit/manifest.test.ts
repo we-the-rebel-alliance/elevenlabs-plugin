@@ -4,10 +4,17 @@ import { manifest } from "../../src/manifest.ts"
 const entries = Object.entries(manifest.methods)
 
 describe("the capabilities manifest", () => {
-  test("declares the inventory's 250 rows: 245 pass-through tools and five own methods", () => {
-    expect(entries).toHaveLength(250)
+  test("declares the inventory's 251 rows: 245 pass-through tools and six own methods", () => {
+    expect(entries).toHaveLength(251)
     expect(entries.filter(([method]) => method.startsWith("mcp:"))).toHaveLength(245)
-    expect(entries.filter(([method]) => !method.startsWith("mcp:")).map(([method]) => method).sort()).toEqual(["events_list", "plan_save_media", "probe", "save_media", "status"])
+    expect(entries.filter(([method]) => !method.startsWith("mcp:")).map(([method]) => method).sort()).toEqual([
+      "accounts_list",
+      "events_list",
+      "plan_save_media",
+      "probe",
+      "save_media",
+      "status",
+    ])
   })
 
   test("classifies every pass-through tool from the inventory, with the vendor tool as its operation", () => {
@@ -30,6 +37,7 @@ describe("the capabilities manifest", () => {
     expect(manifest.methods["plan_save_media"]).toMatchObject({ class: "read", accounts: "optional", plans: true })
     expect(manifest.methods["probe"]).toMatchObject({ class: "read", accounts: "optional" })
     expect(manifest.methods["status"]).toMatchObject({ class: "read", accounts: "none" })
+    expect(manifest.methods["accounts_list"]).toMatchObject({ class: "read", accounts: "none" })
     expect(manifest.methods["save_media"]).toMatchObject({ class: "export", accounts: "none", commits: "plan_save_media" })
   })
 
