@@ -32,7 +32,7 @@ export default Plugin.define({
     const options = (ctx.options ?? {}) as Readonly<Record<string, unknown>>
     const provider = createProvider(manifest.plugin.name, ctx, mediaOptions(options))
 
-    const accounts = await registerFor(ctx, manifest, options)
+    const accounts = await registerFor(ctx, manifest, options, { onRevoke: (alias) => provider.revoke(alias) })
     const handlers = createHandlers({
       manifest,
       options,

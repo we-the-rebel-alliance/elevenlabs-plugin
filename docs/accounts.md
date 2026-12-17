@@ -40,7 +40,10 @@ until it is signed out.
 
 Pass `account: "<alias>"` on `events_list`, `probe` and `plan_save_media`. With more than one alias and none named, the
 call is refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases; an alias the plugin does not serve is
-`ACCOUNT_UNKNOWN`. `status` and the `save_media` commit take no account; `status` lists every alias.
+`ACCOUNT_UNKNOWN`. `status`, `accounts_list` and the `save_media` commit take no account; `status` lists every alias and
+`accounts_list` returns every configured alias with its region, server, non-secret label and `active` state without
+mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached state without affecting
+other aliases.
 
 ## Per-alias tools
 

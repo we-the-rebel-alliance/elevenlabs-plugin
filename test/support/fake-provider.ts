@@ -67,6 +67,23 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
       const state = states.get(alias) ?? "needs_sign_in"
       return state === "ready" ? { state, owner: await provider.owner(alias) } : { state }
     },
+    async accountInfo(alias, profile) {
+      const state = states.get(alias) ?? "needs_sign_in"
+      const region = (profile as { readonly region?: "global" | "us" | "eu" | "in" | "sg" } | undefined)?.region ?? "global"
+      const active = state === "ready"
+      const owner = active ? OWNERS[alias] : undefined
+      return {
+        account: alias,
+        server: provider.nameOf(alias),
+        region,
+        ...(active ? { integrationID: `int-${alias}`, credentialID: `cred-${alias}` } : {}),
+        ...(owner?.label === undefined ? {} : { label: owner.label }),
+        active,
+      }
+    },
+    revoke(alias) {
+      states.set(alias, "needs_sign_in")
+    },
     read(alias, _call) {
       return async (tool, input) => {
         calls.push({ alias, tool, input })

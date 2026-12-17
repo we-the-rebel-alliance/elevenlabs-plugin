@@ -15,12 +15,25 @@ interface AccountsHost {
  * Register one vendor MCP server per alias, through the contract's accounts module. The alias's profile chooses its
  * region, so two aliases may sign in to two different ElevenLabs environments at once.
  */
-export function registerFor(host: AccountsHost, manifest: Manifest, options: Readonly<Record<string, unknown>>) {
-  return registerAccounts(host, {
+export async function registerFor(
+  host: AccountsHost,
+  manifest: Manifest,
+  options: Readonly<Record<string, unknown>>,
+  hooks: { readonly onRevoke?: (alias: string) => void | Promise<void> } = {},
+) {
+  const registration = await registerAccounts(host, {
     manifest,
     options,
     server: (account) => serverConfig(account.profile),
   })
+  const aliases = registration.accounts.map((account) => account.alias)
+  return {
+    ...registration,
+    async revoke(alias: string): Promise<void> {
+      if (!aliases.includes(alias)) return
+      await hooks.onRevoke?.(alias)
+    },
+  }
 }
 
 /** The events that can change an alias's sign-in state. */
@@ -53,6 +66,7 @@ interface WatchOptions {
   /** What registering the accounts could not do; a status nudge says `error` when it is not empty. */
   readonly problems: readonly string[]
   readonly bus: Bus
+  readonly onRevoke?: (alias: string) => void | Promise<void>
 }
 
 /** The watcher's one handle: a manual comparison, and the disposal of its subscription and timer. */
@@ -89,6 +103,10 @@ export function watchAccounts(host: WatchHost, options: WatchOptions): AccountWa
       const before = previous.get(alias)
       previous.set(alias, signal.state)
       if (before === undefined || before === signal.state) continue
+      if (before === "ready" && signal.state !== "ready") {
+        options.provider.revoke(alias)
+        await options.onRevoke?.(alias)
+      }
       await options.bus.emit("account", { account: alias, state: signal.state }).catch(() => undefined)
     }
     const now = overall(
