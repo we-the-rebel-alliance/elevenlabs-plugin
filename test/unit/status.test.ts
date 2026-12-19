@@ -15,7 +15,7 @@ const options = { access: "all", accounts: { work: { region: "eu" }, personal: {
 
 /** The handlers of one plugin, with their account events in this test's own log. */
 function installed(provider: FakeProvider, log: string) {
-  const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.5.1", accountProblems: [], accountEvents: { path: log }, now: () => Date.parse("2026-11-20T12:00:00.000Z") })
+  const handlers = createHandlers({ manifest, options, provider, hostVersion: "2.6.4", accountProblems: [], accountEvents: { path: log }, now: () => Date.parse("2026-11-20T12:00:00.000Z") })
   const status = handlers.status
   if (status === undefined) throw new Error("the handler table has no status")
   return status
@@ -122,7 +122,7 @@ describe("status account telemetry", () => {
     }
     const multiOptions = { access: "all", accounts: { default: {}, work: { region: "eu" }, personal: { region: "us" } } }
     const realProvider = createProvider("elevenlabs", host as never, { root: "/tmp/el", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
-    const handlers = createHandlers({ manifest, options: multiOptions, provider: realProvider, hostVersion: "2.5.1", accountProblems: [] })
+    const handlers = createHandlers({ manifest, options: multiOptions, provider: realProvider, hostVersion: "2.6.4", accountProblems: [] })
     const listHandler = handlers.accounts_list
     expect(listHandler).toBeDefined()
     const listed = (await listHandler!.run({}, fakeCall("default"))) as {

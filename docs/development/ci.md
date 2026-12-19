@@ -10,8 +10,8 @@ fails unless every one of them succeeded, so a skipped job can never pass the re
 
 | Job | Runs |
 | --- | --- |
-| `plugin` | the organisation's reusable plugin CI, called from `master` with `opencode-version: "2.5.1"`: lint, typecheck, a rebuild that must leave `dist/index.js` unchanged, the unit tests, `plugin-kit check`, the generated-docs check, the docs site, actionlint and the OpenCode 2.5.1 install smoke test |
-| `host` | the host suite against the real OpenCode 2.5.1 host |
+| `plugin` | the organisation's reusable plugin CI, called from `master` with `opencode-version: "2.6.4"`: lint, typecheck, a rebuild that must leave `dist/index.js` unchanged, the unit tests, `plugin-kit check`, the generated-docs check, the docs site, actionlint and the OpenCode 2.6.4 install smoke test |
+| `host` | the host suite against the real OpenCode 2.6.4 host |
 | `pack` | the pack test: build and install the tarball in a temporary project |
 | `docs` | `mkdocs build --strict`, then the typeface proof: the built site carries the four OpenMono faces and the two Inter faces, each with its licence, sets code in OpenMono and text in Inter, and asks no font host |
 | `brand` | `scripts/brand-check.mjs`: no product brand in a tracked path or text, proved by its own `--self-test` |
