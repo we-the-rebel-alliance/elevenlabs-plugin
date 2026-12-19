@@ -55,11 +55,11 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
 - **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
   the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
-- **Publishes:** a GitHub Release at tag `v0.0.10`, carrying the npm tarball
-  `we-the-rebel-alliance-elevenlabs-plugin-0.0.10.tgz` (package version `0.0.10`, `capabilities` schema version `1`,
-  OpenCode host range `>=2.4.5 <2.6.0`), the plugin-kit `conformance.json` report against OpenCode 2.5.1, and
+- **Publishes:** a GitHub Release at tag `v0.0.11`, carrying the npm tarball
+  `we-the-rebel-alliance-elevenlabs-plugin-0.0.11.tgz` (package version `0.0.11`, `capabilities` schema version `1`,
+  OpenCode host range `>=2.5.1 <2.7.0`), the plugin-kit `conformance.json` report against OpenCode 2.6.4, and
   `SHA256SUMS`. Nothing is published to npm.
-- **Consumes:** `plugin-contract` at `v0.8.0`, commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`, bundled into
+- **Consumes:** `plugin-contract` at `v0.9.0`, commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`, bundled into
   `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.5.1`, pinned as devDependencies, with `@opencode/plugin`
   supplied by the host at runtime; and ElevenLabs' hosted MCP server at its five region endpoints, on a `v1` API whose
   seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
@@ -86,7 +86,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 
 ```sh
 # install the plugin, then open OpenCode, run /connect and choose ElevenLabs
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.11
 opencode
 
 # ask: "Which of my agents spoke to callers this week, and what did they ask about?"
@@ -422,7 +422,7 @@ npm run check
 
 `npm run check` runs the whole gate: lint, typecheck, the bundle and the check that it is the committed one, the unit
 tests, the real 2.5.1 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate
-through the organisation's reusable plugin workflow on OpenCode 2.5.1, which also builds the site and runs actionlint;
+through the organisation's reusable plugin workflow on OpenCode 2.6.4, which also builds the site and runs actionlint;
 the host, pack, docs, brand and repository checks are its own jobs, and the required `ci` check needs every job.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and the
 release steps.
@@ -431,7 +431,7 @@ release steps.
 
 Releases are tags, not npm packages. A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with
 the version in `package.json` and `package-lock.json` and the `CHANGELOG.md` section. The owner runs
-`npx plugin-kit release 0.0.10` from `master` and pushes the tag; the release workflow checks that the tag names the
+`npx plugin-kit release 0.0.11` from `master` and pushes the tag; the release workflow checks that the tag names the
 version, writes the conformance report from the committed `dist/` and packs the tarball with `SHA256SUMS`, and creates a
 non-draft GitHub Release. A consumer pins `github:we-the-rebel-alliance/elevenlabs-plugin#vX.Y.Z`.
 

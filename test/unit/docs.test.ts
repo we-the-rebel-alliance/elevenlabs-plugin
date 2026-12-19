@@ -214,10 +214,10 @@ describe("the CI workflows", () => {
     expect(script).toContain('if [ "$result" != "success" ]')
   })
 
-  test("the plugin job calls the reusable plugin CI on OpenCode 2.5.1, and the host and pack suites are their own jobs", () => {
+  test("the plugin job calls the reusable plugin CI on OpenCode 2.6.4, and the host and pack suites are their own jobs", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
     expect(jobs.plugin?.uses).toBe(reusable("reusable-plugin-ci.yml"))
-    expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
+    expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
     expect(jobs.host?.["runs-on"]).toBe("boxd-public")
     expect(jobs.host?.steps?.some((step) => step.run === "npm run test:host")).toBe(true)
     expect(jobs.pack?.["runs-on"]).toBe("boxd-public")

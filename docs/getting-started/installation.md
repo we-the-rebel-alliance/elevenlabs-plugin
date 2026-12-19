@@ -1,16 +1,16 @@
 # Installation
 
-You need OpenCode `>=2.4.5 <2.6.0`, the plugin's supported range, and an ElevenLabs account with a workspace. Generations
+You need OpenCode `>=2.5.1 <2.7.0`, the plugin's supported range, and an ElevenLabs account with a workspace. Generations
 spend that workspace's credits. Nothing else: the plugin has no runtime dependency, and the committed entry installs
 without a build step.
 
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.11
 ```
 
-The tag is the release you install; `v0.0.10` is the latest. Run `opencode reload`, or restart OpenCode, after adding it.
+The tag is the release you install; `v0.0.11` is the latest. Run `opencode reload`, or restart OpenCode, after adding it.
 A Git install does not update by itself: to move to a newer release, remove the old entry and add the new tag.
 
 ## Sign in
@@ -29,7 +29,7 @@ One alias per workspace, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.11",
       "options": {
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } }
       }

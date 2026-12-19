@@ -1,7 +1,7 @@
 name: CI
 
 # The reusable plugin CI does the gate: lint, typecheck, the committed dist/ that the sources produce, the unit tests,
-# plugin-kit's conformance and generated-docs checks, the site, actionlint and the OpenCode 2.5.1 install smoke test. The
+# plugin-kit's conformance and generated-docs checks, the site, actionlint and the OpenCode 2.6.4 install smoke test. The
 # suites it does not run, the host suite, the pack test, the docs build, the brand guard and the organisation's repository
 # check, are their own jobs here. `ci` is the one required check: it runs even when a job it needs failed or was
 # cancelled, and fails unless every one of them succeeded, so a skipped job can never pass it.
@@ -38,7 +38,7 @@ jobs:
     with:
       runner: boxd-public
       install: true
-      opencode-version: "2.5.1"
+      opencode-version: "2.6.4"
 
   host:
     name: host

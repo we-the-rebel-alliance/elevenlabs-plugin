@@ -46,7 +46,7 @@ ElevenLabs through the host's tool executors. The cursor is the app's, not the p
 
 ## OpenCode APIs
 
-Only the public `@opencode/plugin` 2.5.1 context, and only the calls this plugin needs. Two groups: the calls its own
+Only the public `@opencode/plugin` 2.6.4 context, and only the calls this plugin needs. Two groups: the calls its own
 code makes, and the calls the contract makes for it.
 
 Its own code reads `ctx.app.version` and `ctx.options`; registers one MCP server per alias through `ctx.mcp.transform`

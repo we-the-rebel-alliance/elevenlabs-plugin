@@ -145,9 +145,9 @@ function rpcVendorProxy(context: Plugin.Context, now: number): Plugin.Context {
   })
 }
 
-describe("the built bundle on OpenCode 2.5.1", () => {
+describe("the built bundle on OpenCode 2.6.4", () => {
   test("registers the six own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
-    const run = await createHost({ directory: root, version: "2.5.1", pluginId: "elevenlabs", options })
+    const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options })
     try {
       expect(run.failure).toBeUndefined()
       expect(run.refusal).toBeUndefined()
@@ -174,7 +174,7 @@ describe("the built bundle on OpenCode 2.5.1", () => {
 
   test("the access rules hold at every level, for own methods and per-alias pass-through tools", async () => {
     for (const level of ["all", "ask-changes", "read-only"] as const) {
-      const run = await createHost({ directory: root, version: "2.5.1", pluginId: "elevenlabs", options: { ...options, access: level } })
+      const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options: { ...options, access: level } })
       try {
         const build = run.agents.find((agent) => agent.id === "build")
         expect(build).toBeDefined()
@@ -201,12 +201,12 @@ describe("the built bundle on OpenCode 2.5.1", () => {
   }, 300_000)
 
   test("status, probe and events_list answer over RPC; a non-read without a grant is refused", async () => {
-    const run = await createHost({ directory: root, version: "2.5.1", pluginId: "elevenlabs", options })
+    const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options })
     try {
       const status = await run.call("status", {})
       expect(status.ok).toBe(true)
       if (status.ok) {
-        expect(status.output).toMatchObject({ name: "elevenlabs", host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] } })
+        expect(status.output).toMatchObject({ name: "elevenlabs", host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] } })
         expect((status.output as { accounts: { alias: string }[] }).accounts.map((account) => account.alias)).toEqual(["work", "personal"])
       }
       expect(await run.call("events_list", {})).toMatchObject({ ok: false, code: "ACCOUNT_REQUIRED" })
@@ -236,7 +236,7 @@ describe("the built bundle on OpenCode 2.5.1", () => {
     mkdirSync(config, { recursive: true })
     const client = await OpenCode.create({
       plugins: [built.default],
-      app: { version: "2.5.1" },
+      app: { version: "2.6.4" },
       config: { content: JSON.stringify({ providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } } }), directory: config, project: false, claude: false },
       database: { path: join(work, "opencode.db") },
       models: { fetch: false },
@@ -281,7 +281,7 @@ describe("the built bundle on OpenCode 2.5.1", () => {
     mkdirSync(config, { recursive: true })
     const client = await OpenCode.create({
       plugins: [plugin],
-      app: { version: "2.5.1" },
+      app: { version: "2.6.4" },
       config: { content: JSON.stringify({ providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } } }), directory: config, project: false, claude: false },
       database: { path: join(work, "opencode.db") },
       models: { fetch: false },
@@ -325,7 +325,7 @@ describe("the built bundle on OpenCode 2.5.1", () => {
     }
     const client = await OpenCode.create({
       plugins: [plugin],
-      app: { version: "2.5.1" },
+      app: { version: "2.6.4" },
       config: {
         content: JSON.stringify({
           providers: {

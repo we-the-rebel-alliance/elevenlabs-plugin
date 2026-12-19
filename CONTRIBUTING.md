@@ -8,7 +8,7 @@ cd elevenlabs-plugin
 npm ci
 ```
 
-Node 24 is required: the conformance host and pack tests run the real OpenCode 2.5.1 host, which needs it.
+Node 24 is required: the conformance host and pack tests run the real OpenCode 2.6.4 host, which needs it.
 
 ## Checks
 
@@ -21,7 +21,7 @@ Stages: `lint`, `typecheck`, `bundle`, `dist`, `unit`, `host`, `pack`, `kit`. Th
 `dist/index.js`, and `dist` fails when the result differs from the commit, so commit the bundle with any source change.
 CI fails the same way when it is stale. `pack` builds and installs the tarball in a temp project; `kit` is
 `plugin-kit check` (the manifest, T0, T1, the fixture, docs and forbidden patterns). CI runs the same stages
-through the organisation's reusable plugin workflow on OpenCode 2.5.1, which also builds the site with
+through the organisation's reusable plugin workflow on OpenCode 2.6.4, which also builds the site with
 `mkdocs build --strict` and runs actionlint. The `host`, `pack`, `docs`, `brand` and `repo-check` stages are its own
 jobs, and the required `ci` check needs every job and fails unless each succeeded.
 [docs/development/testing.md](docs/development/testing.md) has each suite.
@@ -45,8 +45,8 @@ and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob
 request is reviewed against them, and `npm run check` must be green.
 
 The contract is pinned to its release tag in `package.json`,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0`, and `package-lock.json` resolves that tag to
-commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`. Move the pin with the contract's releases; never follow a branch.
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0`, and `package-lock.json` resolves that tag to
+commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`. Move the pin with the contract's releases; never follow a branch.
 
 ## Releasing
 
