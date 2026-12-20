@@ -1,4 +1,4 @@
-// The repository check: lint, typecheck, bundle, dist, unit, host, pack, then plugin-kit check. CI runs this same list in
+// The repository check: lint, typecheck, bundle, dist, presentation, unit, host, pack, then plugin-kit check. CI runs this same list in
 // one job. `node scripts/check.mjs <stage>` runs one stage, so a failure can be worked on alone.
 //
 // `bundle` writes `dist/index.js` from the sources, and `dist` then compares it with the commit. They are two stages
@@ -32,6 +32,7 @@ const STAGES = [
   { name: "typecheck", command: bin("tsc"), args: ["--noEmit"] },
   { name: "bundle", command: process.execPath, args: ["scripts/build.mjs"] },
   { name: "dist", run: dist },
+  { name: "presentation", command: process.execPath, args: ["scripts/check-presentation.mjs"] },
   { name: "unit", command: bin("vitest"), args: ["run", "test/unit"] },
   { name: "host", command: bin("vitest"), args: ["run", "test/host"] },
   { name: "pack", command: bin("vitest"), args: ["run", "test/pack"] },

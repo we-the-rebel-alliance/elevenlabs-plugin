@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"
 import { accountsOf, resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { watchAccounts } from "../../src/accounts.ts"
 import { manifest } from "../../src/manifest.ts"
-import { endpointFor, REGIONS } from "../../src/provider/elevenlabs.ts"
+import { endpointFor, OAUTH_SCOPE_LIST, REGIONS } from "../../src/provider/elevenlabs.ts"
 import { createFakeProvider, fakeBus } from "../support/fake-provider.ts"
 
 const options = { access: "all", accounts: { work: { region: "eu" }, personal: { region: "global" } } }
@@ -185,4 +186,11 @@ describe("the provider", () => {
       verified: false,
     })
   })
+})
+
+test("the connection screen describes the seven requested ElevenLabs scopes", () => {
+  const file = new URL("../../presentation.v1.json", import.meta.url)
+  const { connection } = JSON.parse(readFileSync(file, "utf8"))
+  const scopes = [...OAUTH_SCOPE_LIST]
+  expect(Object.keys(connection.scopeDescriptions).sort()).toEqual(scopes.sort())
 })
