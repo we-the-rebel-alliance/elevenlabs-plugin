@@ -45,6 +45,7 @@ describe("the packed release", () => {
       .sort()
     const expected = [
       "package.json",
+      "presentation.v1.json",
       "dist/index.js",
       "README.md",
       "LICENSE",

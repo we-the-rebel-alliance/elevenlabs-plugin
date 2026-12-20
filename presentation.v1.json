@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "provider": {
+    "id": "elevenlabs",
+    "label": "ElevenLabs"
+  },
+  "artwork": [
+    {
+      "iconIndex": 0,
+      "purpose": "provider",
+      "background": "either"
+    },
+    {
+      "iconIndex": 1,
+      "purpose": "provider",
+      "background": "either",
+      "size": 128
+    },
+    {
+      "iconIndex": 2,
+      "purpose": "provider",
+      "background": "either",
+      "size": 256
+    }
+  ],
+  "connection": {
+    "accountLabel": "ElevenLabs workspace",
+    "instructions": "Check the region configured for this workspace. Sign in with the ElevenLabs account you use for agents and media generation. Some tools use credits.",
+    "scopeDescriptions": {
+      "convai_read": "Read agent settings and conversation data.",
+      "convai_write": "Create and change agents and their settings.",
+      "text_to_speech": "Generate speech from text.",
+      "speech_history_read": "Read previously generated speech.",
+      "flows": "Use creative workflows in Flows.",
+      "image_video_generation": "Generate images and videos.",
+      "voice_generation": "Generate voices."
+    }
+  }
+}
