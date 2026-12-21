@@ -258,6 +258,20 @@ Every method, source, action and bus event the manifest declares.
 | `accounts_list` | read | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
+| `plan_speech_generate` | read | optional | `creative_generate_speech` |
+| `commit_speech_generate` | write | none | `creative_generate_speech` |
+| `plan_image_generate` | read | optional | `creative_generate_image` |
+| `commit_image_generate` | write | none | `creative_generate_image` |
+| `plan_video_generate` | read | optional | `creative_generate_video` |
+| `commit_video_generate` | write | none | `creative_generate_video` |
+| `plan_agent_create` | read | optional | none |
+| `commit_agent_create` | write | none | `agents_create` |
+| `plan_ticket_comment` | read | optional | none |
+| `commit_ticket_comment` | send | none | `agents_add_triage_ticket_comment` |
+| `plan_kb_attach` | read | optional | none |
+| `commit_kb_attach` | write | none | `agents_attach_kb_document` |
+| `plan_batch_call_cancel` | read | optional | none |
+| `commit_batch_call_cancel` | write | none | `agents_cancel_batch_call` |
 
 ### Sources
 
@@ -271,6 +285,13 @@ Every method, source, action and bus event the manifest declares.
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `elevenlabs.media.save` | local | `plan_save_media` | `save_media` |
+| `elevenlabs.speech-generate` | spend | `plan_speech_generate` | `commit_speech_generate` |
+| `elevenlabs.image-generate` | spend | `plan_image_generate` | `commit_image_generate` |
+| `elevenlabs.video-generate` | spend | `plan_video_generate` | `commit_video_generate` |
+| `elevenlabs.agent-create` | local | `plan_agent_create` | `commit_agent_create` |
+| `elevenlabs.ticket-comment` | notify | `plan_ticket_comment` | `commit_ticket_comment` |
+| `elevenlabs.kb-attach` | local | `plan_kb_attach` | `commit_kb_attach` |
+| `elevenlabs.batch-call-cancel` | notify | `plan_batch_call_cancel` | `commit_batch_call_cancel` |
 
 ### Bus events
 
@@ -293,6 +314,29 @@ Every method, source, action and bus event the manifest declares.
   `elevenlabsusercontent.com` link and writes it under `mediaRoot`. It is the action's `export` commit; the plugin makes
   no API call, and the file is the only thing that leaves the model's reach.
 
+## The seven own writes
+
+Each is a planning read and a commit, over one of ElevenLabs' own live tools. A preview writes nothing and charges
+nothing; a commit takes only the `planId` the register minted, re-checks every field of the stored plan, and runs the
+one tool the plan described. `test/unit/actions.test.ts` proves all seven through the handlers, the register and `act`.
+
+| Action | Effect | Plan | Commit | Live tool |
+|---|---|---|---|---|
+| `elevenlabs.speech-generate` | spend | `plan_speech_generate` | `commit_speech_generate` | `creative_generate_speech` |
+| `elevenlabs.image-generate` | spend | `plan_image_generate` | `commit_image_generate` | `creative_generate_image` |
+| `elevenlabs.video-generate` | spend | `plan_video_generate` | `commit_video_generate` | `creative_generate_video` |
+| `elevenlabs.agent-create` | local | `plan_agent_create` | `commit_agent_create` | `agents_create` |
+| `elevenlabs.ticket-comment` | notify | `plan_ticket_comment` | `commit_ticket_comment` | `agents_add_triage_ticket_comment` |
+| `elevenlabs.kb-attach` | local | `plan_kb_attach` | `commit_kb_attach` | `agents_attach_kb_document` |
+| `elevenlabs.batch-call-cancel` | notify | `plan_batch_call_cancel` | `commit_batch_call_cancel` | `agents_cancel_batch_call` |
+
+A generation's preview prices the run with the tool's own `estimate_only` path, which starts no generation; the plan
+carries the credits, the money and whether the person must agree to the cost, and a model ElevenLabs will not run is
+refused then, before anyone is asked. The price may be fractional, such as `1.5` credits. Each plan also asserts the one
+live tool it runs, so the act door's session fence allows the priced preview as well as the commit. No action applies to
+a declared source: `elevenlabs.ticket-comment` comments on a triage ticket, which is neither a conversation nor a
+conversation list, so no commit emits `changed`.
+
 ## Pass-through methods
 
 The 245 `mcp:<tool>` rows are ElevenLabs' own hosted tools, classified from their names and descriptions: reads, writes,
@@ -311,5 +355,6 @@ retention, which decides the page's one `gap`). All three are free reads. `eleve
 
 ## Bus
 
-The plugin emits `rpc.elevenlabs.account` when an alias's sign-in state changes and `rpc.elevenlabs.status` when the
-plugin's overall state does. Both are nudges with no content; an app re-reads `status` or `probe`.
+The plugin emits `rpc.elevenlabs.account` when an alias's sign-in state changes, and `rpc.elevenlabs.status` when the
+plugin's overall state does. Both are nudges with no content; an app re-reads `status` or `probe`. No own write applies
+to a declared source, so the plugin emits no `changed`: an app reads a source it holds a grant for.

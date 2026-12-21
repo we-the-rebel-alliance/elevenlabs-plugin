@@ -30,7 +30,7 @@ docs site builds. CI runs both.
 
 | Suite | Proves |
 | --- | --- |
-| `test/unit` | the manifest against the recorded 245-tool list, the provider's names and error codes, the conversations page and its cursor, probe, status, accounts, the media checks, the skills loader, NOTICE and the docs site |
+| `test/unit` | the manifest against the recorded 245-tool list, the provider's names and error codes, the conversations page and its cursor, probe, status, accounts, the eight actions and their grant cases through the handlers, the register and `act`, the media checks, the skills loader, NOTICE and the docs site |
 | `test/host` | the built bundle in the real OpenCode 2.6.4 host: id, namespace, tools, RPC, status, the access rules and the skills list in an empty project |
 | `test/pack` | the tarball `npm pack` builds, and that its entry loads |
 

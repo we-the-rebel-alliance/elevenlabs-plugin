@@ -14,6 +14,11 @@ import { manifest } from "../../src/manifest.ts"
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const options = { access: "all", accounts: { work: {}, personal: {} } } as const
 
+/** Every method the plugin's own handlers serve, sorted: the six reads and the fourteen plan and commit rows. */
+const OWN = Object.keys(manifest.methods)
+  .filter((method) => !method.startsWith("mcp:"))
+  .sort()
+
 /** Every `skills/<id>/SKILL.md` in this repository, as the package ships it. */
 const skillIds = () =>
   readdirSync(join(root, "skills"), { withFileTypes: true })
@@ -146,27 +151,22 @@ function rpcVendorProxy(context: Plugin.Context, now: number): Plugin.Context {
 }
 
 describe("the built bundle on OpenCode 2.6.4", () => {
-  test("registers the six own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
+  test("registers the twenty own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
     const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options })
     try {
       expect(run.failure).toBeUndefined()
       expect(run.refusal).toBeUndefined()
       expect(run.definition?.id).toBe("elevenlabs")
       expect(run.namespace).toEqual({ name: "elevenlabs", description: manifest.plugin.summary })
-      expect(run.tools.map((tool) => tool.permission).sort()).toEqual([
-        "elevenlabs.accounts_list",
-        "elevenlabs.events_list",
-        "elevenlabs.plan_save_media",
-        "elevenlabs.probe",
-        "elevenlabs.save_media",
-        "elevenlabs.status",
-      ])
+      expect(run.tools.map((tool) => tool.permission).sort()).toEqual(OWN.map((method) => `elevenlabs.${method}`))
       for (const tool of run.tools) {
         expect(tool.namespace).toBe("elevenlabs")
         expect(tool.codemode).toBe(true)
       }
+      // No action applies to a declared source, so the plugin registers only the two sign-in nudges.
       expect(run.rpc).toMatchObject({ id: "elevenlabs", events: expect.arrayContaining(["account", "status"]) })
-      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(["accounts_list", "events_list", "plan_save_media", "probe", "save_media", "status"])
+      expect(run.rpc?.events ?? []).not.toContain("changed")
+      expect([...(run.rpc?.methods ?? [])].sort()).toEqual(OWN)
     } finally {
       await run.close()
     }
@@ -181,6 +181,9 @@ describe("the built bundle on OpenCode 2.6.4", () => {
         const rules = build!.permissions
         const expected = (a: "allow" | "ask" | "deny", b: "allow" | "ask" | "deny", c: "allow" | "ask" | "deny", d: "allow" | "ask" | "deny", e: "allow" | "ask" | "deny") => ({
           "elevenlabs.events_list": a,
+          "elevenlabs.plan_speech_generate": a,
+          "elevenlabs.commit_speech_generate": b,
+          "elevenlabs.commit_ticket_comment": b,
           "elevenlabs.save_media": b,
           "elevenlabs-work_agents_update": c,
           "elevenlabs-work_agents_query_knowledge_base_rag": d,

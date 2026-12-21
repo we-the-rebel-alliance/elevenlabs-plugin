@@ -1,10 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createHash, createPrivateKey, createPublicKey } from "node:crypto"
 import { eventHash, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { signGrant } from "@we-the-rebel-alliance/plugin-contract/grant"
+import type { ActionItem } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { watchAccounts } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
-import { manifest } from "../../src/manifest.ts"
+import { manifest, PACKAGE } from "../../src/manifest.ts"
 import { createFakeProvider, fakeBus, fakeCall } from "./fake-provider.ts"
 
 /** The clock every recorded answer was made at. */
@@ -43,6 +46,17 @@ function redactSynthetic(value: unknown): unknown {
   return result
 }
 
+/** The invented input each of the seven own writes is previewed with, as a person would enter it. */
+const ACTION_INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  "elevenlabs.speech-generate": { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 },
+  "elevenlabs.image-generate": { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" },
+  "elevenlabs.video-generate": { prompt: "A slow pan across an empty control room at night." },
+  "elevenlabs.agent-create": { prompt: "Answer questions about the queue migration and hand off anything else.", name: "Migration desk", first_message: "Hello, how can I help with the migration?", language: "en" },
+  "elevenlabs.ticket-comment": { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." },
+  "elevenlabs.kb-attach": { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" },
+  "elevenlabs.batch-call-cancel": { batch_id: "batch_1" },
+}
+
 /** A host whose event stream never yields until it is stopped; `watchAccounts.check()` drives the recording. */
 function quietHost() {
   return {
@@ -55,6 +69,93 @@ function quietHost() {
         })()
       },
     },
+  }
+}
+
+/**
+ * The action whose commit a person confirms. `elevenlabs.ticket-comment` is one of the two that reaches people, so it
+ * is the action the grant cases bind.
+ */
+const RECORDED_ACTION = "elevenlabs.ticket-comment"
+
+/** An Ed25519 key pair derived from a fixed phrase, so every build of the fixture signs the same bytes. */
+function fixtureKey(): { privatePem: string; publicPem: string } {
+  const der = Buffer.concat([
+    Buffer.from("302e020100300506032b657004220420", "hex"),
+    createHash("sha256").update("elevenlabs conformance fixture key").digest(),
+  ])
+  const key = createPrivateKey({ key: der, format: "der", type: "pkcs8" })
+  return {
+    privatePem: key.export({ type: "pkcs8", format: "pem" }).toString(),
+    publicPem: createPublicKey(key).export({ type: "spki", format: "pem" }).toString(),
+  }
+}
+
+/**
+ * One action's recorded preview and commit, plus the grant cases #40 asks a plugin with a non-local action to record:
+ * one valid grant and the four refusals it names.
+ */
+async function recordedAction(handlers: ReturnType<typeof createHandlers>, action: ActionItem) {
+  const input = ACTION_INPUTS[action.id] ?? {}
+  const preview = (await handlers[action.preview]!.run({ ...input, account: "work" }, iAm("work"))) as Record<string, unknown>
+  const { bus, events } = fakeBus()
+  const commit = (await handlers[action.commit]!.run({ planId: `recorded-plan-${action.commit}` }, { ...iAm("work"), bus, plan: preview })) as Record<string, unknown>
+  const nudges = events.map((event) => ({ event: event.name, data: event.data }))
+  if (nudges.length > 0) throw new Error(`${action.id} emitted ${nudges.map((nudge) => nudge.event).join(", ")}, and no action applies to a declared source`)
+  // A preview and a commit both answer `trust`, and the fixture keeps only the fields §8 defines.
+  const kept = (answer: Record<string, unknown>) =>
+    Object.fromEntries(["output", "reaches", "changes", "cost", "trust"].filter((key) => Object.hasOwn(answer, key)).map((key) => [key, answer[key]]))
+  return {
+    id: action.id,
+    preview: { answer: kept(preview) },
+    commit: { answer: kept(commit) },
+    ...(action.id === RECORDED_ACTION ? { input } : {}),
+  }
+}
+
+/** The grant cases: a valid grant, then the four refusals #40 names, each signed for the same invented input. */
+function grantCases() {
+  const action = manifest.actions.find((entry) => entry.id === RECORDED_ACTION)
+  if (action === undefined) throw new Error(`the manifest does not declare ${RECORDED_ACTION}`)
+  const input = ACTION_INPUTS[action.id] ?? {}
+  const { privatePem, publicPem } = fixtureKey()
+  const audience = PACKAGE
+  const consumer = "consumer:fixture"
+  const manifestHash = `sha256:${"a".repeat(64)}`
+  const now = 1_800_000_000
+  const base = { key: privatePem, kid: "host_2026_12", audience, consumer, capability: action.commit, account: "work", act: action.id, manifest: manifestHash, cfm: true as const }
+  const request = { act: action.id, actions: { [action.id]: "required" as const }, audience, consumer, capability: action.commit, account: "work", scope: {}, manifest: manifestHash, now }
+  const token = signGrant({ ...base, input, iat: now - 5, exp: now + 55, jti: "elevenlabs_valid_1" })
+  return {
+    publicKey: publicPem,
+    cases: [
+      { name: "valid", token, input, request, store: { used: [] }, expect: { ok: true } },
+      {
+        name: "wrong audience",
+        token: signGrant({ ...base, audience: "@we-the-rebel-alliance/other-plugin", input, iat: now - 5, exp: now + 55, jti: "elevenlabs_wrong_audience_1" }),
+        input,
+        request,
+        store: { used: [] },
+        expect: { ok: false, code: "GRANT_AUDIENCE_MISMATCH" },
+      },
+      { name: "replayed", token, input, request, store: { used: ["elevenlabs_valid_1"] }, expect: { ok: false, code: "GRANT_REPLAYED" } },
+      {
+        name: "expired",
+        token: signGrant({ ...base, input, iat: 1_799_999_000, exp: 1_799_999_060, jti: "elevenlabs_expired_1" }),
+        input,
+        request,
+        store: { used: [] },
+        expect: { ok: false, code: "GRANT_EXPIRED" },
+      },
+      {
+        name: "digest mismatch",
+        token: signGrant({ ...base, input: { issue_id: "ticket_2", comment: "A different comment." }, iat: now - 5, exp: now + 55, jti: "elevenlabs_digest_1" }),
+        input,
+        request,
+        store: { used: [] },
+        expect: { ok: false, code: "GRANT_DIGEST_MISMATCH" },
+      },
+    ],
   }
 }
 
@@ -88,6 +189,19 @@ async function recordFixture(accountEvents: string) {
   )) as { output: unknown; changes: string[]; trust: "untrusted" }
   const saved = await handlers.save_media!.run({ planId: "recorded-plan" }, { ...iAm("work"), plan: savePlan })
 
+  const actions = []
+  for (const action of manifest.actions) {
+    if (action.id === "elevenlabs.media.save") {
+      actions.push({
+        id: action.id,
+        preview: { answer: { output: savePlan.output, changes: savePlan.changes, trust: savePlan.trust } },
+        commit: { answer: saved },
+      })
+      continue
+    }
+    actions.push(await recordedAction(handlers, action))
+  }
+
   // The watcher's two nudges: seed both aliases ready, then make one need a sign-in. The recording proves each
   // declared event is one the plugin actually emits.
   const { bus, events } = fakeBus()
@@ -97,12 +211,13 @@ async function recordFixture(accountEvents: string) {
   changing.setState("personal", "needs_sign_in")
   await watcher.check()
   await watcher.stop()
+  // No action applies to a declared source, so the plugin emits only the two sign-in nudges the watcher sends.
   const emitted = [...new Set(events.map((event) => event.name))]
 
   const fixture = {
     $comment:
-      "Recorded from the plugin's own handlers against a deterministic two-account provider: two MCP aliases, the conversations events source and its list snapshot, probe and status. No real person, call or credential appears.",
-    plugin: "@we-the-rebel-alliance/elevenlabs-plugin",
+      "Recorded from the plugin's own handlers against a deterministic two-account provider: two MCP aliases, the conversations events source and its list snapshot, probe, status, the eight actions and their grant cases. No real person, call or credential appears.",
+    plugin: PACKAGE,
     namespace: manifest.plugin.summary,
     accounts: {
       real: false,
@@ -126,14 +241,18 @@ async function recordFixture(accountEvents: string) {
       },
     },
     events: { emitted, status },
-    actions: [
-      {
-        id: "elevenlabs.media.save",
-        preview: { answer: { output: savePlan.output, changes: savePlan.changes, trust: savePlan.trust } },
-        commit: { answer: saved },
+    actions,
+    grants: grantCases(),
+    rpc: {
+      inputs: {
+        plan_save_media: { url: "https://elevenlabsusercontent.com/generated.mp3" },
+        ...Object.fromEntries(
+          manifest.actions
+            .filter((action) => action.preview !== "plan_save_media")
+            .map((action) => [action.preview, ACTION_INPUTS[action.id] ?? {}]),
+        ),
       },
-    ],
-    rpc: { inputs: { plan_save_media: { url: "https://elevenlabsusercontent.com/generated.mp3" } } },
+    },
   }
   return redactSynthetic(fixture) as typeof fixture
 }

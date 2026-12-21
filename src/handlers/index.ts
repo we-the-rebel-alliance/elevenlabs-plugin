@@ -3,6 +3,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Provider } from "../provider/elevenlabs.ts"
 import { accountsHandler } from "./accounts.ts"
+import { actionHandlers } from "./actions.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { planSaveMediaHandler } from "./plan-save-media.ts"
 import { probeHandler } from "./probe.ts"
@@ -30,5 +31,6 @@ export function createHandlers(deps: HandlerDeps): HandlerTable {
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
     plan_save_media: planSaveMediaHandler(deps.provider),
     save_media: saveMediaHandler(deps.provider),
+    ...actionHandlers(deps.manifest, deps.provider),
   }
 }

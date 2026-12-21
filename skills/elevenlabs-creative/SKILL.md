@@ -27,8 +27,13 @@ Nineteen tools bill the workspace: `creative_generate_speech`, `creative_generat
 `creative_design_voice`, `creative_execute_sandbox` (per second), `creative_create_brand_kit_from_website`,
 `agents_submit_batch_call`, `agents_retry_batch_call`, `agents_outbound_call`, `agents_run_tests`,
 `agents_run_attached_tests`, `agents_generate`, `agents_generate_test_from_conversation`,
-`agents_compute_kb_rag_index` and `agents_query_knowledge_base_rag`. Everything else on a flow is free. The plugin
-prices nothing: ElevenLabs' own result says what it charged.
+`agents_compute_kb_rag_index` and `agents_query_knowledge_base_rag`. Everything else on a flow is free. ElevenLabs' own
+result says what it charged.
+
+The plugin's three generation writes, `elevenlabs.speech-generate`, `elevenlabs.image-generate` and
+`elevenlabs.video-generate`, price their own preview with `estimate_only` and answer the credits and money before a
+person confirms; prefer one of those when the user wants to see the cost and then generate. Their commit is the one
+call that charges, so never commit a `planId` the user has not agreed to.
 
 ## Pricing
 
@@ -41,9 +46,9 @@ prices nothing: ElevenLabs' own result says what it charged.
 
   Say the price and what it buys, then make the paid call with the same arguments. An estimate charges nothing, but it
   does create a flow and a node in the workspace, so do not price a call the user did not ask to have priced.
-- **The figure is for the whole batch**, not one generation, and it can be fractional.
-- `generations_count` defaults to **4** for image, video and image editing, and to **2** for speech. Pass `1` unless the
-  user asked for options.
+- **The figure is for the whole batch**, not one generation, and it can be fractional, such as `1.5` credits.
+- `generations_count` defaults to **1** for image and video, and to **2** for speech. Video takes at most **1**, so a
+  second video is a second call. Pass `1` unless the user asked for options.
 - `creative_design_voice` and `agents_run_tests` take no `estimate_only`, so nothing can price them. Say so before
   calling one, and report what its result says it cost.
 - **Never call a generating tool twice to "retry".** A retry starts and charges a second generation. Poll
@@ -56,14 +61,15 @@ prices nothing: ElevenLabs' own result says what it charged.
 
 `creative_generate_speech` puts the spoken words in `prompt` (there is no `text` parameter) and needs a `voice_id`
 and a `model_id`. Call `creative_list_voices` first; a `voice_id` only ever comes from there or from the user. The
-default model is `eleven_multilingual_v2`, or `eleven_v3` when the script has audio tags such as `[whispering]`.
-Speech returns two takes by default and each is charged.
+default model is `eleven_v4`, which reads inline direction tags such as `[whispering]`; `eleven_multilingual_v2` is the
+choice for a script in another language. Speech returns two takes by default and each is charged.
 
 ## Images and video
 
 `creative_generate_image`, `creative_generate_video` and `creative_edit_image` take `prompt` and `model_id`;
-`creative_edit_image` also takes `connect_from`, a node on the same flow. `gemini-2.5-flash-image` is the general
-default; `gpt-image-2` for rendered text, infographics and reference-driven edits; `flux-2-pro` for fine detail.
+`creative_edit_image` also takes `connect_from`, a node on the same flow. `gpt-image-2.5-sunburst` is the general
+default; `gpt-image-2` for rendered text, infographics and reference-driven edits; `flux-2-pro` for fine detail, and
+`bytedance-seedance-v2.5` is the default video model.
 `creative_get_model_guide` explains how to prompt one model, `creative_get_model_schema` gives its parameters, and
 `creative_get_flow_node_types` lists what the workspace can run.
 

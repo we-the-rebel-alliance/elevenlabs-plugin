@@ -38,11 +38,14 @@ until it is signed out.
 
 ## Picking an account
 
-Pass `account: "<alias>"` on `events_list`, `probe` and `plan_save_media`. With more than one alias and none named, the
-call is refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases; an alias the plugin does not serve is
-`ACCOUNT_UNKNOWN`. `status`, `accounts_list` and the `save_media` commit take no account; `status` lists every alias and
-`accounts_list` returns every configured alias with its region, server, non-secret label and `active` state without
-mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached state without affecting
+Pass `account: "<alias>"` on `events_list`, `probe`, `plan_save_media` and every `plan_*` method, which are
+`accounts: "optional"`: `plan_speech_generate`, `plan_image_generate`, `plan_video_generate`, `plan_agent_create`,
+`plan_ticket_comment`, `plan_kb_attach` and `plan_batch_call_cancel`. With more than one alias and none named, the call
+is refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases; an alias the plugin does not serve is
+`ACCOUNT_UNKNOWN`. `status` and `accounts_list` take no account; `status` lists every alias and `accounts_list` returns
+every configured alias with its region, server, non-secret label and `active` state without mutating active
+credentials. The seven `commit_*` methods are `accounts: "none"` too: each takes only the `planId`, and its account is
+the one the plan recorded. Disconnecting or revoking one alias clears only that alias's cached state without affecting
 other aliases.
 
 ## Per-alias tools

@@ -45,6 +45,21 @@ A branch can hold a draft: `agents_get_draft` reads it, `agents_update_draft` ch
 `agents_publish_draft` makes it live. While a branch has a draft, the `agents_update_*` tools commit straight to the
 branch and **discard the draft**; use `agents_update_draft` instead.
 
+## The four own writes
+
+Four agent changes are preview-then-commit pairs, so a person sees the exact change first and the plugin runs one
+ElevenLabs tool on their word. A preview writes nothing and charges nothing, and answers a `planId`; the commit takes
+only that `planId` and re-checks every field of the stored plan.
+
+Use one of these when the change should be shown before it is made. `elevenlabs.agent-create` (`plan_agent_create`, then
+`commit_agent_create`) takes the prompt, an optional name, first message, language, a `voice_id` from
+`creative_list_voices` and up to twenty tags, and answers the new agent's id. `elevenlabs.ticket-comment`
+(`plan_ticket_comment`, then `commit_ticket_comment`) appends one comment to one triage ticket, and its preview names the
+ticket and everyone watching it. `elevenlabs.kb-attach` (`plan_kb_attach`, then `commit_kb_attach`) attaches one
+knowledge base document to an agent on a branch, and names the branch so the person knows whether live traffic changes.
+`elevenlabs.batch-call-cancel` (`plan_batch_call_cancel`, then `commit_batch_call_cancel`) stops the calls in a batch
+that have not started, and the calls already made stand.
+
 ## Calls, numbers and people
 
 These reach people outside this conversation. Confirm the recipients, numbers and first message with the user, every

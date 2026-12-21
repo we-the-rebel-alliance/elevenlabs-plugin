@@ -14,6 +14,21 @@ const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
+/**
+ * The committed bundle, read when another suite is not rebuilding it. `bundle.test.ts` deletes `dist/` for the moment
+ * its own build takes, so this test waits for the file rather than racing it: the two suites run side by side.
+ */
+function readBundle(): string {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return read("dist/index.js")
+    } catch (error) {
+      if (attempt >= 200) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+    }
+  }
+}
+
 /** One workflow job, as the fields these tests hold are read from it. */
 interface Job {
   readonly needs?: string | readonly string[]
@@ -191,7 +206,7 @@ describe("the release version", () => {
   })
 
   test("the bundle and the fixture, generated from the version, carry it too", () => {
-    expect(read("dist/index.js").split("\n").slice(0, 4).join("\n")).toContain(`// @we-the-rebel-alliance/elevenlabs-plugin ${version}.`)
+    expect(readBundle().split("\n").slice(0, 4).join("\n")).toContain(`// @we-the-rebel-alliance/elevenlabs-plugin ${version}.`)
     const fixture = JSON.parse(read("fixtures/conformance.json")) as { events: { status: { version?: string } } }
     expect(fixture.events.status.version).toBe(version)
   })

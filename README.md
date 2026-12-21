@@ -78,6 +78,9 @@ Show only the scopes the current connection requests, then the scopes the provid
 
 - **ElevenLabs' own tools, unchanged.** All 245 tools of the hosted server are passed through and classified one by
   one: reads, writes, sends, deletes and one export.
+- **Eight preview-then-commit actions.** A preview writes nothing and charges nothing; a commit takes only the `planId`
+  the preview answered. The three generations price their run first, the agent and knowledge base writes are local, and
+  the ticket comment and batch cancel reach people.
 - **A metadata-only conversations feed.** No caller, transcript, summary, score or feedback, so an automation can hold
   the feed without holding a person's words.
 - **One account per alias.** `elevenlabs` for the default, `elevenlabs-<alias>` for the others, each signed in with
@@ -372,6 +375,20 @@ opencode
 | `accounts_list` | read | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
+| `plan_speech_generate` | read | optional | `creative_generate_speech` |
+| `commit_speech_generate` | write | none | `creative_generate_speech` |
+| `plan_image_generate` | read | optional | `creative_generate_image` |
+| `commit_image_generate` | write | none | `creative_generate_image` |
+| `plan_video_generate` | read | optional | `creative_generate_video` |
+| `commit_video_generate` | write | none | `creative_generate_video` |
+| `plan_agent_create` | read | optional | none |
+| `commit_agent_create` | write | none | `agents_create` |
+| `plan_ticket_comment` | read | optional | none |
+| `commit_ticket_comment` | send | none | `agents_add_triage_ticket_comment` |
+| `plan_kb_attach` | read | optional | none |
+| `commit_kb_attach` | write | none | `agents_attach_kb_document` |
+| `plan_batch_call_cancel` | read | optional | none |
+| `commit_batch_call_cancel` | write | none | `agents_cancel_batch_call` |
 
 ### Sources
 
@@ -385,6 +402,13 @@ opencode
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `elevenlabs.media.save` | local | `plan_save_media` | `save_media` |
+| `elevenlabs.speech-generate` | spend | `plan_speech_generate` | `commit_speech_generate` |
+| `elevenlabs.image-generate` | spend | `plan_image_generate` | `commit_image_generate` |
+| `elevenlabs.video-generate` | spend | `plan_video_generate` | `commit_video_generate` |
+| `elevenlabs.agent-create` | local | `plan_agent_create` | `commit_agent_create` |
+| `elevenlabs.ticket-comment` | notify | `plan_ticket_comment` | `commit_ticket_comment` |
+| `elevenlabs.kb-attach` | local | `plan_kb_attach` | `commit_kb_attach` |
+| `elevenlabs.batch-call-cancel` | notify | `plan_batch_call_cancel` | `commit_batch_call_cancel` |
 
 ### Bus events
 

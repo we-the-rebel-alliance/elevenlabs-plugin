@@ -1882,6 +1882,106 @@
         "class": "read",
         "accounts": "optional",
         "plans": true
+      },
+      "plan_speech_generate": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "creative_generate_speech"
+        ]
+      },
+      "commit_speech_generate": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_speech_generate",
+        "operations": [
+          "creative_generate_speech"
+        ]
+      },
+      "plan_image_generate": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "creative_generate_image"
+        ]
+      },
+      "commit_image_generate": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_image_generate",
+        "operations": [
+          "creative_generate_image"
+        ]
+      },
+      "plan_video_generate": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true,
+        "operations": [
+          "creative_generate_video"
+        ]
+      },
+      "commit_video_generate": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_video_generate",
+        "operations": [
+          "creative_generate_video"
+        ]
+      },
+      "plan_agent_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_agent_create": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_agent_create",
+        "operations": [
+          "agents_create"
+        ]
+      },
+      "plan_ticket_comment": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_ticket_comment": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_ticket_comment",
+        "operations": [
+          "agents_add_triage_ticket_comment"
+        ]
+      },
+      "plan_kb_attach": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_kb_attach": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_kb_attach",
+        "operations": [
+          "agents_attach_kb_document"
+        ]
+      },
+      "plan_batch_call_cancel": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_batch_call_cancel": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_batch_call_cancel",
+        "operations": [
+          "agents_cancel_batch_call"
+        ]
       }
     },
     "sources": [
@@ -2043,11 +2143,1100 @@
             }
           ]
         }
+      },
+      {
+        "id": "elevenlabs.speech-generate",
+        "title": "Generate speech",
+        "description": "Speak a line in a voice from the workspace, after pricing the run, and answer the signed links the takes produced.",
+        "reversible": false,
+        "effect": "spend",
+        "preview": "plan_speech_generate",
+        "commit": "commit_speech_generate",
+        "input": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000,
+              "title": "Line to speak",
+              "description": "The text to speak, exactly as it will be voiced. Inline direction tags such as [whispering] work on the default model."
+            },
+            "voice_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Voice",
+              "description": "A voice id that creative_list_voices returned, never one from memory."
+            },
+            "model_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Model",
+              "description": "The speech model. The default is eleven_v4, which reads inline direction tags such as [whispering]."
+            },
+            "generations_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "title": "Takes",
+              "description": "How many variations to produce. Defaults to 2. Each take spends credits."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "prompt",
+            "voice_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "speech",
+                  "title": "Kind"
+                },
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000,
+                  "title": "Prompt"
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Model"
+                },
+                "generations": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4,
+                  "title": "Takes"
+                },
+                "voice": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Voice"
+                },
+                "estimate": {
+                  "type": "object",
+                  "properties": {
+                    "credits": {
+                      "type": "number",
+                      "minimum": 0,
+                      "title": "Credits"
+                    },
+                    "price_cents": {
+                      "type": "number",
+                      "minimum": 0,
+                      "title": "Price in cents"
+                    },
+                    "needs_confirmation": {
+                      "type": "boolean",
+                      "title": "Needs agreement",
+                      "description": "True when the price is over the plan's own limit, so the person must agree to the cost."
+                    }
+                  },
+                  "required": [
+                    "needs_confirmation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "account",
+                "prompt",
+                "model",
+                "generations"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "speech",
+                  "title": "Kind"
+                },
+                "flow": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128,
+                  "title": "Flow",
+                  "description": "The flow the run belongs to, when ElevenLabs names one."
+                },
+                "session_ids": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": "Sessions",
+                  "description": "The generation sessions the tool started, for creative_get_flow_run_status."
+                },
+                "started": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "title": "Started"
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "title": "Failed"
+                },
+                "links": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "title": "Generation"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "audio",
+                          "image",
+                          "video",
+                          "text"
+                        ],
+                        "title": "Kind"
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "title": "Signed link",
+                        "description": "A signed link that expires after about a day."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "title": "Finished files"
+                }
+              },
+              "required": [
+                "account",
+                "kind",
+                "flow",
+                "started",
+                "failed",
+                "links"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "elevenlabs.image-generate",
+        "title": "Generate an image",
+        "description": "Draw an image from a prompt, after pricing the run, and answer the signed links the takes produced.",
+        "reversible": false,
+        "effect": "spend",
+        "preview": "plan_image_generate",
+        "commit": "commit_image_generate",
+        "input": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000,
+              "title": "Prompt",
+              "description": "What to draw, exactly as it will be sent."
+            },
+            "model_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Model",
+              "description": "The image model. The default is gpt-image-2.5-sunburst; gpt-image-2 renders text and layouts best."
+            },
+            "generations_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "title": "Takes",
+              "description": "How many variations to produce. Defaults to 1. Each take spends credits."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "image",
+                  "title": "Kind"
+                },
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000,
+                  "title": "Prompt"
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Model"
+                },
+                "generations": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4,
+                  "title": "Takes"
+                },
+                "estimate": {
+                  "type": "object",
+                  "properties": {
+                    "credits": {
+                      "type": "number",
+                      "minimum": 0,
+                      "title": "Credits"
+                    },
+                    "price_cents": {
+                      "type": "number",
+                      "minimum": 0,
+                      "title": "Price in cents"
+                    },
+                    "needs_confirmation": {
+                      "type": "boolean",
+                      "title": "Needs agreement",
+                      "description": "True when the price is over the plan's own limit, so the person must agree to the cost."
+                    }
+                  },
+                  "required": [
+                    "needs_confirmation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "account",
+                "prompt",
+                "model",
+                "generations"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "image",
+                  "title": "Kind"
+                },
+                "flow": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128,
+                  "title": "Flow",
+                  "description": "The flow the run belongs to, when ElevenLabs names one."
+                },
+                "session_ids": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": "Sessions",
+                  "description": "The generation sessions the tool started, for creative_get_flow_run_status."
+                },
+                "started": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "title": "Started"
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "title": "Failed"
+                },
+                "links": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "title": "Generation"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "audio",
+                          "image",
+                          "video",
+                          "text"
+                        ],
+                        "title": "Kind"
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "title": "Signed link",
+                        "description": "A signed link that expires after about a day."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "title": "Finished files"
+                }
+              },
+              "required": [
+                "account",
+                "kind",
+                "flow",
+                "started",
+                "failed",
+                "links"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "elevenlabs.video-generate",
+        "title": "Generate a video",
+        "description": "Film a short video from a prompt, after pricing the run, and answer the signed link it produced.",
+        "reversible": false,
+        "effect": "spend",
+        "preview": "plan_video_generate",
+        "commit": "commit_video_generate",
+        "input": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000,
+              "title": "Prompt",
+              "description": "What to film, exactly as it will be sent."
+            },
+            "model_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Model",
+              "description": "The video model. The default is bytedance-seedance-v2.5; a model that takes audio names the sound in its own guide."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "video",
+                  "title": "Kind"
+                },
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000,
+                  "title": "Prompt"
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Model"
+                },
+                "generations": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4,
+                  "title": "Takes"
+                },
+                "estimate": {
+                  "type": "object",
+                  "properties": {
+                    "credits": {
+                      "type": "number",
+                      "minimum": 0,
+                      "title": "Credits"
+                    },
+                    "price_cents": {
+                      "type": "number",
+                      "minimum": 0,
+                      "title": "Price in cents"
+                    },
+                    "needs_confirmation": {
+                      "type": "boolean",
+                      "title": "Needs agreement",
+                      "description": "True when the price is over the plan's own limit, so the person must agree to the cost."
+                    }
+                  },
+                  "required": [
+                    "needs_confirmation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "account",
+                "prompt",
+                "model",
+                "generations"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "video",
+                  "title": "Kind"
+                },
+                "flow": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128,
+                  "title": "Flow",
+                  "description": "The flow the run belongs to, when ElevenLabs names one."
+                },
+                "session_ids": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": "Sessions",
+                  "description": "The generation sessions the tool started, for creative_get_flow_run_status."
+                },
+                "started": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "title": "Started"
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "title": "Failed"
+                },
+                "links": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "title": "Generation"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "audio",
+                          "image",
+                          "video",
+                          "text"
+                        ],
+                        "title": "Kind"
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "title": "Signed link",
+                        "description": "A signed link that expires after about a day."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "title": "Finished files"
+                }
+              },
+              "required": [
+                "account",
+                "kind",
+                "flow",
+                "started",
+                "failed",
+                "links"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "elevenlabs.agent-create",
+        "title": "Create an agent",
+        "description": "Create a voice agent from a prompt in a branch-safe way, after showing its name, language, voice and first message.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_agent_create",
+        "commit": "commit_agent_create",
+        "input": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000,
+              "title": "Prompt",
+              "description": "How the agent should behave, exactly as it will be saved."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Name",
+              "description": "A name that makes the agent easy to find."
+            },
+            "first_message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "title": "First message",
+              "description": "What the agent says first. Left out, it waits for the caller to speak."
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16,
+              "title": "Language",
+              "description": "The language code the agent listens and speaks in. Defaults to en."
+            },
+            "voice_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Voice",
+              "description": "A voice id that creative_list_voices returned. Left out, the workspace default voice is used."
+            },
+            "tags": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "title": "Tags",
+              "description": "Tags that help classify the agent."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16000,
+                  "title": "Prompt"
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16,
+                  "title": "Language"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Name"
+                },
+                "first_message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "title": "First message"
+                },
+                "voice": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Voice"
+                },
+                "tags": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "title": "Tags"
+                }
+              },
+              "required": [
+                "account",
+                "prompt",
+                "language"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "agent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128,
+                  "title": "Agent",
+                  "description": "The new agent's id, when ElevenLabs names one."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 100,
+                  "title": "Name"
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16,
+                  "title": "Language"
+                }
+              },
+              "required": [
+                "account",
+                "agent",
+                "name",
+                "language"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "elevenlabs.ticket-comment",
+        "title": "Comment on a triage ticket",
+        "description": "Append a comment to one triage ticket, after showing the exact text and who reads it.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_ticket_comment",
+        "commit": "commit_ticket_comment",
+        "input": {
+          "type": "object",
+          "properties": {
+            "issue_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Triage ticket",
+              "description": "The triage ticket to comment on, as the workspace names it."
+            },
+            "comment": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "title": "Comment",
+              "description": "The comment, exactly as it will be posted."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "issue_id",
+            "comment"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "issue": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Triage ticket"
+                },
+                "comment": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000,
+                  "title": "Comment"
+                }
+              },
+              "required": [
+                "account",
+                "issue",
+                "comment"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "issue": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Triage ticket"
+                },
+                "commented": {
+                  "type": "boolean",
+                  "title": "Commented"
+                }
+              },
+              "required": [
+                "account",
+                "issue",
+                "commented"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "elevenlabs.kb-attach",
+        "title": "Attach a knowledge base document",
+        "description": "Attach one knowledge base document to an agent on a branch, after showing the agent, the branch and the name it will see.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_kb_attach",
+        "commit": "commit_kb_attach",
+        "input": {
+          "type": "object",
+          "properties": {
+            "agent_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Agent",
+              "description": "The agent whose draft changes."
+            },
+            "branch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Branch",
+              "description": "The branch whose draft changes. A branch other than main keeps the change off live traffic."
+            },
+            "document_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Document",
+              "description": "The knowledge base document to attach."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Name the agent sees",
+              "description": "What the agent calls the document. Left out, the document's own name is used."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "agent_id",
+            "branch_id",
+            "document_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "agent": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Agent"
+                },
+                "branch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Branch"
+                },
+                "document": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Document"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Name the agent sees"
+                }
+              },
+              "required": [
+                "account",
+                "agent",
+                "branch",
+                "document"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "agent": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Agent"
+                },
+                "branch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Branch"
+                },
+                "document": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Document"
+                },
+                "attached": {
+                  "type": "boolean",
+                  "title": "Attached"
+                }
+              },
+              "required": [
+                "account",
+                "agent",
+                "branch",
+                "document",
+                "attached"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "elevenlabs.batch-call-cancel",
+        "title": "Cancel a batch call",
+        "description": "Cancel a running batch call, after showing which batch stops and that the calls already made stand.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_batch_call_cancel",
+        "commit": "commit_batch_call_cancel",
+        "input": {
+          "type": "object",
+          "properties": {
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Batch call",
+              "description": "The batch call to cancel."
+            },
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias the work belongs to, such as work; omit it when the plugin has one account."
+            }
+          },
+          "required": [
+            "batch_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "batch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Batch call"
+                }
+              },
+              "required": [
+                "account",
+                "batch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "title": "Account"
+                },
+                "batch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Batch call"
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "title": "Cancelled"
+                }
+              },
+              "required": [
+                "account",
+                "batch",
+                "cancelled"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
       }
     ],
     "events": {
-      "account": {},
-      "status": {}
+      "status": {},
+      "account": {}
     }
   },
   "scripts": {

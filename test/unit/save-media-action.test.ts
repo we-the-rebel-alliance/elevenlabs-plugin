@@ -14,8 +14,8 @@ const handlers = (provider = createFakeProvider()) =>
   createHandlers({ manifest, options, provider, hostVersion: "2.6.4", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
 
 describe("the elevenlabs.media.save action", () => {
-  test("declares the one own write, its preview and its commit", () => {
-    expect(manifest.actions).toHaveLength(1)
+  test("declares the media save as one of the eight actions, with its own preview and commit", () => {
+    expect(manifest.actions).toHaveLength(8)
     expect(manifest.actions[0]).toMatchObject({
       id: "elevenlabs.media.save",
       effect: "local",
