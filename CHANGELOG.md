@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.13 (2026-12-21)
 
 - **Seven new preview-then-commit actions,** each a planning read and a commit over one of ElevenLabs' own live MCP
   tools, beside the existing `elevenlabs.media.save`:
