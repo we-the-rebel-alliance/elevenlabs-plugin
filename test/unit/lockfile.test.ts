@@ -46,8 +46,8 @@ describe("the lockfile", () => {
       readonly devDependencies: Readonly<Record<string, string>>
     }
     const spec = pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
-    const tag = /#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1]
-    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/)
+    const tag = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec)?.[1]
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
     expect(spec).toBe(`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${tag}`)
     expect(overHttps(contract.resolved)).toBe(true)
     expect(contract.version).toBe(tag!.slice(1))

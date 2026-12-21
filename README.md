@@ -59,7 +59,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   `we-the-rebel-alliance-elevenlabs-plugin-0.0.13.tgz` (package version `0.0.13`, `capabilities` schema version `1`,
   OpenCode host range `>=2.5.1 <2.7.0`), the plugin-kit `conformance.json` report against OpenCode 2.6.4, and
   `SHA256SUMS`. Nothing is published to npm.
-- **Consumes:** `plugin-contract` at `v0.10.0`, commit `2b82d278d07186852382fba26b51f974f3529466`, bundled into
+- **Consumes:** `plugin-contract` at `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`, bundled into
   `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.5.1`, pinned as devDependencies, with `@opencode/plugin`
   supplied by the host at runtime; and ElevenLabs' hosted MCP server at its five region endpoints, on a `v1` API whose
   seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
@@ -70,7 +70,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.10.0/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 Show only the scopes the current connection requests, then the scopes the provider actually grants.
 
