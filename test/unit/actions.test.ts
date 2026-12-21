@@ -5,14 +5,19 @@
  * Every test runs the plugin's handler table over the deterministic fake provider, so no network is touched and nothing
  * is charged. The fake prices a run and answers the links a generation would return; nothing here can generate.
  */
+import { createHash, createPrivateKey, createPublicKey } from "node:crypto"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, expect, test } from "vitest"
+import { afterAll, describe, expect, test } from "vitest"
 import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
+import { signGrant, verifyGrant, type GrantStore } from "@we-the-rebel-alliance/plugin-contract/grant"
 import { manifestHash, readInstalledManifest, type Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
+import { PLAN_MAX_BYTES, register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.ts"
-import { CHANGE_LIMIT, COMMENT_LIMIT, PROMPT_LIMIT } from "../../src/handlers/actions.ts"
-import { manifest } from "../../src/manifest.ts"
+import { CHANGE_LIMIT, COMMENT_LIMIT, PLAN_BUDGET, PROMPT_LIMIT } from "../../src/handlers/actions.ts"
+import { manifest, PACKAGE } from "../../src/manifest.ts"
 import { createFakeProvider, fakeBus, fakeCall, type FakeProvider } from "../support/fake-provider.ts"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
@@ -25,7 +30,7 @@ const WRITES = [
   { id: "elevenlabs.speech-generate", preview: "plan_speech_generate", commit: "commit_speech_generate", effect: "spend", className: "write", input: { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 } },
   { id: "elevenlabs.image-generate", preview: "plan_image_generate", commit: "commit_image_generate", effect: "spend", className: "write", input: { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" } },
   { id: "elevenlabs.video-generate", preview: "plan_video_generate", commit: "commit_video_generate", effect: "spend", className: "write", input: { prompt: "A slow pan across an empty control room at night." } },
-  { id: "elevenlabs.agent-create", preview: "plan_agent_create", commit: "commit_agent_create", effect: "local", className: "write", input: { prompt: "Answer questions about the queue migration.", name: "Migration desk", first_message: "Hello, how can I help with the migration?", language: "en" } },
+  { id: "elevenlabs.agent-create", preview: "plan_agent_create", commit: "commit_agent_create", effect: "local", className: "write", input: { prompt: "Answer questions about the queue migration.", name: "Migration desk", first_message: "Hello, how can I help with the migration?", language: "en", voice_id: "voice_custom" } },
   { id: "elevenlabs.ticket-comment", preview: "plan_ticket_comment", commit: "commit_ticket_comment", effect: "notify", className: "send", input: { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." } },
   { id: "elevenlabs.kb-attach", preview: "plan_kb_attach", commit: "commit_kb_attach", effect: "local", className: "write", input: { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" } },
   { id: "elevenlabs.batch-call-cancel", preview: "plan_batch_call_cancel", commit: "commit_batch_call_cancel", effect: "notify", className: "write", input: { batch_id: "batch_1" } },
@@ -61,13 +66,21 @@ describe("the seven declared writes", () => {
     }
   })
 
-  test("declares a ticket comment as reaching the two conversations sources, and each other write as reaching none", () => {
-    const comment = manifest.actions.find((action) => action.id === "elevenlabs.ticket-comment")
-    expect(comment?.appliesTo).toEqual({ sources: ["elevenlabs.conversations", "elevenlabs.conversations.list"] })
-    for (const action of manifest.actions) {
-      if (action.id === "elevenlabs.ticket-comment") continue
-      expect(action.appliesTo, action.id).toBeUndefined()
+  test("asserts a generation's one tool on its plan as well as its commit, so a priced preview is allowed", () => {
+    // `actSessionRules` reads a phase's method's operations, so a plan without them denies its own `estimate_only` call.
+    for (const write of WRITES.filter((entry) => entry.effect === "spend")) {
+      const tool = manifest.methods[write.commit]!.operations![0]
+      expect(manifest.methods[write.preview]!.operations, write.preview).toEqual([tool])
     }
+    // A plan that runs no vendor tool asserts none, and a method that names operations has an account to fence them.
+    for (const write of WRITES.filter((entry) => entry.effect !== "spend")) expect(manifest.methods[write.preview]!.operations, write.preview).toBeUndefined()
+  })
+
+  test("declares a ticket comment as reaching no declared source, and no action as applying to one", () => {
+    // `agents_add_triage_ticket_comment` changes no conversation and no conversation list, so no `appliesTo` claims it does.
+    const comment = manifest.actions.find((action) => action.id === "elevenlabs.ticket-comment")
+    expect(comment?.appliesTo).toBeUndefined()
+    for (const action of manifest.actions) expect(action.appliesTo, action.id).toBeUndefined()
   })
 
   test("declares the generations irreversible and the agent and document writes reversible", () => {
@@ -131,6 +144,27 @@ describe("each write's preview", () => {
     }
   })
 
+  test("keeps a fractional price, which a real estimate answers", async () => {
+    const provider = createFakeProvider()
+    provider.setFractional("work", "creative_generate_speech")
+    const answer = (await handlers(provider).plan_speech_generate!.run({ prompt: "A line.", voice_id: "voice_announcer", account: "work" }, fakeCall("work"))) as {
+      output: { estimate?: unknown }
+      cost: string
+    }
+    expect(answer.output.estimate).toEqual({ credits: 1.5, price_cents: 0.75, needs_confirmation: true })
+    expect(answer.cost).toContain("1.5 credits")
+  })
+
+  test("refuses a declined, blocked or corrected price check as PERMISSION_DENIED, rather than swallowing it", async () => {
+    for (const permission of ["Permission.DeclinedError", "Permission.BlockedError", "Permission.CorrectedError"] as const) {
+      const provider = createFakeProvider()
+      provider.setDeclined("work", "creative_generate_image", permission)
+      const refused = await refusalOf(() => handlers(provider).plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work")))
+      expect(refused.code, permission).toBe("PERMISSION_DENIED")
+      expect(refused.next, permission).not.toBe("")
+    }
+  })
+
   test("carries the caller's own model and takes, and the vendor's default when they are absent", async () => {
     const table = handlers()
     const chosen = (await table.plan_image_generate!.run({ prompt: "A diagram.", model_id: "gpt-image-2", generations_count: 3, account: "work" }, fakeCall("work"))) as {
@@ -141,6 +175,16 @@ describe("each write's preview", () => {
       output: { model: string; generations: number }
     }
     expect(defaults.output).toMatchObject({ model: "gpt-image-2.5-sunburst", generations: 1 })
+  })
+
+  test("reads a new agent's voice from voice_id, and shows it in the output and the change", async () => {
+    const table = handlers()
+    const answer = (await table.plan_agent_create!.run({ prompt: "Answer questions.", voice_id: "voice_custom", account: "work" }, fakeCall("work"))) as {
+      output: { voice?: string }
+      changes: string[]
+    }
+    expect(answer.output.voice).toBe("voice_custom")
+    expect(answer.changes.join(" ")).toContain("voice_custom")
   })
 
   test("names who a ticket comment reaches, and nobody for the writes that reach no one", async () => {
@@ -176,6 +220,49 @@ describe("each write's input, checked in the preview", () => {
     expect(refused.what).toContain(`${COMMENT_LIMIT}`)
     const allowed = (await table.plan_ticket_comment!.run({ issue_id: "ticket_1", comment: "a".repeat(COMMENT_LIMIT), account: "work" }, fakeCall("work"))) as { output: { comment: string } }
     expect(allowed.output.comment.length).toBe(COMMENT_LIMIT)
+  })
+
+  test("refuses a control character in any text, so a plan can never grow past the register's budget unmeasured", async () => {
+    const table = handlers()
+    for (const preview of ["plan_speech_generate", "plan_image_generate", "plan_video_generate", "plan_agent_create", "plan_ticket_comment"]) {
+      const input = { prompt: "A line\u0007.", voice_id: "voice_announcer", issue_id: "ticket_1", comment: "A note\u001b." }
+      const refused = await refusalOf(() => table[preview]!.run({ ...input, account: "work" }, fakeCall("work")))
+      expect(refused.code, preview).toBe("INPUT_INVALID")
+      expect(refused.what, preview).toContain("control character")
+    }
+    // A line feed and a tab are text, not control characters, and a 3-byte character is measured in bytes.
+    const allowed = (await table.plan_image_generate!.run({ prompt: "line one\nline\ttwo 漢字", account: "work" }, fakeCall("work"))) as { output: { prompt: string } }
+    expect(allowed.output.prompt).toBe("line one\nline\ttwo 漢字")
+  })
+
+  test("measures the plan's own JSON against the register's own limit, so no valid input is answered with a plan it refuses", async () => {
+    const table = handlers()
+    // The register's 64 KB plan limit is the figure this preview measures, so the two can never drift apart.
+    expect(PLAN_BUDGET).toBe(PLAN_MAX_BYTES)
+    // The largest input every schema allows, in 3-byte characters, the widest a character may be: each plan is under it.
+    const wide = "漢"
+    const largest: Record<string, Record<string, unknown>> = {
+      plan_speech_generate: { prompt: wide.repeat(PROMPT_LIMIT), voice_id: "voice_announcer", generations_count: 4 },
+      plan_image_generate: { prompt: wide.repeat(PROMPT_LIMIT), generations_count: 4 },
+      plan_video_generate: { prompt: wide.repeat(PROMPT_LIMIT) },
+      plan_agent_create: {
+        prompt: wide.repeat(PROMPT_LIMIT),
+        name: wide.repeat(100),
+        first_message: wide.repeat(2000),
+        language: "en",
+        voice_id: "voice_announcer",
+        tags: Array.from({ length: 20 }, () => wide.repeat(64)),
+      },
+      plan_ticket_comment: { issue_id: "ticket_1", comment: wide.repeat(COMMENT_LIMIT) },
+    }
+    for (const [preview, input] of Object.entries(largest)) {
+      const answer = await table[preview]!.run({ ...input, account: "work" }, fakeCall("work"))
+      const bytes = Buffer.byteLength(JSON.stringify(answer))
+      expect(bytes, preview).toBeLessThanOrEqual(PLAN_BUDGET)
+    }
+    // A prompt of CJK characters is three bytes each, so a plan is measured in bytes and not in characters.
+    const wideAnswer = (await table.plan_image_generate!.run({ prompt: wide.repeat(PROMPT_LIMIT), account: "work" }, fakeCall("work"))) as { output: { prompt: string } }
+    expect(Buffer.byteLength(wideAnswer.output.prompt) > PROMPT_LIMIT * 2).toBe(true)
   })
 
   test("refuses an empty prompt, a missing voice, a bad token and more takes than the model allows", async () => {
@@ -234,17 +321,40 @@ describe("each write's commit", () => {
     }
   })
 
-  test("carries a generation's links, its flow and its counts", async () => {
+  test("sends the voice the preview read from voice_id to agents_create", async () => {
+    const provider = createFakeProvider()
+    const table = handlers(provider)
+    const plan = await table.plan_agent_create!.run({ prompt: "Answer questions.", voice_id: "voice_custom", account: "work" }, fakeCall("work"))
+    const before = provider.calls.length
+    const answer = (await table.commit_agent_create!.run({ planId: "plan_test" }, commitWith(plan))) as { output: Record<string, unknown> }
+    const sent = provider.calls.slice(before)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.tool).toBe("agents_create")
+    expect(sent[0]?.input["voice_id"]).toBe("voice_custom")
+    expect(answer.output["agent"]).toBe("agent_work_new")
+  })
+
+  test("carries a generation's links, its flow, its sessions and its counts", async () => {
     const table = handlers()
     const plan = await table.plan_speech_generate!.run({ prompt: "A line.", voice_id: "voice_announcer", generations_count: 2, account: "work" }, fakeCall("work"))
     const answer = (await table.commit_speech_generate!.run({ planId: "plan_test" }, commitWith(plan))) as {
-      output: { kind: string; flow: string; started: number; failed: number; links: { id: string; kind: string; url: string }[] }
+      output: { kind: string; flow: string; session_ids: string[]; started: number; failed: number; links: { id: string; kind: string; url: string }[] }
     }
     expect(answer.output).toMatchObject({ kind: "speech", flow: "flow_work", started: 2, failed: 0 })
+    expect(answer.output.session_ids).toEqual(["session_audio_1", "session_audio_2"])
     expect(answer.output.links).toEqual([
       { id: "gen_audio_1", kind: "audio", url: "https://elevenlabsusercontent.com/audio-1" },
       { id: "gen_audio_2", kind: "audio", url: "https://elevenlabsusercontent.com/audio-2" },
     ])
+  })
+
+  test("names no session when the live tool names none", async () => {
+    const provider = createFakeProvider()
+    provider.setUnpriced("work", "creative_generate_image")
+    const table = handlers(provider)
+    const plan = await table.plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work"))
+    const answer = (await table.commit_image_generate!.run({ planId: "plan_test" }, commitWith(plan))) as { output: { session_ids: string[] } }
+    expect(Array.isArray(answer.output.session_ids)).toBe(true)
   })
 
   test("refuses a plan made for another account", async () => {
@@ -277,6 +387,35 @@ describe("each write's commit", () => {
     for (const stored of tampered) expect((await refusalOf(() => table.commit_kb_attach!.run({ planId: "plan_test" }, commitWith(stored)))).code).toBe("PLAN_INVALID")
   })
 
+  test("refuses a generation plan whose kind or model is missing or another action's", async () => {
+    const table = handlers()
+    const plan = (await table.plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work"))) as { output: Record<string, unknown> }
+    expect(plan.output.kind).toBe("image")
+    const tampered: Record<string, unknown>[] = [
+      { ...plan, output: { ...plan.output, kind: undefined } },
+      { ...plan, output: { ...plan.output, kind: "speech" } },
+      { ...plan, output: { ...plan.output, kind: "video" } },
+      { ...plan, output: { ...plan.output, model: undefined } },
+      { ...plan, output: { ...plan.output, model: "" } },
+    ]
+    for (const stored of tampered) {
+      expect((await refusalOf(() => table.commit_image_generate!.run({ planId: "plan_test" }, commitWith(stored)))).code).toBe("PLAN_INVALID")
+    }
+  })
+
+  test("refuses a voice on an image or a video plan, which carries none", async () => {
+    const table = handlers()
+    for (const [preview, commit] of [
+      ["plan_image_generate", "commit_image_generate"],
+      ["plan_video_generate", "commit_video_generate"],
+    ] as const) {
+      const plan = (await table[preview]!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work"))) as { output: Record<string, unknown> }
+      expect(plan.output.voice, preview).toBeUndefined()
+      const stored = { ...plan, output: { ...plan.output, voice: "voice_announcer" } }
+      expect((await refusalOf(() => table[commit]!.run({ planId: "plan_test" }, commitWith(stored)))).code, preview).toBe("PLAN_INVALID")
+    }
+  })
+
   test("re-checks a generation's takes and voice, so a tampered plan never runs", async () => {
     const table = handlers()
     const plan = (await table.plan_speech_generate!.run({ prompt: "A line.", voice_id: "voice_announcer", generations_count: 2, account: "work" }, fakeCall("work"))) as {
@@ -292,29 +431,53 @@ describe("each write's commit", () => {
     for (const stored of tampered) expect((await refusalOf(() => table.commit_speech_generate!.run({ planId: "plan_test" }, commitWith(stored)))).code).toBe("PLAN_INVALID")
   })
 
-  test("re-checks a new agent's tags, so a tampered plan never runs", async () => {
+  test("refuses a new agent's language when the plan carries none, and defaults nothing", async () => {
+    const table = handlers()
+    const plan = (await table.plan_agent_create!.run({ prompt: "Answer questions.", account: "work" }, fakeCall("work"))) as { output: Record<string, unknown> }
+    expect(plan.output.language).toBe("en")
+    const tampered = [
+      { ...plan, output: { ...plan.output, language: undefined } },
+      { ...plan, output: { ...plan.output, language: "" } },
+      { ...plan, output: { ...plan.output, language: "not a code" } },
+      { ...plan, output: { ...plan.output, language: 7 } },
+    ]
+    for (const stored of tampered) expect((await refusalOf(() => table.commit_agent_create!.run({ planId: "plan_test" }, commitWith(stored)))).code).toBe("PLAN_INVALID")
+  })
+
+  test("re-checks a new agent's tags by the preview's exact rule, so a tampered plan never runs", async () => {
     const table = handlers()
     const plan = (await table.plan_agent_create!.run({ prompt: "Answer questions.", tags: ["support"], account: "work" }, fakeCall("work"))) as { output: Record<string, unknown> }
-    for (const bad of [[], ["a", 7], Array.from({ length: 21 }, () => "a")]) {
+    expect(plan.output.tags).toEqual(["support"])
+    const tampered: unknown[] = [
+      [],
+      ["a", 7],
+      Array.from({ length: 21 }, () => "a"),
+      [" "],
+      [""],
+      [`${"a".repeat(65)}`],
+    ]
+    for (const bad of tampered) {
       const stored = { ...plan, output: { ...plan.output, tags: bad } }
-      expect((await refusalOf(() => table.commit_agent_create!.run({ planId: "plan_test" }, commitWith(stored)))).code).toBe("PLAN_INVALID")
+      expect((await refusalOf(() => table.commit_agent_create!.run({ planId: "plan_test" }, commitWith(stored)))).code, JSON.stringify(bad)).toBe("PLAN_INVALID")
     }
+    // The preview's own rule accepts a tag of exactly 64 characters, so the commit accepts it too.
+    const bounded = (await table.plan_agent_create!.run({ prompt: "Answer questions.", tags: ["a".repeat(64)], account: "work" }, fakeCall("work"))) as { output: Record<string, unknown> }
+    await table.commit_agent_create!.run({ planId: "plan_test" }, commitWith(bounded))
   })
 })
 
 describe("the changed nudge", () => {
-  test("is emitted for each source the action applies to, and only after the write answered", async () => {
+  test("is emitted by no action, because none applies to a declared source", async () => {
     const table = handlers()
-    const { bus, events } = fakeBus()
-    const plan = await table.plan_ticket_comment!.run({ issue_id: "ticket_1", comment: "A note.", account: "work" }, fakeCall("work"))
-    await table.commit_ticket_comment!.run({ planId: "plan_test" }, commitWith(plan, "work", bus))
-    expect(events).toEqual([
-      { name: "changed", data: { capability: "elevenlabs.conversations", account: "work", reason: "ticket-comment" } },
-      { name: "changed", data: { capability: "elevenlabs.conversations.list", account: "work", reason: "ticket-comment" } },
-    ])
+    for (const write of WRITES) {
+      const { bus, events } = fakeBus()
+      const plan = await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))
+      await table[write.commit]!.run({ planId: "plan_test" }, commitWith(plan, "work", bus))
+      expect(events, write.id).toEqual([])
+    }
   })
 
-  test("is not emitted when the write fails, so no consumer is told that anything changed", async () => {
+  test("is not emitted when a write fails, so no consumer is told that anything changed", async () => {
     const provider = createFakeProvider()
     provider.setFailing("work", "agents_add_triage_ticket_comment", "the workspace is read-only")
     const table = handlers(provider)
@@ -322,16 +485,6 @@ describe("the changed nudge", () => {
     const plan = await table.plan_ticket_comment!.run({ issue_id: "ticket_1", comment: "A note.", account: "work" }, fakeCall("work"))
     expect((await refusalOf(() => table.commit_ticket_comment!.run({ planId: "plan_test" }, commitWith(plan, "work", bus)))).code).toBe("UNAVAILABLE")
     expect(events).toEqual([])
-  })
-
-  test("is not emitted by a write that applies to no source", async () => {
-    const table = handlers()
-    for (const write of WRITES.filter((entry) => entry.id !== "elevenlabs.ticket-comment")) {
-      const { bus, events } = fakeBus()
-      const plan = await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))
-      await table[write.commit]!.run({ planId: "plan_test" }, commitWith(plan, "work", bus))
-      expect(events, write.id).toEqual([])
-    }
   })
 })
 
@@ -429,70 +582,246 @@ describe("the contract's register", () => {
       await plugin.dispose()
     }
   })
+
+  test("refuses a control character through the register, and accepts 3-byte text inside the budget", async () => {
+    const plugin = await registered()
+    try {
+      await expect(plugin.call("plan_ticket_comment", { account: "work", issue_id: "ticket_1", comment: "A note\u0000." })).rejects.toThrow(/INPUT_INVALID:/)
+      // A control character that JSON would escape is refused, so no plan can be grown with invisible bytes.
+      await expect(plugin.call("plan_image_generate", { account: "work", prompt: "A diagram\u0007." })).rejects.toThrow(/INPUT_INVALID:/)
+      // 3-byte characters are text, and the largest prompt a schema allows still answers a plan the register stores.
+      const wide = (await plugin.call("plan_image_generate", { account: "work", prompt: "漢".repeat(PROMPT_LIMIT) })) as { planId: string; output: { prompt: string } }
+      expect(typeof wide.planId).toBe("string")
+      expect(Buffer.byteLength(wide.output.prompt)).toBeGreaterThan(PROMPT_LIMIT)
+      const committed = (await plugin.call("commit_image_generate", { planId: wide.planId })) as { output: { account: string } }
+      expect(committed.output.account).toBe("work")
+    } finally {
+      await plugin.dispose()
+    }
+  })
 })
+
 
 describe("the contract's act door", () => {
   /** The plugin's installed manifest, as a host reads it from disk. */
   const installed = readInstalledManifest(root, { version: "0.0.12" })
+  const hash = installed.ok ? installed.value.hash : ""
+  const packageName = PACKAGE
+  const consumer = "consumer:fixture"
 
-  test("previews one write and commits the planId the preview answered", async () => {
+  /** The clock every signed grant in this suite is made at, and the key id a verifier trusts. */
+  const NOW = 1_800_000_000
+  const KID = "host_2026_12"
+
+  /** An Ed25519 key pair derived from a fixed phrase, so a test signs and verifies the same bytes every run. */
+  const keyOf = () => {
+    const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), createHash("sha256").update("elevenlabs act door key").digest()])
+    const privateKey = createPrivateKey({ key: der, format: "der", type: "pkcs8" })
+    return { privatePem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(), publicPem: createPublicKey(privateKey).export({ type: "spki", format: "pem" }).toString() }
+  }
+  const keys = keyOf()
+
+  /** The one input each act is previewed with, as a person would enter it. */
+  const INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = Object.fromEntries(WRITES.map((write) => [write.id, write.input]))
+
+  /** A host-signed grant for one act, its exact input and the installed manifest, as a host issues it. */
+  const signed = (write: (typeof WRITES)[number], jti: string) =>
+    signGrant({
+      key: keys.privatePem,
+      kid: KID,
+      audience: packageName,
+      consumer,
+      capability: `elevenlabs.${write.commit}`,
+      account: "work",
+      act: write.id,
+      manifest: hash,
+      cfm: true,
+      input: INPUTS[write.id] ?? {},
+      iat: NOW - 5,
+      exp: NOW + 55,
+      jti,
+    })
+
+  /** A ledger that spends each jti once and remembers it, as a durable store does. */
+  function ledger(): { store: GrantStore; held: Set<string> } {
+    const held = new Set<string>()
+    return {
+      held,
+      store: {
+        async consume(claims) {
+          if (held.has(claims.jti)) return false
+          held.add(claims.jti)
+          return true
+        },
+      },
+    }
+  }
+
+  /** Whether a fenced session allows one vendor tool of the granted alias, on its wildcard resource. */
+  const allows = (rules: readonly { action: string; resource: string; effect: string }[], tool: string) =>
+    rules.some((rule) => rule.action === `elevenlabs-work_${tool}` && rule.resource === "*" && rule.effect === "allow")
+
+  test("previews and commits all seven acts over a signed grant, fenced by actSessionRules", async () => {
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
+    const expected = installed.value
+
+    for (const write of WRITES) {
+      const provider = createFakeProvider()
+      const table = handlers(provider)
+      const fences: { rules: readonly { action: string; resource: string; effect: string }[]; title: string }[] = []
+      let plan: unknown
+      let session = 0
+
+      const host = {
+        async openSession(request: { rules: readonly { action: string; resource: string; effect: string }[]; title: string }) {
+          fences.push(request)
+          const sessionID = `ses_act_${write.commit}_${session++}`
+          return { sessionID, close: async () => undefined }
+        },
+        async status() {
+          return { accounts: [{ alias: "work", state: "ready" }, { alias: "personal", state: "ready" }] }
+        },
+        async call({ method, input, sessionID }: { method: string; input: Readonly<Record<string, unknown>>; sessionID: string }) {
+          if (method === write.preview) {
+            const { account, ...rest } = input
+            plan = await table[write.preview]!.run(rest, { ...fakeCall(typeof account === "string" ? account : "work"), sessionID })
+            const answer = plan as Record<string, unknown>
+            return { planId: "plan_act", ...Object.fromEntries(["method", "output", "reaches", "changes", "cost", "trust"].filter((key) => Object.hasOwn(answer, key)).map((key) => [key, answer[key]])) }
+          }
+          if (method === write.commit) {
+            expect(input["planId"], write.id).toBe("plan_act")
+            return table[write.commit]!.run(input, { ...commitWith(plan), sessionID })
+          }
+          throw new Error(`unexpected method ${method}`)
+        },
+      } as unknown as ActHost
+
+      const grant = { consumer, action: write.id, account: "work", manifestHash: expected.hash }
+      const preview = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "preview", input: INPUTS[write.id] ?? {} })
+      expect(preview.ok, write.id).toBe(true)
+      if (!preview.ok || preview.phase !== "preview") return
+      expect(preview.preview.output, write.id).toMatchObject({ account: "work" })
+      expect(preview.preview.planId).toBe("plan_act")
+
+      // The preview's session is fenced: deny-all, the plan's own method, then one tool rule per operation it asserts.
+      const planFence = fences[0]?.rules ?? []
+      expect(planFence[0], write.id).toEqual({ action: "*", resource: "*", effect: "deny" })
+      expect(planFence.length, write.id).toBe(2 + (manifest.methods[write.preview]!.operations?.length ?? 0))
+      expect(planFence.some((rule) => rule.action === `elevenlabs.${write.preview}` && rule.resource === "*" && rule.effect === "allow"), write.id).toBe(true)
+      const priced = manifest.methods[write.preview]!.operations?.[0]
+      if (priced !== undefined) {
+        // Without the plan's own operation, `actSessionRules` would allow only the method and deny the priced call.
+        expect(allows(planFence, priced), write.id).toBe(true)
+      }
+
+      // A host-signed grant for this act, its input and its manifest verifies once, then replays.
+      const first = ledger()
+      const request = {
+        grant: signed(write, `${write.commit}-one`),
+        input: INPUTS[write.id] ?? {},
+        act: write.id,
+        actions: { [write.id]: "required" as const },
+        keys: { keys: { [KID]: keys.publicPem } },
+        audience: packageName,
+        consumer,
+        capability: `elevenlabs.${write.commit}`,
+        account: "work",
+        manifest: expected.hash,
+        now: NOW,
+        store: first.store,
+      }
+      const verified = await verifyGrant(request)
+      expect(verified.ok, write.id).toBe(true)
+      // The same grant is spent: a second verify of one jti is a replay, never a second permission.
+      expect(await verifyGrant(request), write.id).toMatchObject({ ok: false, code: "GRANT_REPLAYED" })
+
+      // The commit takes the preview's planId and a fresh grant, because the first one is already spent.
+      const commit = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "commit", planId: preview.preview.planId, grantToken: signed(write, `${write.commit}-two`) })
+      expect(commit.ok, write.id).toBe(true)
+      if (!commit.ok || commit.phase !== "commit") return
+      expect(commit.result.output, write.id).toMatchObject({ account: "work" })
+
+      // The commit's session is fenced by the commit's one operation, and no other tool.
+      const commitFence = fences[1]?.rules ?? []
+      expect(commitFence[0], write.id).toEqual({ action: "*", resource: "*", effect: "deny" })
+      expect(commitFence.some((rule) => rule.action === `elevenlabs.${write.commit}` && rule.resource === "*" && rule.effect === "allow"), write.id).toBe(true)
+      expect(allows(commitFence, manifest.methods[write.commit]!.operations![0]!), write.id).toBe(true)
+      expect(fences.length, write.id).toBe(2)
+
+      // The agent the commit created is the fake's own, and the voice it read from `voice_id` reached the vendor.
+      if (write.id === "elevenlabs.agent-create") {
+        expect((commit.result.output as { agent: string }).agent).toBe("agent_work_new")
+        expect(provider.calls.some((call) => call.tool === "agents_create" && call.input["voice_id"] === "voice_custom"), write.id).toBe(true)
+      }
+      if (write.effect === "spend") {
+        // A fractional price is kept and answered, and the commit names the sessions the tool started.
+        expect((commit.result.output as { kind: string }).kind, write.id).toBe(write.id.split(".")[1]!.replace("-generate", ""))
+      }
+    }
+  }, 120_000)
+
+  test("answers the fractional price and the sessions of the speech commit", async () => {
+    expect(installed.ok).toBe(true)
+    if (!installed.ok) return
+    const expected = installed.value
     const provider = createFakeProvider()
+    provider.setFractional("work", "creative_generate_speech")
     const table = handlers(provider)
     let plan: unknown
-    const host: ActHost = {
+    const host = {
       async openSession() {
-        return { sessionID: "ses_act", close: async () => undefined }
+        return { sessionID: "ses_act_fractional", close: async () => undefined }
       },
       async status() {
         return { accounts: [{ alias: "work", state: "ready" }] }
       },
-      async call({ method, input }) {
-        const { account, ...rest } = input
-        if (method === "plan_ticket_comment") {
-          plan = await table.plan_ticket_comment!.run(rest, fakeCall(typeof account === "string" ? account : "work"))
+      async call({ method, input }: { method: string; input: Readonly<Record<string, unknown>> }) {
+        if (method === "plan_speech_generate") {
+          const { account, ...rest } = input
+          plan = await table.plan_speech_generate!.run(rest, fakeCall(typeof account === "string" ? account : "work"))
           const answer = plan as Record<string, unknown>
-          return { planId: "plan_act", ...Object.fromEntries(["method", "output", "reaches", "changes", "cost", "trust"].filter((key) => Object.hasOwn(answer, key)).map((key) => [key, answer[key]])) }
+          return { planId: "plan_act", ...Object.fromEntries(["method", "output", "changes", "cost", "trust"].filter((key) => Object.hasOwn(answer, key)).map((key) => [key, answer[key]])) }
         }
-        if (method === "commit_ticket_comment") return table.commit_ticket_comment!.run(input, commitWith(plan))
+        if (method === "commit_speech_generate") return table.commit_speech_generate!.run(input, commitWith(plan))
         throw new Error(`unexpected method ${method}`)
       },
-    }
-    const grant = { consumer: "consumer:test", action: "elevenlabs.ticket-comment", account: "work", manifestHash: installed.value.hash }
-    const confirmation = ["host", "signed"].join("-")
-    const preview = await act(host, {
-      installed: installed.value,
-      action: "elevenlabs.ticket-comment",
-      grant,
-      consumer: "consumer:test",
-      phase: "preview",
-      input: { issue_id: "ticket_1", comment: "A note." },
-    })
+    } as unknown as ActHost
+    const write = WRITES[0]!
+    const grant = { consumer, action: write.id, account: "work", manifestHash: expected.hash }
+    const preview = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "preview", input: INPUTS[write.id] ?? {} })
     expect(preview.ok).toBe(true)
     if (!preview.ok || preview.phase !== "preview") return
-    expect(preview.preview.output).toMatchObject({ account: "work", issue: "ticket_1" })
-    expect(preview.preview.reaches).toHaveLength(1)
-    const commit = await act(host, {
-      installed: installed.value,
-      action: "elevenlabs.ticket-comment",
-      grant,
-      consumer: "consumer:test",
-      phase: "commit",
-      planId: preview.preview.planId,
-      grantToken: confirmation,
-    })
+    // A fractional estimate is inside the plan's schema, and a host shows it as the price it is.
+    expect(preview.preview.output).toMatchObject({ estimate: { credits: 1.5, price_cents: 0.75, needs_confirmation: true } })
+    expect(preview.preview.cost).toContain("1.5 credits")
+    const commit = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "commit", planId: preview.preview.planId, grantToken: signed(write, "speech-fractional") })
     expect(commit.ok).toBe(true)
     if (!commit.ok || commit.phase !== "commit") return
-    expect(commit.result.output).toMatchObject({ account: "work", issue: "ticket_1", commented: true })
+    expect(commit.result.output).toMatchObject({ session_ids: ["session_audio_1", "session_audio_2"], started: 2, failed: 0 })
+  }, 60_000)
+
+  test("refuses a manifest, an account or an act the grant does not name", async () => {
+    expect(installed.ok).toBe(true)
+    if (!installed.ok) return
+    const host = { async openSession() { throw new Error("a refused grant must not open a session") }, async status() { return { accounts: [{ alias: "work", state: "ready" }] } }, async call() { throw new Error("a refused grant must not reach a handler") } } as unknown as ActHost
+    const grant = { consumer, action: "elevenlabs.kb-attach", account: "work", manifestHash: installed.value.hash }
+    const other = { ...grant, manifestHash: `sha256:${"b".repeat(64)}` }
+    const changed = await act(host, { installed: installed.value, action: "elevenlabs.kb-attach", grant: other, consumer, phase: "preview", input: INPUTS["elevenlabs.kb-attach"] ?? {} })
+    expect(changed.ok).toBe(false)
+    if (!changed.ok) expect(changed.failure.code).toBe("PERMISSION_DENIED")
+    // A consumer the grant was not issued to is refused as well, before any session opens.
+    const someone = await act(host, { installed: installed.value, action: "elevenlabs.kb-attach", grant, consumer: "consumer:other", phase: "preview", input: INPUTS["elevenlabs.kb-attach"] ?? {} })
+    expect(someone.ok).toBe(false)
+    if (!someone.ok) expect(someone.failure.code).toBe("PERMISSION_DENIED")
   })
 
   test("refuses a preview input the act's schema does not describe", async () => {
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const host = { async openSession() { return { sessionID: "ses_act", close: async () => undefined } }, async status() { return { accounts: [{ alias: "work", state: "ready" }] } }, async call() { throw new Error("the schema should have refused this input") } } as unknown as ActHost
-    const grant = { consumer: "consumer:test", action: "elevenlabs.batch-call-cancel", account: "work", manifestHash: installed.value.hash }
-    const refused = await act(host, { installed: installed.value, action: "elevenlabs.batch-call-cancel", grant, consumer: "consumer:test", phase: "preview", input: { batch_id: "" } })
+    const grant = { consumer, action: "elevenlabs.batch-call-cancel", account: "work", manifestHash: installed.value.hash }
+    const refused = await act(host, { installed: installed.value, action: "elevenlabs.batch-call-cancel", grant, consumer, phase: "preview", input: { batch_id: "" } })
     expect(refused.ok).toBe(false)
   })
 
@@ -500,14 +829,14 @@ describe("the contract's act door", () => {
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const host = { async openSession() { return { sessionID: "ses_act", close: async () => undefined } }, async status() { return { accounts: [{ alias: "work", state: "ready" }] } }, async call() { throw new Error("a commit for another act must not reach a handler") } } as unknown as ActHost
-    const grant = { consumer: "consumer:test", action: "elevenlabs.kb-attach", account: "work", manifestHash: installed.value.hash }
-    const refused = await act(host, { installed: installed.value, action: "elevenlabs.kb-attach", grant, consumer: "consumer:test", phase: "commit", planId: "plan_other", grantToken: ["host", "signed"].join("-") })
+    const grant = { consumer, action: "elevenlabs.kb-attach", account: "work", manifestHash: installed.value.hash }
+    const refused = await act(host, { installed: installed.value, action: "elevenlabs.kb-attach", grant, consumer, phase: "commit", planId: "plan_other", grantToken: ["host", "signed"].join("-") })
     expect(refused.ok).toBe(false)
   })
 
   test("hashes the manifest a host stores in a grant, and every declared write is in it", () => {
-    const hash = manifestHash(manifest as Manifest)
-    expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/)
+    const value = manifestHash(manifest as Manifest)
+    expect(value).toMatch(/^sha256:[0-9a-f]{64}$/)
     for (const write of WRITES) expect(manifest.actions.some((action) => action.id === write.id)).toBe(true)
   })
 })

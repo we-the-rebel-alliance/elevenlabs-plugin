@@ -1886,7 +1886,10 @@
       "plan_speech_generate": {
         "class": "read",
         "accounts": "optional",
-        "plans": true
+        "plans": true,
+        "operations": [
+          "creative_generate_speech"
+        ]
       },
       "commit_speech_generate": {
         "class": "write",
@@ -1899,7 +1902,10 @@
       "plan_image_generate": {
         "class": "read",
         "accounts": "optional",
-        "plans": true
+        "plans": true,
+        "operations": [
+          "creative_generate_image"
+        ]
       },
       "commit_image_generate": {
         "class": "write",
@@ -1912,7 +1918,10 @@
       "plan_video_generate": {
         "class": "read",
         "accounts": "optional",
-        "plans": true
+        "plans": true,
+        "operations": [
+          "creative_generate_video"
+        ]
       },
       "commit_video_generate": {
         "class": "write",
@@ -2228,12 +2237,12 @@
                   "type": "object",
                   "properties": {
                     "credits": {
-                      "type": "integer",
+                      "type": "number",
                       "minimum": 0,
                       "title": "Credits"
                     },
                     "price_cents": {
-                      "type": "integer",
+                      "type": "number",
                       "minimum": 0,
                       "title": "Price in cents"
                     },
@@ -2278,6 +2287,17 @@
                   "maxLength": 128,
                   "title": "Flow",
                   "description": "The flow the run belongs to, when ElevenLabs names one."
+                },
+                "session_ids": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": "Sessions",
+                  "description": "The generation sessions the tool started, for creative_get_flow_run_status."
                 },
                 "started": {
                   "type": "integer",
@@ -2415,22 +2435,16 @@
                   "maximum": 4,
                   "title": "Takes"
                 },
-                "voice": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128,
-                  "title": "Voice"
-                },
                 "estimate": {
                   "type": "object",
                   "properties": {
                     "credits": {
-                      "type": "integer",
+                      "type": "number",
                       "minimum": 0,
                       "title": "Credits"
                     },
                     "price_cents": {
-                      "type": "integer",
+                      "type": "number",
                       "minimum": 0,
                       "title": "Price in cents"
                     },
@@ -2475,6 +2489,17 @@
                   "maxLength": 128,
                   "title": "Flow",
                   "description": "The flow the run belongs to, when ElevenLabs names one."
+                },
+                "session_ids": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": "Sessions",
+                  "description": "The generation sessions the tool started, for creative_get_flow_run_status."
                 },
                 "started": {
                   "type": "integer",
@@ -2605,22 +2630,16 @@
                   "maximum": 4,
                   "title": "Takes"
                 },
-                "voice": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128,
-                  "title": "Voice"
-                },
                 "estimate": {
                   "type": "object",
                   "properties": {
                     "credits": {
-                      "type": "integer",
+                      "type": "number",
                       "minimum": 0,
                       "title": "Credits"
                     },
                     "price_cents": {
-                      "type": "integer",
+                      "type": "number",
                       "minimum": 0,
                       "title": "Price in cents"
                     },
@@ -2665,6 +2684,17 @@
                   "maxLength": 128,
                   "title": "Flow",
                   "description": "The flow the run belongs to, when ElevenLabs names one."
+                },
+                "session_ids": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": "Sessions",
+                  "description": "The generation sessions the tool started, for creative_get_flow_run_status."
                 },
                 "started": {
                   "type": "integer",
@@ -2898,12 +2928,6 @@
         "id": "elevenlabs.ticket-comment",
         "title": "Comment on a triage ticket",
         "description": "Append a comment to one triage ticket, after showing the exact text and who reads it.",
-        "appliesTo": {
-          "sources": [
-            "elevenlabs.conversations",
-            "elevenlabs.conversations.list"
-          ]
-        },
         "reversible": false,
         "effect": "notify",
         "preview": "plan_ticket_comment",
@@ -3211,7 +3235,6 @@
       }
     ],
     "events": {
-      "changed": {},
       "status": {},
       "account": {}
     }

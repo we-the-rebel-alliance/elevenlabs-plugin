@@ -22706,11 +22706,11 @@ function extractCostLines(value, pluginName, vendorId, defaultPriceVersion, trac
     const out = [];
     for (const item2 of rawCost["lines"]) {
       if (!plain42(item2)) continue;
-      const amount = nonNegFinite(item2["cost"]) ?? nonNegFinite(item2["usd"]);
+      const amount2 = nonNegFinite(item2["cost"]) ?? nonNegFinite(item2["usd"]);
       const quantity2 = finiteNumber(item2["quantity"]);
       const meter2 = nonEmpty2(item2["meter"]);
-      if (amount === void 0 || quantity2 === void 0 || meter2 === void 0) continue;
-      const unitPrice2 = item2["unit_price"] === null ? null : finiteNumber(item2["unit_price"]) ?? (quantity2 > 0 ? amount / quantity2 : null);
+      if (amount2 === void 0 || quantity2 === void 0 || meter2 === void 0) continue;
+      const unitPrice2 = item2["unit_price"] === null ? null : finiteNumber(item2["unit_price"]) ?? (quantity2 > 0 ? amount2 / quantity2 : null);
       out.push({
         payer: baseContext.payer,
         org: baseContext.org,
@@ -22720,7 +22720,7 @@ function extractCostLines(value, pluginName, vendorId, defaultPriceVersion, trac
         meter: meter2,
         quantity: quantity2,
         unit_price: unitPrice2,
-        cost: amount,
+        cost: amount2,
         currency: typeof item2["currency"] === "string" && CURRENCY_RE.test(item2["currency"]) ? item2["currency"] : defaultCurrency,
         provider: nonEmpty2(item2["provider"]) ?? defaultProvider,
         sub_provider: nonEmpty2(item2["sub_provider"]) ?? nonEmpty2(rawCost["sub_provider"]) ?? null,
@@ -22737,17 +22737,17 @@ function extractCostLines(value, pluginName, vendorId, defaultPriceVersion, trac
   const units = Array.isArray(rawCost["units"]) ? rawCost["units"].filter(plain42) : [];
   if (units.length > 0 && units.every((unit) => nonNegFinite(unit["usd"]) !== void 0 || nonNegFinite(unit["cost"]) !== void 0)) {
     return units.map((unit) => {
-      const amount = nonNegFinite(unit["cost"]) ?? nonNegFinite(unit["usd"]);
+      const amount2 = nonNegFinite(unit["cost"]) ?? nonNegFinite(unit["usd"]);
       const quantity2 = finiteNumber(unit["quantity"]) ?? finiteNumber(unit["count"]) ?? 1;
       const per = nonEmpty2(unit["meter"]) ?? nonEmpty2(unit["per"]) ?? "provider.charge";
-      const unitPrice2 = unit["unit_price"] === null ? null : finiteNumber(unit["unit_price"]) ?? (quantity2 > 0 ? amount / quantity2 : null);
+      const unitPrice2 = unit["unit_price"] === null ? null : finiteNumber(unit["unit_price"]) ?? (quantity2 > 0 ? amount2 / quantity2 : null);
       return {
         ...baseContext,
         service: nonEmpty2(rawCost["service"]) ?? pluginName,
         meter: per.includes(".") ? per : `api.${per}`,
         quantity: quantity2,
         unit_price: unitPrice2,
-        cost: amount,
+        cost: amount2,
         currency: defaultCurrency,
         provider: defaultProvider,
         sub_provider: nonEmpty2(rawCost["sub_provider"]) ?? null,
@@ -24182,6 +24182,18 @@ var MESSAGE_LIMIT = 2e3;
 var CHANGE_LIMIT = 500;
 var LINK_LIMIT = 2048;
 var LINKS_MAX = 8;
+var SESSIONS_MAX = 8;
+var PLAN_BUDGET = 65536;
+function withinBudget(answer) {
+  const bytes = bytesOf(answer);
+  if (bytes > PLAN_BUDGET) {
+    throw new ProviderError(
+      "INPUT_INVALID",
+      `this plan is ${bytes} bytes of JSON, over the ${PLAN_BUDGET}-byte limit`,
+      "Shorten the prompt or the other text, then plan the change again."
+    );
+  }
+}
 var TAGS_MAX = 20;
 var TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 var GENERATE = {
@@ -24197,6 +24209,16 @@ function text3(value, limit = 256) {
   return clean2 === "" ? void 0 : clean2.slice(0, limit);
 }
 var whole = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
+var amount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
+var bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
+function hasControl2(value) {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code === 9 || code === 10) continue;
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
 function refuseInput(problems) {
   throw new ProviderError("INPUT_INVALID", problems.join("; "), "Pass only the input the method's schema describes.");
 }
@@ -24210,6 +24232,7 @@ function change(sentence) {
 function required2(input, key, label, limit) {
   const value = input[key];
   if (typeof value !== "string" || value.trim() === "") refuseInput([`${key} must be a non-empty string`]);
+  if (hasControl2(value)) refuseInput([`${key} carries a control character, which this action does not keep; write it as plain text`]);
   const trimmed = value.trim();
   if (trimmed.length > limit) refuseInput([`${label} is ${trimmed.length} characters, and this action keeps ${limit}; shorten it, then plan again`]);
   return trimmed;
@@ -24218,6 +24241,7 @@ function optional2(input, key, limit) {
   const value = input[key];
   if (value === void 0) return void 0;
   if (typeof value !== "string" || value.trim() === "") refuseInput([`${key} must be a non-empty string when it is present`]);
+  if (hasControl2(value)) refuseInput([`${key} carries a control character, which this action does not keep; write it as plain text`]);
   const trimmed = value.trim();
   if (trimmed.length > limit) refuseInput([`${key} is ${trimmed.length} characters, and this action keeps ${limit}`]);
   return trimmed;
@@ -24266,6 +24290,16 @@ function plannedToken(output, key) {
   if (value !== void 0 && !TOKEN.test(value)) refusePlan(`the stored plan's ${key} is not a bounded token`);
   return value;
 }
+function plannedTokenRequired(output, key) {
+  const value = plannedToken(output, key);
+  if (value === void 0) refusePlan(`the stored plan carries no ${key}; plan the change again`);
+  return value;
+}
+function plannedKind(output, kind) {
+  const value = output["kind"];
+  if (value !== kind) refusePlan(`the stored plan's kind is not ${kind}, which this action generates`);
+  return kind;
+}
 function plannedTakes(output, key, least, most) {
   const value = output[key];
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < least || value > most) {
@@ -24280,6 +24314,19 @@ function priceOf(estimate) {
   ];
   return parts.length === 0 ? "a cost ElevenLabs did not state" : parts.join(", ");
 }
+var HOST_DENIALS = ["Permission.DeclinedError", "Permission.BlockedError", "Permission.CorrectedError"];
+function namesDenial(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const held = value;
+  return HOST_DENIALS.some((denial) => held._tag === denial || held.name === denial);
+}
+function declined2(error2) {
+  if (typeof error2 !== "object" || error2 === null) return false;
+  if (namesDenial(error2)) return true;
+  const wrapper = error2;
+  if (wrapper._tag !== "Tool.Error" && wrapper.name !== "Tool.Error") return false;
+  return namesDenial(wrapper.error);
+}
 async function estimateOf(run, tool, input, call) {
   try {
     const data = await run(tool, { ...input, estimate_only: true });
@@ -24289,8 +24336,8 @@ async function estimateOf(run, tool, input, call) {
     if (blocking.length > 0) {
       throw new ProviderError("INPUT_INVALID", `ElevenLabs will not run this generation: ${blocking[0]}`, "Change the prompt or the model, then plan again; the tool's own guide names what the model accepts.");
     }
-    const credits = whole(estimate["credits"]);
-    const priceCents = whole(estimate["price_cents"]);
+    const credits = amount(estimate["credits"]);
+    const priceCents = amount(estimate["price_cents"]);
     const currency = text3(estimate["currency"], 8);
     return {
       ...credits === void 0 ? {} : { credits },
@@ -24300,7 +24347,9 @@ async function estimateOf(run, tool, input, call) {
     };
   } catch (error2) {
     if (call.signal.aborted) throw error2;
-    if (error2 instanceof Error && error2.name === "Permission.DeclinedError") throw error2;
+    if (declined2(error2)) {
+      throw new ProviderError("PERMISSION_DENIED", "The person declined the price check, or this run cannot ask", "Do not ask again: nothing was generated or charged. Plan the run again only when the person asks for it.");
+    }
     if (error2 instanceof ProviderError && error2.code === "INPUT_INVALID") throw error2;
     return void 0;
   }
@@ -24336,12 +24385,22 @@ function countsOf(data, links2) {
   const summary = plain7(data) && plain7(data["summary"]) ? data["summary"] : {};
   return { started: whole(summary["generations_started"]) ?? links2.length, failed: whole(summary["failed"]) ?? 0 };
 }
+function sessionsOf(data) {
+  const sessions = plain7(data) && Array.isArray(data["session_ids"]) ? data["session_ids"] : [];
+  const found = [];
+  for (const entry of sessions) {
+    const id = text3(entry, 128);
+    if (id === void 0) continue;
+    found.push(id);
+    if (found.length >= SESSIONS_MAX) break;
+  }
+  return found;
+}
 function generation(kind) {
   const plan = GENERATE[kind];
   const label = kind === "speech" ? "The text to speak" : "The prompt";
   return {
     operations: [plan.tool],
-    reason: `${kind}-generate`,
     async preview(input, account, run, call) {
       const voice = kind === "speech" ? token(input, "voice_id") : void 0;
       if (kind === "speech" && voice === void 0) refuseInput(["voice_id must name a voice from creative_list_voices"]);
@@ -24372,11 +24431,13 @@ function generation(kind) {
       };
     },
     async commit(account, output, run) {
+      plannedKind(output, kind);
       const prompt = plannedString(output, "prompt", PROMPT_LIMIT);
-      const model = plannedToken(output, "model") ?? plan.model;
+      const model = plannedTokenRequired(output, "model");
       const generations = plannedTakes(output, "generations", 1, plan.most);
       const voice = plannedToken(output, "voice");
       if (kind === "speech" && voice === void 0) refusePlan("the stored plan names no voice");
+      if (kind !== "speech" && voice !== void 0) refusePlan(`the stored plan names a voice, and a ${kind} plan carries none`);
       const data = await run(plan.tool, {
         prompt,
         model_id: model,
@@ -24386,7 +24447,7 @@ function generation(kind) {
       const links2 = linksOf(data);
       const counts = countsOf(data, links2);
       const flow = plain7(data) ? text3(data["flow_id"], 128) : void 0;
-      return { account, kind, flow: flow ?? null, started: counts.started, failed: counts.failed, links: links2 };
+      return { account, kind, flow: flow ?? null, session_ids: sessionsOf(data), started: counts.started, failed: counts.failed, links: links2 };
     }
   };
 }
@@ -24396,13 +24457,12 @@ var BEHAVIOURS = {
   "elevenlabs.video-generate": generation("video"),
   "elevenlabs.agent-create": {
     operations: ["agents_create"],
-    reason: "agent-create",
     async preview(input, account) {
       const prompt = required2(input, "prompt", "The agent's prompt", PROMPT_LIMIT);
       const name = optional2(input, "name", 100);
       const firstMessage = optional2(input, "first_message", MESSAGE_LIMIT);
       const language = optional2(input, "language", 16) ?? "en";
-      const voice = token(input, "voice");
+      const voice = token(input, "voice_id");
       const labels = tags(input, "tags");
       const described = name === void 0 ? "a new agent with no name" : `a new agent named "${name}"`;
       return {
@@ -24425,13 +24485,21 @@ var BEHAVIOURS = {
     },
     async commit(account, output, run) {
       const prompt = plannedString(output, "prompt", PROMPT_LIMIT);
-      const language = plannedOptional(output, "language", 16) ?? "en";
+      const language = plannedString(output, "language", 16);
+      if (!TOKEN.test(language)) refusePlan("the stored plan's language is not a language code");
       const name = plannedOptional(output, "name", 100);
       const firstMessage = plannedOptional(output, "first_message", MESSAGE_LIMIT);
       const voice = plannedToken(output, "voice");
       const labels = output["tags"];
-      if (labels !== void 0 && (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX || labels.some((entry) => typeof entry !== "string"))) {
-        refusePlan("the stored plan's tags are not a list of 1 to 20 strings");
+      let named;
+      if (labels !== void 0) {
+        if (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX) refusePlan(`the stored plan's tags are not a list of 1 to ${TAGS_MAX} tags`);
+        named = [];
+        for (const entry of labels) {
+          if (typeof entry !== "string" || entry.trim() === "") refusePlan("the stored plan has a tag that is not a non-empty string");
+          if (entry.trim().length > 64) refusePlan(`the stored plan has a tag of ${entry.trim().length} characters, over 64`);
+          named.push(entry.trim());
+        }
       }
       const data = await run("agents_create", {
         prompt,
@@ -24439,7 +24507,7 @@ var BEHAVIOURS = {
         ...name === void 0 ? {} : { name },
         ...firstMessage === void 0 ? {} : { first_message: firstMessage },
         ...voice === void 0 ? {} : { voice_id: voice },
-        ...labels === void 0 ? {} : { tags: labels }
+        ...named === void 0 ? {} : { tags: named }
       });
       const agent = plain7(data) ? text3(data["agent_id"], 128) : void 0;
       return { account, agent: agent ?? null, name: name ?? null, language };
@@ -24447,7 +24515,6 @@ var BEHAVIOURS = {
   },
   "elevenlabs.ticket-comment": {
     operations: ["agents_add_triage_ticket_comment"],
-    reason: "ticket-comment",
     async preview(input, account) {
       const issue2 = required2(input, "issue_id", "The triage ticket", 128);
       const comment = required2(input, "comment", "The comment", COMMENT_LIMIT);
@@ -24467,7 +24534,6 @@ var BEHAVIOURS = {
   },
   "elevenlabs.kb-attach": {
     operations: ["agents_attach_kb_document"],
-    reason: "kb-attach",
     async preview(input, account) {
       const agent = required2(input, "agent_id", "The agent", 128);
       const branch = required2(input, "branch_id", "The branch", 128);
@@ -24493,7 +24559,6 @@ var BEHAVIOURS = {
   },
   "elevenlabs.batch-call-cancel": {
     operations: ["agents_cancel_batch_call"],
-    reason: "batch-call-cancel",
     async preview(input, account) {
       const batch = required2(input, "batch_id", "The batch call", 128);
       return {
@@ -24542,7 +24607,7 @@ function planHandler(action2, behaviour, provider) {
     output: PLAN_OUTPUT,
     async run(input2, call) {
       const preview = await behaviour.preview(input2, call.account, provider.tools(call.account, call, behaviour.operations), call);
-      return {
+      const answer = {
         method: action2.commit,
         output: preview.output,
         changes: [...preview.changes],
@@ -24550,6 +24615,8 @@ function planHandler(action2, behaviour, provider) {
         ...preview.reaches === void 0 ? {} : { reaches: [...preview.reaches] },
         trust: TRUST
       };
+      withinBudget(answer);
+      return answer;
     }
   };
 }
@@ -24561,9 +24628,6 @@ function commitHandler(action2, behaviour, provider) {
     async run(_input, call) {
       const output = storedPlan(action2, call);
       const answer = await behaviour.commit(call.account, output, provider.tools(call.account, call, behaviour.operations), call);
-      for (const source2 of action2.appliesTo?.sources ?? []) {
-        await call.bus.emit("changed", { capability: source2, account: call.account, reason: behaviour.reason });
-      }
       return { output: answer, trust: TRUST };
     }
   };

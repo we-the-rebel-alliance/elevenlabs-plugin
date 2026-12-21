@@ -7,11 +7,11 @@
  * a person confirms.
  *
  * A commit reads the stored plan, checks that it names this action and this account, checks every field again as the
- * plan recorded it, runs the one live ElevenLabs tool the plan described through the provider, and only then nudges the
- * sources the change reaches with `changed`.
+ * plan recorded it, and runs the one live ElevenLabs tool the plan described through the provider.
  *
- * A plan carries a prompt, so its input is capped well under the register's 64 KB plan limit: a longer prompt is
- * refused rather than truncated, because a truncated prompt is not the prompt the person confirmed. Every `changes`
+ * A plan carries a prompt, so its input is bounded well under the register's 64 KB plan limit: every text field
+ * refuses a control character, a longer prompt is refused rather than truncated, because a truncated prompt is not the
+ * prompt the person confirmed, and the plan's own JSON is measured before the register stores it. Every `changes`
  * sentence is held to the contract's 500-character limit, cut with an ellipsis when a value in it is long.
  */
 import type { ActionItem, JsonSchema, Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
@@ -37,6 +37,27 @@ export const LINK_LIMIT = 2_048
 
 /** The most links one generation answer carries, the live tools' own take limit. */
 export const LINKS_MAX = 8
+
+/** The most sessions one generation answer names, the live tools' own take limit. */
+export const SESSIONS_MAX = 8
+
+/** The register's 64 KB plan limit: the preview measures its plan's JSON against the same figure. */
+export const PLAN_BUDGET = 65_536
+
+/**
+ * Refuse a preview whose plan is over the register's 64 KB limit. The register would refuse it after the handler
+ * answered; measuring it here names the input a person can shorten, and keeps the two figures provably the same.
+ */
+export function withinBudget(answer: unknown): void {
+  const bytes = bytesOf(answer)
+  if (bytes > PLAN_BUDGET) {
+    throw new ProviderError(
+      "INPUT_INVALID",
+      `this plan is ${bytes} bytes of JSON, over the ${PLAN_BUDGET}-byte limit`,
+      "Shorten the prompt or the other text, then plan the change again.",
+    )
+  }
+}
 
 /** The most tags one new agent may carry. */
 const TAGS_MAX = 20
@@ -66,8 +87,6 @@ interface Preview {
 interface Behaviour {
   /** The live tools the action may run, and the only operations its plan and commit assert. */
   readonly operations: readonly string[]
-  /** The short machine word the `changed` nudge carries. */
-  readonly reason: string
   /** Check the plan's input and answer what a person confirms. Throws `INPUT_INVALID` for an input it refuses. */
   preview(input: Readonly<Record<string, unknown>>, account: string, run: Read, call: MethodCall): Promise<Preview>
   /**
@@ -89,6 +108,25 @@ function text(value: unknown, limit = 256): string | undefined {
 /** A whole number from a vendor answer, or undefined for anything else. */
 const whole = (value: unknown): number | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined)
 
+/** A finite, non-negative number from a vendor answer, or undefined: a price may be fractional. */
+const amount = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined)
+
+/** The bytes of a value's JSON, as the register measures a stored plan. */
+const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
+
+/**
+ * Whether a string carries a control character a plan refuses: everything below `0x20` but the tab and the line feed,
+ * and DEL. Written as code points, so the check names the range a reader can see.
+ */
+function hasControl(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    if (code === 0x09 || code === 0x0a) continue
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
 /** Refuse an input in the contract's one form. */
 function refuseInput(problems: readonly string[]): never {
   throw new ProviderError("INPUT_INVALID", problems.join("; "), "Pass only the input the method's schema describes.")
@@ -109,6 +147,7 @@ export function change(sentence: string): string {
 function required(input: Readonly<Record<string, unknown>>, key: string, label: string, limit: number): string {
   const value = input[key]
   if (typeof value !== "string" || value.trim() === "") refuseInput([`${key} must be a non-empty string`])
+  if (hasControl(value)) refuseInput([`${key} carries a control character, which this action does not keep; write it as plain text`])
   const trimmed = value.trim()
   if (trimmed.length > limit) refuseInput([`${label} is ${trimmed.length} characters, and this action keeps ${limit}; shorten it, then plan again`])
   return trimmed
@@ -119,6 +158,7 @@ function optional(input: Readonly<Record<string, unknown>>, key: string, limit: 
   const value = input[key]
   if (value === undefined) return undefined
   if (typeof value !== "string" || value.trim() === "") refuseInput([`${key} must be a non-empty string when it is present`])
+  if (hasControl(value)) refuseInput([`${key} carries a control character, which this action does not keep; write it as plain text`])
   const trimmed = value.trim()
   if (trimmed.length > limit) refuseInput([`${key} is ${trimmed.length} characters, and this action keeps ${limit}`])
   return trimmed
@@ -180,6 +220,20 @@ function plannedToken(output: Readonly<Record<string, unknown>>, key: string): s
   return value
 }
 
+/** A required bounded token from a stored plan's output, or `PLAN_INVALID` when the plan carries none. */
+function plannedTokenRequired(output: Readonly<Record<string, unknown>>, key: string): string {
+  const value = plannedToken(output, key)
+  if (value === undefined) refusePlan(`the stored plan carries no ${key}; plan the change again`)
+  return value
+}
+
+/** The kind a stored generation plan names, which must be the kind its action generates. */
+function plannedKind(output: Readonly<Record<string, unknown>>, kind: keyof typeof GENERATE): string {
+  const value = output["kind"]
+  if (value !== kind) refusePlan(`the stored plan's kind is not ${kind}, which this action generates`)
+  return kind
+}
+
 /** A whole number of takes from a stored plan's output, within the range this action keeps. */
 function plannedTakes(output: Readonly<Record<string, unknown>>, key: string, least: number, most: number): number {
   const value = output[key]
@@ -206,10 +260,34 @@ function priceOf(estimate: Estimate): string {
   return parts.length === 0 ? "a cost ElevenLabs did not state" : parts.join(", ")
 }
 
+/** The names OpenCode gives a permission the person declined, blocked or corrected. */
+const HOST_DENIALS = ["Permission.DeclinedError", "Permission.BlockedError", "Permission.CorrectedError"] as const
+
+/** Whether a value names one of those permissions, by its `_tag` or its `name`. */
+function namesDenial(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false
+  const held = value as { readonly _tag?: unknown; readonly name?: unknown }
+  return HOST_DENIALS.some((denial) => held._tag === denial || held.name === denial)
+}
+
+/**
+ * Whether a failure is the person's own answer to a permission ask, rather than a price the vendor could not give.
+ * OpenCode raises a `Tool.Error` whose inner `error` carries the permission's `_tag` or `name`, so the wrapper is
+ * unwrapped before the name is read.
+ */
+function declined(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false
+  if (namesDenial(error)) return true
+  const wrapper = error as { readonly _tag?: unknown; readonly name?: unknown; readonly error?: unknown }
+  if (wrapper._tag !== "Tool.Error" && wrapper.name !== "Tool.Error") return false
+  return namesDenial(wrapper.error)
+}
+
 /**
  * Ask ElevenLabs what one generation costs, with the tool's own `estimate_only` path, which starts no generation and
- * charges nothing. A price that cannot be read is no price: the plan says so instead of guessing. A declined
- * permission ask and a cancelled call are the person's answer, so they are raised rather than swallowed.
+ * charges nothing. A price that cannot be read is no price: the plan says so instead of guessing. A declined,
+ * blocked or corrected permission ask is the person's answer, so it is raised as `PERMISSION_DENIED` rather than
+ * swallowed; a cancelled call is raised as it is.
  */
 async function estimateOf(run: Read, tool: string, input: Record<string, unknown>, call: MethodCall): Promise<Estimate | undefined> {
   try {
@@ -221,8 +299,8 @@ async function estimateOf(run: Read, tool: string, input: Record<string, unknown
     if (blocking.length > 0) {
       throw new ProviderError("INPUT_INVALID", `ElevenLabs will not run this generation: ${blocking[0]}`, "Change the prompt or the model, then plan again; the tool's own guide names what the model accepts.")
     }
-    const credits = whole(estimate["credits"])
-    const priceCents = whole(estimate["price_cents"])
+    const credits = amount(estimate["credits"])
+    const priceCents = amount(estimate["price_cents"])
     const currency = text(estimate["currency"], 8)
     return {
       ...(credits === undefined ? {} : { credits }),
@@ -232,7 +310,9 @@ async function estimateOf(run: Read, tool: string, input: Record<string, unknown
     }
   } catch (error) {
     if (call.signal.aborted) throw error
-    if (error instanceof Error && error.name === "Permission.DeclinedError") throw error
+    if (declined(error)) {
+      throw new ProviderError("PERMISSION_DENIED", "The person declined the price check, or this run cannot ask", "Do not ask again: nothing was generated or charged. Plan the run again only when the person asks for it.")
+    }
     if (error instanceof ProviderError && error.code === "INPUT_INVALID") throw error
     // No price this time: the plan still answers, and says the cost is unpriced rather than inventing a number.
     return undefined
@@ -278,13 +358,25 @@ function countsOf(data: unknown, links: readonly unknown[]): { started: number; 
   return { started: whole(summary["generations_started"]) ?? links.length, failed: whole(summary["failed"]) ?? 0 }
 }
 
+/** The sessions a generation started, so a caller can poll its flow's run status, or none. */
+function sessionsOf(data: unknown): string[] {
+  const sessions = plain(data) && Array.isArray(data["session_ids"]) ? data["session_ids"] : []
+  const found: string[] = []
+  for (const entry of sessions) {
+    const id = text(entry, 128)
+    if (id === undefined) continue
+    found.push(id)
+    if (found.length >= SESSIONS_MAX) break
+  }
+  return found
+}
+
 /** The three generations share one behaviour: a line, a model, a number of takes, and a price. */
 function generation(kind: keyof typeof GENERATE): Behaviour {
   const plan = GENERATE[kind]
   const label = kind === "speech" ? "The text to speak" : "The prompt"
   return {
     operations: [plan.tool],
-    reason: `${kind}-generate`,
     async preview(input, account, run, call) {
       const voice = kind === "speech" ? token(input, "voice_id") : undefined
       if (kind === "speech" && voice === undefined) refuseInput(["voice_id must name a voice from creative_list_voices"])
@@ -317,11 +409,14 @@ function generation(kind: keyof typeof GENERATE): Behaviour {
       }
     },
     async commit(account, output, run) {
+      plannedKind(output, kind)
       const prompt = plannedString(output, "prompt", PROMPT_LIMIT)
-      const model = plannedToken(output, "model") ?? plan.model
+      const model = plannedTokenRequired(output, "model")
       const generations = plannedTakes(output, "generations", 1, plan.most)
+      // Only a spoken plan carries a voice; an image or a video plan that names one is not this action's own plan.
       const voice = plannedToken(output, "voice")
       if (kind === "speech" && voice === undefined) refusePlan("the stored plan names no voice")
+      if (kind !== "speech" && voice !== undefined) refusePlan(`the stored plan names a voice, and a ${kind} plan carries none`)
       const data = await run(plan.tool, {
         prompt,
         model_id: model,
@@ -331,7 +426,7 @@ function generation(kind: keyof typeof GENERATE): Behaviour {
       const links = linksOf(data)
       const counts = countsOf(data, links)
       const flow = plain(data) ? text(data["flow_id"], 128) : undefined
-      return { account, kind, flow: flow ?? null, started: counts.started, failed: counts.failed, links }
+      return { account, kind, flow: flow ?? null, session_ids: sessionsOf(data), started: counts.started, failed: counts.failed, links }
     },
   }
 }
@@ -343,13 +438,12 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   "elevenlabs.video-generate": generation("video"),
   "elevenlabs.agent-create": {
     operations: ["agents_create"],
-    reason: "agent-create",
     async preview(input, account) {
       const prompt = required(input, "prompt", "The agent's prompt", PROMPT_LIMIT)
       const name = optional(input, "name", 100)
       const firstMessage = optional(input, "first_message", MESSAGE_LIMIT)
       const language = optional(input, "language", 16) ?? "en"
-      const voice = token(input, "voice")
+      const voice = token(input, "voice_id")
       const labels = tags(input, "tags")
       const described = name === undefined ? "a new agent with no name" : `a new agent named "${name}"`
       return {
@@ -372,13 +466,23 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
     },
     async commit(account, output, run) {
       const prompt = plannedString(output, "prompt", PROMPT_LIMIT)
-      const language = plannedOptional(output, "language", 16) ?? "en"
+      // A plan's language is never defaulted here: a plan without one is not the preview's answer.
+      const language = plannedString(output, "language", 16)
+      if (!TOKEN.test(language)) refusePlan("the stored plan's language is not a language code")
       const name = plannedOptional(output, "name", 100)
       const firstMessage = plannedOptional(output, "first_message", MESSAGE_LIMIT)
       const voice = plannedToken(output, "voice")
       const labels = output["tags"]
-      if (labels !== undefined && (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX || labels.some((entry) => typeof entry !== "string"))) {
-        refusePlan("the stored plan's tags are not a list of 1 to 20 strings")
+      let named: string[] | undefined
+      if (labels !== undefined) {
+        if (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX) refusePlan(`the stored plan's tags are not a list of 1 to ${TAGS_MAX} tags`)
+        // The same trimmed, non-empty, 64-character rule the preview applies to the caller's tags.
+        named = []
+        for (const entry of labels) {
+          if (typeof entry !== "string" || entry.trim() === "") refusePlan("the stored plan has a tag that is not a non-empty string")
+          if (entry.trim().length > 64) refusePlan(`the stored plan has a tag of ${entry.trim().length} characters, over 64`)
+          named.push(entry.trim())
+        }
       }
       const data = await run("agents_create", {
         prompt,
@@ -386,7 +490,7 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
         ...(name === undefined ? {} : { name }),
         ...(firstMessage === undefined ? {} : { first_message: firstMessage }),
         ...(voice === undefined ? {} : { voice_id: voice }),
-        ...(labels === undefined ? {} : { tags: labels }),
+        ...(named === undefined ? {} : { tags: named }),
       })
       const agent = plain(data) ? text(data["agent_id"], 128) : undefined
       return { account, agent: agent ?? null, name: name ?? null, language }
@@ -394,7 +498,6 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   },
   "elevenlabs.ticket-comment": {
     operations: ["agents_add_triage_ticket_comment"],
-    reason: "ticket-comment",
     async preview(input, account) {
       const issue = required(input, "issue_id", "The triage ticket", 128)
       const comment = required(input, "comment", "The comment", COMMENT_LIMIT)
@@ -414,7 +517,6 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   },
   "elevenlabs.kb-attach": {
     operations: ["agents_attach_kb_document"],
-    reason: "kb-attach",
     async preview(input, account) {
       const agent = required(input, "agent_id", "The agent", 128)
       const branch = required(input, "branch_id", "The branch", 128)
@@ -440,7 +542,6 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   },
   "elevenlabs.batch-call-cancel": {
     operations: ["agents_cancel_batch_call"],
-    reason: "batch-call-cancel",
     async preview(input, account) {
       const batch = required(input, "batch_id", "The batch call", 128)
       return {
@@ -497,7 +598,7 @@ function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provide
     output: PLAN_OUTPUT,
     async run(input, call) {
       const preview = await behaviour.preview(input, call.account, provider.tools(call.account, call, behaviour.operations), call)
-      return {
+      const answer = {
         method: action.commit,
         output: preview.output,
         changes: [...preview.changes],
@@ -505,11 +606,13 @@ function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provide
         ...(preview.reaches === undefined ? {} : { reaches: [...preview.reaches] }),
         trust: TRUST,
       }
+      withinBudget(answer)
+      return answer
     },
   }
 }
 
-/** One action's commit: it re-checks the plan, runs the one live tool, then nudges the sources it reaches. */
+/** One action's commit: it re-checks the plan and runs the one live tool the plan described. */
 function commitHandler(action: ActionItem, behaviour: Behaviour, provider: Provider): MethodHandler {
   return {
     description: `Commit ${action.title ?? action.id} with the planId ${action.preview} answered. It takes only the planId, runs the one ElevenLabs tool the plan described, and writes nothing else.`,
@@ -518,11 +621,6 @@ function commitHandler(action: ActionItem, behaviour: Behaviour, provider: Provi
     async run(_input, call) {
       const output = storedPlan(action, call)
       const answer = await behaviour.commit(call.account, output, provider.tools(call.account, call, behaviour.operations), call)
-      // The sources the manifest says this action applies to are the ones a nudge names: never a hand-kept second list.
-      // A nudge is sent only once the write answered, so a failed commit tells no consumer that anything changed.
-      for (const source of action.appliesTo?.sources ?? []) {
-        await call.bus.emit("changed", { capability: source, account: call.account, reason: behaviour.reason })
-      }
       return { output: answer, trust: TRUST }
     },
   }

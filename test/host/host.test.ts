@@ -163,7 +163,9 @@ describe("the built bundle on OpenCode 2.6.4", () => {
         expect(tool.namespace).toBe("elevenlabs")
         expect(tool.codemode).toBe(true)
       }
-      expect(run.rpc).toMatchObject({ id: "elevenlabs", events: expect.arrayContaining(["account", "changed", "status"]) })
+      // No action applies to a declared source, so the plugin registers only the two sign-in nudges.
+      expect(run.rpc).toMatchObject({ id: "elevenlabs", events: expect.arrayContaining(["account", "status"]) })
+      expect(run.rpc?.events ?? []).not.toContain("changed")
       expect([...(run.rpc?.methods ?? [])].sort()).toEqual(OWN)
     } finally {
       await run.close()

@@ -258,11 +258,11 @@ Every method, source, action and bus event the manifest declares.
 | `accounts_list` | read | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
-| `plan_speech_generate` | read | optional | none |
+| `plan_speech_generate` | read | optional | `creative_generate_speech` |
 | `commit_speech_generate` | write | none | `creative_generate_speech` |
-| `plan_image_generate` | read | optional | none |
+| `plan_image_generate` | read | optional | `creative_generate_image` |
 | `commit_image_generate` | write | none | `creative_generate_image` |
-| `plan_video_generate` | read | optional | none |
+| `plan_video_generate` | read | optional | `creative_generate_video` |
 | `commit_video_generate` | write | none | `creative_generate_video` |
 | `plan_agent_create` | read | optional | none |
 | `commit_agent_create` | write | none | `agents_create` |
@@ -295,7 +295,7 @@ Every method, source, action and bus event the manifest declares.
 
 ### Bus events
 
-`rpc.elevenlabs.changed`, `rpc.elevenlabs.status`, `rpc.elevenlabs.account`
+`rpc.elevenlabs.status`, `rpc.elevenlabs.account`
 <!-- /generated:capabilities -->
 
 ## Own methods
@@ -332,9 +332,10 @@ one tool the plan described. `test/unit/actions.test.ts` proves all seven throug
 
 A generation's preview prices the run with the tool's own `estimate_only` path, which starts no generation; the plan
 carries the credits, the money and whether the person must agree to the cost, and a model ElevenLabs will not run is
-refused then, before anyone is asked. `elevenlabs.ticket-comment` applies to `elevenlabs.conversations` and
-`elevenlabs.conversations.list`, so its commit emits `changed` for both once the comment is posted, and never before.
-The other six apply to no source and nudge nobody.
+refused then, before anyone is asked. The price may be fractional, such as `1.5` credits. Each plan also asserts the one
+live tool it runs, so the act door's session fence allows the priced preview as well as the commit. No action applies to
+a declared source: `elevenlabs.ticket-comment` comments on a triage ticket, which is neither a conversation nor a
+conversation list, so no commit emits `changed`.
 
 ## Pass-through methods
 
@@ -354,6 +355,6 @@ retention, which decides the page's one `gap`). All three are free reads. `eleve
 
 ## Bus
 
-The plugin emits `rpc.elevenlabs.account` when an alias's sign-in state changes, `rpc.elevenlabs.status` when the
-plugin's overall state does, and `rpc.elevenlabs.changed` after a commit whose action applies to a source. All three are
-nudges with no content; an app re-reads `status`, `probe` or the source.
+The plugin emits `rpc.elevenlabs.account` when an alias's sign-in state changes, and `rpc.elevenlabs.status` when the
+plugin's overall state does. Both are nudges with no content; an app re-reads `status` or `probe`. No own write applies
+to a declared source, so the plugin emits no `changed`: an app reads a source it holds a grant for.

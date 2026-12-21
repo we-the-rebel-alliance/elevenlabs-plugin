@@ -276,8 +276,7 @@
   "events": {
     "emitted": [
       "account",
-      "status",
-      "changed"
+      "status"
     ],
     "status": {
       "name": "elevenlabs",
@@ -375,6 +374,10 @@
             "account": "work",
             "kind": "speech",
             "flow": "flow_work",
+            "session_ids": [
+              "session_audio_1",
+              "session_audio_2"
+            ],
             "started": 2,
             "failed": 0,
             "links": [
@@ -424,6 +427,9 @@
             "account": "work",
             "kind": "image",
             "flow": "flow_work",
+            "session_ids": [
+              "session_image_1"
+            ],
             "started": 1,
             "failed": 0,
             "links": [
@@ -468,6 +474,9 @@
             "account": "work",
             "kind": "video",
             "flow": "flow_work",
+            "session_ids": [
+              "session_video_1"
+            ],
             "started": 1,
             "failed": 0,
             "links": [
@@ -547,24 +556,6 @@
           "trust": "untrusted"
         }
       },
-      "changed": [
-        {
-          "event": "changed",
-          "data": {
-            "capability": "elevenlabs.conversations",
-            "account": "work",
-            "reason": "ticket-comment"
-          }
-        },
-        {
-          "event": "changed",
-          "data": {
-            "capability": "elevenlabs.conversations.list",
-            "account": "work",
-            "reason": "ticket-comment"
-          }
-        }
-      ],
       "input": {
         "issue_id": "ticket_1",
         "comment": "The caller could not hear the agent after the second transfer."

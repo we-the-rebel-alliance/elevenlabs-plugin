@@ -39,6 +39,10 @@ export interface FakeProvider extends Provider {
   setBlocking(alias: string, tool: string, reason: string): void
   /** Answer a generation's price with no estimate at all, so a preview has to say it is unpriced. */
   setUnpriced(alias: string, tool: string): void
+  /** Answer a generation's price with a fractional credits and price, as a real estimate can. */
+  setFractional(alias: string, tool: string): void
+  /** Refuse a generation's price with an OpenCode `Tool.Error` naming a permission, as the host raises it. */
+  setDeclined(alias: string, tool: string, permission: "Permission.DeclinedError" | "Permission.BlockedError" | "Permission.CorrectedError"): void
   /** Make one tool fail, so a test can prove a failed write nudges no consumer. */
   setFailing(alias: string, tool: string, reason: string): void
   readonly calls: { readonly alias: string; readonly tool: string; readonly input: Record<string, unknown> }[]
@@ -57,6 +61,8 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
   const rows = new Map<string, readonly ConversationRow[]>(Object.entries(ROWS))
   const blocking = new Map<string, string>()
   const unpriced = new Set<string>()
+  const fractional = new Set<string>()
+  const declines = new Map<string, string>()
   const failing = new Map<string, string>()
   const calls: { alias: string; tool: string; input: Record<string, unknown> }[] = []
   const provider: FakeProvider = {
@@ -74,6 +80,12 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     },
     setUnpriced(alias, tool) {
       unpriced.add(`${alias}:${tool}`)
+    },
+    setFractional(alias, tool) {
+      fractional.add(`${alias}:${tool}`)
+    },
+    setDeclined(alias, tool, permission) {
+      declines.set(`${alias}:${tool}`, permission)
     },
     setFailing(alias, tool, reason) {
       failing.set(`${alias}:${tool}`, reason)
@@ -123,15 +135,22 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
         }
         if (tool === "creative_generate_speech" || tool === "creative_generate_image" || tool === "creative_generate_video") {
           if (input["estimate_only"] === true) {
+            const denied = declines.get(`${alias}:${tool}`)
+            if (denied !== undefined) {
+              // OpenCode raises a `Tool.Error` whose inner error carries the permission's `_tag`.
+              throw { _tag: "Tool.Error", name: "Tool.Error", message: `elevenlabs: the person ${denied}`, error: { _tag: denied, name: denied } }
+            }
             const reason = blocking.get(`${alias}:${tool}`)
             if (reason !== undefined) return { estimate: { needs_confirmation: false, blocking_errors: [reason] } }
             if (unpriced.has(`${alias}:${tool}`)) return {}
+            if (fractional.has(`${alias}:${tool}`)) return { estimate: { credits: 1.5, price_cents: 0.75, currency: "USD", generations_count: input["generations_count"] ?? 1, needs_confirmation: true } }
             return { estimate: { credits: 12, price_cents: 6, currency: "USD", generations_count: input["generations_count"] ?? 1, needs_confirmation: false } }
           }
           const kind = tool === "creative_generate_speech" ? "audio" : tool === "creative_generate_image" ? "image" : "video"
           const takes = typeof input["generations_count"] === "number" ? input["generations_count"] : 1
           return {
             flow_id: `flow_${alias}`,
+            session_ids: Array.from({ length: takes }, (_, index) => `session_${kind}_${index + 1}`),
             generation_links: Array.from({ length: takes }, (_, index) => ({ generation_id: `gen_${kind}_${index + 1}`, kind, download_url: `https://elevenlabsusercontent.com/${kind}-${index + 1}` })),
             summary: { generations_started: takes, failed: 0 },
           }

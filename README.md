@@ -375,11 +375,11 @@ opencode
 | `accounts_list` | read | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
-| `plan_speech_generate` | read | optional | none |
+| `plan_speech_generate` | read | optional | `creative_generate_speech` |
 | `commit_speech_generate` | write | none | `creative_generate_speech` |
-| `plan_image_generate` | read | optional | none |
+| `plan_image_generate` | read | optional | `creative_generate_image` |
 | `commit_image_generate` | write | none | `creative_generate_image` |
-| `plan_video_generate` | read | optional | none |
+| `plan_video_generate` | read | optional | `creative_generate_video` |
 | `commit_video_generate` | write | none | `creative_generate_video` |
 | `plan_agent_create` | read | optional | none |
 | `commit_agent_create` | write | none | `agents_create` |
@@ -412,7 +412,7 @@ opencode
 
 ### Bus events
 
-`rpc.elevenlabs.changed`, `rpc.elevenlabs.status`, `rpc.elevenlabs.account`
+`rpc.elevenlabs.status`, `rpc.elevenlabs.account`
 <!-- /generated:capabilities -->
 
 ## Errors

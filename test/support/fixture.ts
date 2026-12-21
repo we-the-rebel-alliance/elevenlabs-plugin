@@ -8,7 +8,7 @@ import type { ActionItem } from "@we-the-rebel-alliance/plugin-contract/manifest
 import { watchAccounts } from "../../src/accounts.ts"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest, PACKAGE } from "../../src/manifest.ts"
-import { createFakeProvider, fakeBus, fakeCall, type FakeProvider } from "./fake-provider.ts"
+import { createFakeProvider, fakeBus, fakeCall } from "./fake-provider.ts"
 
 /** The clock every recorded answer was made at. */
 const NOW = Date.parse("2026-11-20T12:00:00.000Z")
@@ -95,22 +95,13 @@ function fixtureKey(): { privatePem: string; publicPem: string } {
  * One action's recorded preview and commit, with the `changed` nudge its commit emits, and the grant cases #40 asks a
  * plugin with a non-local action to record: one valid grant and the four refusals it names.
  */
-async function recordedAction(handlers: ReturnType<typeof createHandlers>, action: ActionItem, provider: FakeProvider) {
+async function recordedAction(handlers: ReturnType<typeof createHandlers>, action: ActionItem) {
   const input = ACTION_INPUTS[action.id] ?? {}
   const preview = (await handlers[action.preview]!.run({ ...input, account: "work" }, iAm("work"))) as Record<string, unknown>
   const { bus, events } = fakeBus()
   const commit = (await handlers[action.commit]!.run({ planId: `recorded-plan-${action.commit}` }, { ...iAm("work"), bus, plan: preview })) as Record<string, unknown>
   const nudges = events.map((event) => ({ event: event.name, data: event.data }))
-  if (action.effect === "local" && nudges.length > 0) {
-    throw new Error(`${action.id} is local and its commit nudged ${nudges.map((nudge) => nudge.event).join(", ")}`)
-  }
-  if (action.appliesTo !== undefined) {
-    const named = (action.appliesTo.sources ?? []).slice().sort()
-    const emitted = nudges.filter((nudge) => nudge.event === "changed").map((nudge) => (nudge.data as { capability: string }).capability).sort()
-    if (named.join(",") !== emitted.join(",")) {
-      throw new Error(`${action.id} applies to ${named.join(", ")} and its commit nudged ${emitted.join(", ")}`)
-    }
-  }
+  if (nudges.length > 0) throw new Error(`${action.id} emitted ${nudges.map((nudge) => nudge.event).join(", ")}, and no action applies to a declared source`)
   // A preview and a commit both answer `trust`, and the fixture keeps only the fields §8 defines.
   const kept = (answer: Record<string, unknown>) =>
     Object.fromEntries(["output", "reaches", "changes", "cost", "trust"].filter((key) => Object.hasOwn(answer, key)).map((key) => [key, answer[key]]))
@@ -118,7 +109,6 @@ async function recordedAction(handlers: ReturnType<typeof createHandlers>, actio
     id: action.id,
     preview: { answer: kept(preview) },
     commit: { answer: kept(commit) },
-    ...(nudges.length === 0 ? {} : { changed: nudges }),
     ...(action.id === RECORDED_ACTION ? { input } : {}),
   }
 }
@@ -209,7 +199,7 @@ async function recordFixture(accountEvents: string) {
       })
       continue
     }
-    actions.push(await recordedAction(handlers, action, provider))
+    actions.push(await recordedAction(handlers, action))
   }
 
   // The watcher's two nudges: seed both aliases ready, then make one need a sign-in. The recording proves each
@@ -221,8 +211,8 @@ async function recordFixture(accountEvents: string) {
   changing.setState("personal", "needs_sign_in")
   await watcher.check()
   await watcher.stop()
-  const written = actions.flatMap((entry) => ("changed" in entry ? (entry.changed as { event: string }[]) : []))
-  const emitted = [...new Set([...events.map((event) => event.name), ...written.map((nudge) => nudge.event)])]
+  // No action applies to a declared source, so the plugin emits only the two sign-in nudges the watcher sends.
+  const emitted = [...new Set(events.map((event) => event.name))]
 
   const fixture = {
     $comment:

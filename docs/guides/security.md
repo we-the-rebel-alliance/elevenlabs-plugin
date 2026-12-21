@@ -49,8 +49,7 @@ transcribing write (`creative_transcribe_audio`) asks at `all` and `ask-changes`
 
 Every own write is a preview and a commit: the preview writes nothing, and the commit takes only the `planId` the
 preview answered, so a commit cannot be steered by an input a person has not seen. The commit re-checks every field of
-the stored plan, refuses a plan whose account or method is not its own, and emits `changed` only after the write
-answered.
+the stored plan, refuses a plan whose account or method is not its own, and resolves the account from the plan.
 
 The 245 pass-through tools are classified in `capabilities.methods`: `agents_delete*` and `creative_delete*` are
 `delete`, the batch and outbound call tools and `agents_publish_draft` are `send`, `agents_get_signed_url` is `export`,

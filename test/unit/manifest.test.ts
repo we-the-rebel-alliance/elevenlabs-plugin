@@ -70,17 +70,21 @@ describe("the capabilities manifest", () => {
       expect(manifest.methods[commit], commit).toMatchObject({ accounts: "none", ...wanted })
       const plan = manifest.methods[wanted.commits]
       expect(plan, wanted.commits).toMatchObject({ class: "read", accounts: "optional", plans: true })
-      // A plan writes nothing, so it asserts no operation; a commit names the one tool its plan may run.
-      expect(plan?.operations, wanted.commits).toBeUndefined()
+      // A generation's plan runs the tool's own `estimate_only` path, so it asserts that one operation too; a plan that
+      // runs no vendor tool asserts none. `actSessionRules` reads a phase's method's operations, so a plan without them
+      // is denied its own priced preview.
+      const priced = ["creative_generate_speech", "creative_generate_image", "creative_generate_video"].includes(wanted.operations[0]!)
+      expect(plan?.operations, wanted.commits).toEqual(priced ? wanted.operations : undefined)
     }
   })
 
-  test("declares the two conversations sources, the eight actions and the three bus events", () => {
+  test("declares the two conversations sources, the eight actions and the two bus events it emits", () => {
     expect(manifest.sources.map((source) => [source.id, source.kind])).toEqual([
       ["elevenlabs.conversations", "events"],
       ["elevenlabs.conversations.list", "snapshot"],
     ])
-    expect(manifest.events).toEqual({ changed: {}, status: {}, account: {} })
+    // No action applies to a declared source, so the plugin emits only the two sign-in nudges.
+    expect(manifest.events).toEqual({ status: {}, account: {} })
     expect(manifest.actions.map((action) => action.id)).toEqual([
       "elevenlabs.media.save",
       "elevenlabs.speech-generate",

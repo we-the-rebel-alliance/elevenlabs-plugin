@@ -27,12 +27,13 @@ describe("the conformance fixture", () => {
     for (const name of ["checkout", "support", "notes"]) expect(all).not.toContain(name)
   })
 
-  test("records all three declared bus events and the two-account evidence", async () => {
+  test("records all two declared bus events and the two-account evidence", async () => {
     const fixture = recorded() as {
       events: { emitted: string[]; status: { accounts: { alias: string }[] } }
       accounts: { aliases: string[]; required: { code: string }; unknown: { code: string }; cursors: { code: string }[] }
     }
-    expect(fixture.events.emitted.sort()).toEqual(["account", "changed", "status"])
+    // No action applies to a declared source, so the plugin emits only the two sign-in nudges.
+    expect(fixture.events.emitted.sort()).toEqual(["account", "status"])
     expect(fixture.events.status.accounts.map((account) => account.alias)).toEqual(["work", "personal"])
     expect(fixture.accounts).toMatchObject({ aliases: ["work", "personal"], required: { code: "ACCOUNT_REQUIRED" }, unknown: { code: "ACCOUNT_UNKNOWN" } })
     expect(fixture.accounts.cursors[0]?.code).toBe("CURSOR_INVALID")
@@ -66,16 +67,25 @@ describe("the conformance fixture", () => {
     }
   })
 
-  test("records the changed nudge only for the write whose action applies to a source", () => {
+  test("records a changed nudge for no action, because none of them applies to a declared source", () => {
     const fixture = recorded() as {
       actions: { id: string; changed?: { event: string; data: { capability: string } }[] }[]
     }
-    const nudging = fixture.actions.filter((entry) => (entry.changed ?? []).length > 0)
-    expect(nudging.map((entry) => entry.id)).toEqual(["elevenlabs.ticket-comment"])
-    expect(nudging[0]?.changed).toEqual([
-      { event: "changed", data: { capability: "elevenlabs.conversations", account: "work", reason: "ticket-comment" } },
-      { event: "changed", data: { capability: "elevenlabs.conversations.list", account: "work", reason: "ticket-comment" } },
-    ])
+    // A triage comment reaches the ticket's watchers, not a conversation or a conversation list, so it nudges nobody.
+    expect(fixture.actions.filter((entry) => (entry.changed ?? []).length > 0)).toEqual([])
+    expect(fixture.actions.some((entry) => "changed" in entry)).toBe(false)
+  })
+
+  test("records a generation's sessions and links, so an app can poll the flow's run status", () => {
+    const fixture = recorded() as {
+      actions: { id: string; commit?: { answer?: { output?: Record<string, unknown> } } }[]
+    }
+    for (const id of ["elevenlabs.speech-generate", "elevenlabs.image-generate", "elevenlabs.video-generate"]) {
+      const output = fixture.actions.find((entry) => entry.id === id)?.commit?.answer?.output ?? {}
+      expect(Array.isArray(output["session_ids"]), id).toBe(true)
+      expect((output["session_ids"] as string[]).length, id).toBeGreaterThan(0)
+      expect(typeof output["flow"], id).toBe("string")
+    }
   })
 
   test("records one valid grant and the four refusals #40 names", () => {
