@@ -189,6 +189,7 @@ function tags(input: Readonly<Record<string, unknown>>, key: string): string[] |
   return value.map((entry) => {
     if (typeof entry !== "string" || entry.trim() === "") refuseInput([`every ${key} entry must be a non-empty string`])
     const trimmed = entry.trim()
+    if (hasControl(trimmed)) refuseInput([`a ${key} entry contains a control character`])
     if (trimmed.length > 64) refuseInput([`a ${key} entry is ${trimmed.length} characters, and this action keeps 64`])
     return trimmed
   })
@@ -443,6 +444,7 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
       const name = optional(input, "name", 100)
       const firstMessage = optional(input, "first_message", MESSAGE_LIMIT)
       const language = optional(input, "language", 16) ?? "en"
+      if (!TOKEN.test(language)) refuseInput(["language must carry no whitespace or control characters"])
       const voice = token(input, "voice_id")
       const labels = tags(input, "tags")
       const described = name === undefined ? "a new agent with no name" : `a new agent named "${name}"`

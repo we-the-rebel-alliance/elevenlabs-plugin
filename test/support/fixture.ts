@@ -74,7 +74,7 @@ function quietHost() {
 
 /**
  * The action whose commit a person confirms. `elevenlabs.ticket-comment` is one of the two that reaches people, so it
- * is the action the grant cases bind; its commit also emits `changed`, which is the nudge the fixture records.
+ * is the action the grant cases bind.
  */
 const RECORDED_ACTION = "elevenlabs.ticket-comment"
 
@@ -92,8 +92,8 @@ function fixtureKey(): { privatePem: string; publicPem: string } {
 }
 
 /**
- * One action's recorded preview and commit, with the `changed` nudge its commit emits, and the grant cases #40 asks a
- * plugin with a non-local action to record: one valid grant and the four refusals it names.
+ * One action's recorded preview and commit, plus the grant cases #40 asks a plugin with a non-local action to record:
+ * one valid grant and the four refusals it names.
  */
 async function recordedAction(handlers: ReturnType<typeof createHandlers>, action: ActionItem) {
   const input = ACTION_INPUTS[action.id] ?? {}

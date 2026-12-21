@@ -10,18 +10,16 @@
     person must agree; a model ElevenLabs refuses is refused then, before anyone is asked.
   - `elevenlabs.agent-create` (`local`, `agents_create`) and `elevenlabs.kb-attach` (`local`,
     `agents_attach_kb_document`) change a workspace the account owns.
-  - `elevenlabs.ticket-comment` (`notify`, `agents_add_triage_ticket_comment`, applying to
-    `elevenlabs.conversations` and its list) and `elevenlabs.batch-call-cancel` (`notify`,
-    `agents_cancel_batch_call`) reach people.
-- **`changed` is a declared bus event.** A commit emits it for each source its action's `appliesTo` names, and only
-  once the write has answered, so a failed commit tells no consumer that anything changed.
+  - `elevenlabs.ticket-comment` (`notify`, `agents_add_triage_ticket_comment`) and `elevenlabs.batch-call-cancel`
+    (`notify`, `agents_cancel_batch_call`) reach people.
 - **`src/handlers/actions.ts`** holds the fourteen plan and commit handlers. A preview writes nothing; a commit reads the
-  stored plan, checks that it names this action and this account, checks every field again, runs the one live tool, and
-  nudges the sources. `src/provider/elevenlabs.ts` gains `tools`, the run of one action's declared operations.
-- **`test/unit/actions.test.ts`** proves all seven through the handlers, the register and `act`, including a
-  `changes` sentence inside the 500-character limit, a cross-account `planId` refused, a tampered plan refused, and a
-  `changed` nudge withheld when the write fails. The fixture records each action's preview and commit and a valid grant
-  with #40's four refusals.
+  stored plan, checks that it names this action and this account, checks every field again, and runs the one live tool.
+  None of the actions targets a declared source, so the plugin continues to emit `account` and `status` only.
+  `src/provider/elevenlabs.ts` gains `tools`, the run of one action's declared operations.
+- **`test/unit/actions.test.ts`** proves all seven through the handlers, the register and `act` with signed grants and
+  fenced session rules, including `changes` sentences inside the 500-character limit, plan budgets inside 65,536 bytes,
+  a cross-account `planId` refused, and a tampered plan refused. The fixture records each action's preview and commit
+  and a valid grant with #40's four refusals.
 - `test/unit/docs.test.ts` reads the committed bundle without racing `bundle.test.ts`, which deletes `dist/` while it
   builds.
 

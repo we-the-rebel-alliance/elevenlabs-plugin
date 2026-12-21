@@ -24266,6 +24266,7 @@ function tags(input, key) {
   return value.map((entry) => {
     if (typeof entry !== "string" || entry.trim() === "") refuseInput([`every ${key} entry must be a non-empty string`]);
     const trimmed = entry.trim();
+    if (hasControl2(trimmed)) refuseInput([`a ${key} entry contains a control character`]);
     if (trimmed.length > 64) refuseInput([`a ${key} entry is ${trimmed.length} characters, and this action keeps 64`]);
     return trimmed;
   });
@@ -24462,6 +24463,7 @@ var BEHAVIOURS = {
       const name = optional2(input, "name", 100);
       const firstMessage = optional2(input, "first_message", MESSAGE_LIMIT);
       const language = optional2(input, "language", 16) ?? "en";
+      if (!TOKEN.test(language)) refuseInput(["language must carry no whitespace or control characters"]);
       const voice = token(input, "voice_id");
       const labels = tags(input, "tags");
       const described = name === void 0 ? "a new agent with no name" : `a new agent named "${name}"`;
