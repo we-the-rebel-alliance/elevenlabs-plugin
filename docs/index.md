@@ -17,5 +17,5 @@ endorsed by them.
 - [Accounts](accounts.md): one ElevenLabs MCP server per alias, and the five regions.
 - [Configuration](configuration.md): every option and a full example.
 - [Contract](reference/contract.md): what this repository is for, publishes, consumes and who runs it.
-- [Capabilities](capabilities.md): the methods, the two sources and the 245 pass-through tools.
+- [Capabilities](capabilities.md): the methods, the two sources, the eight actions and the 245 pass-through tools.
 - [Security](guides/security.md): what leaves the machine and what the plugin never does.

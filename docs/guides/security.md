@@ -41,10 +41,16 @@ to a conversation.
 
 `access` is the ceiling the plugin installs into every agent. `all` runs every method unless its `effect` is `ask`;
 `ask-changes` asks for every change and for a read with `effect: ask`; `read-only` denies every change, while a read
-with `effect: ask` asks rather than runs. A per-tool rule still wins. The plugin prices nothing and sets no cap: the
-workspace's balance at ElevenLabs is the limit, and the `send` class is what names a call that reaches people. The
-billed RAG read (`agents_query_knowledge_base_rag`) asks at every level; the transcribing write
-(`creative_transcribe_audio`) asks at `all` and `ask-changes` and is denied at `read-only`.
+with `effect: ask` asks rather than runs. A per-tool rule still wins. The plugin sets no cap: the workspace's balance at
+ElevenLabs is the limit, the `send` class names a call that reaches people, and the `spend` effect names a generation. A
+generation's own preview prices its run with ElevenLabs' `estimate_only`, which generates nothing, so a person sees the
+cost before the one call that charges. The billed RAG read (`agents_query_knowledge_base_rag`) asks at every level; the
+transcribing write (`creative_transcribe_audio`) asks at `all` and `ask-changes` and is denied at `read-only`.
+
+Every own write is a preview and a commit: the preview writes nothing, and the commit takes only the `planId` the
+preview answered, so a commit cannot be steered by an input a person has not seen. The commit re-checks every field of
+the stored plan, refuses a plan whose account or method is not its own, and emits `changed` only after the write
+answered.
 
 The 245 pass-through tools are classified in `capabilities.methods`: `agents_delete*` and `creative_delete*` are
 `delete`, the batch and outbound call tools and `agents_publish_draft` are `send`, `agents_get_signed_url` is `export`,

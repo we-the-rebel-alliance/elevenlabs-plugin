@@ -66,7 +66,7 @@ describe("the packed release", () => {
   })
 
   test("installs with scripts disabled and starts in the real host", async () => {
-    const found = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as { version: string; capabilities: { plugin: { name: string } } }
+    const found = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as { version: string; capabilities: { plugin: { name: string }; methods: Record<string, unknown> } }
     expect(found.version).toBe(pkg.version)
     expect(found.capabilities.plugin.name).toBe("elevenlabs")
     const runHost = await createHost({ directory: installed, version: "2.6.4", pluginId: "elevenlabs", options: { access: "all", accounts: { work: {}, personal: {} } } })
@@ -74,14 +74,12 @@ describe("the packed release", () => {
       expect(runHost.failure).toBeUndefined()
       expect(runHost.refusal).toBeUndefined()
       expect(runHost.definition?.id).toBe("elevenlabs")
-      expect(runHost.tools.map((tool) => tool.permission).sort()).toEqual([
-        "elevenlabs.accounts_list",
-        "elevenlabs.events_list",
-        "elevenlabs.plan_save_media",
-        "elevenlabs.probe",
-        "elevenlabs.save_media",
-        "elevenlabs.status",
-      ])
+      expect(runHost.tools.map((tool) => tool.permission).sort()).toEqual(
+        Object.keys(found.capabilities.methods ?? {})
+          .filter((method) => !method.startsWith("mcp:"))
+          .map((method) => `elevenlabs.${method}`)
+          .sort(),
+      )
       const status = await runHost.call("status", {})
       expect(status.ok).toBe(true)
     } finally {

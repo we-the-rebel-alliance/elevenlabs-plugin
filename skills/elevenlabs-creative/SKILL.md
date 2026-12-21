@@ -27,8 +27,13 @@ Nineteen tools bill the workspace: `creative_generate_speech`, `creative_generat
 `creative_design_voice`, `creative_execute_sandbox` (per second), `creative_create_brand_kit_from_website`,
 `agents_submit_batch_call`, `agents_retry_batch_call`, `agents_outbound_call`, `agents_run_tests`,
 `agents_run_attached_tests`, `agents_generate`, `agents_generate_test_from_conversation`,
-`agents_compute_kb_rag_index` and `agents_query_knowledge_base_rag`. Everything else on a flow is free. The plugin
-prices nothing: ElevenLabs' own result says what it charged.
+`agents_compute_kb_rag_index` and `agents_query_knowledge_base_rag`. Everything else on a flow is free. ElevenLabs' own
+result says what it charged.
+
+The plugin's three generation writes, `elevenlabs.speech-generate`, `elevenlabs.image-generate` and
+`elevenlabs.video-generate`, price their own preview with `estimate_only` and answer the credits and money before a
+person confirms; prefer one of those when the user wants to see the cost and then generate. Their commit is the one
+call that charges, so never commit a `planId` the user has not agreed to.
 
 ## Pricing
 

@@ -2,6 +2,7 @@ import type { AccountState } from "@we-the-rebel-alliance/plugin-contract/accoun
 import type { Bus } from "@we-the-rebel-alliance/plugin-contract/bus"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
+import { ProviderError } from "../../src/errors.ts"
 import type { Provider } from "../../src/provider/elevenlabs.ts"
 
 /** One conversation as the fake list answers it. */
@@ -34,6 +35,12 @@ export interface FakeProvider extends Provider {
   setState(alias: string, state: AccountState): void
   /** Replace one alias's conversations, for a test that needs its own page shape. */
   setRows(alias: string, rows: readonly ConversationRow[]): void
+  /** Answer a generation's price with a blocking error, as ElevenLabs does for a model it will not run. */
+  setBlocking(alias: string, tool: string, reason: string): void
+  /** Answer a generation's price with no estimate at all, so a preview has to say it is unpriced. */
+  setUnpriced(alias: string, tool: string): void
+  /** Make one tool fail, so a test can prove a failed write nudges no consumer. */
+  setFailing(alias: string, tool: string, reason: string): void
   readonly calls: { readonly alias: string; readonly tool: string; readonly input: Record<string, unknown> }[]
 }
 
@@ -48,6 +55,9 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     ["personal", "ready"],
   ])
   const rows = new Map<string, readonly ConversationRow[]>(Object.entries(ROWS))
+  const blocking = new Map<string, string>()
+  const unpriced = new Set<string>()
+  const failing = new Map<string, string>()
   const calls: { alias: string; tool: string; input: Record<string, unknown> }[] = []
   const provider: FakeProvider = {
     media: { root: "/tmp/elevenlabs-test", maxBytes: 1_024 * 1_024, hosts: ["elevenlabsusercontent.com"] },
@@ -58,6 +68,15 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     },
     setRows(alias, next) {
       rows.set(alias, next)
+    },
+    setBlocking(alias, tool, reason) {
+      blocking.set(`${alias}:${tool}`, reason)
+    },
+    setUnpriced(alias, tool) {
+      unpriced.add(`${alias}:${tool}`)
+    },
+    setFailing(alias, tool, reason) {
+      failing.set(`${alias}:${tool}`, reason)
     },
     async owner(alias) {
       if (states.get(alias) !== "ready") throw new Error(`no credential for ${alias}`)
@@ -87,6 +106,8 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     read(alias, _call) {
       return async (tool, input) => {
         calls.push({ alias, tool, input })
+        const refused = failing.get(`${alias}:${tool}`)
+        if (refused !== undefined) throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${tool} failed: ${refused}`, "Read the plugin's status, and follow its next step.")
         if (tool === "agents_list") return { agents: [{ agent_id: "agent_checkout" }, { agent_id: "agent_support" }], has_more: false }
         if (tool === "agents_get") return { agent_id: String(input["agent_id"]), platform_settings: { privacy: { retention_days: 730 } } }
         if (tool === "agents_list_conversations") {
@@ -100,7 +121,33 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
           const next = from + page.length < ordered.length ? String(from + page.length) : undefined
           return { conversations: page, ...(next === undefined ? {} : { next_cursor: next }), has_more: next !== undefined }
         }
+        if (tool === "creative_generate_speech" || tool === "creative_generate_image" || tool === "creative_generate_video") {
+          if (input["estimate_only"] === true) {
+            const reason = blocking.get(`${alias}:${tool}`)
+            if (reason !== undefined) return { estimate: { needs_confirmation: false, blocking_errors: [reason] } }
+            if (unpriced.has(`${alias}:${tool}`)) return {}
+            return { estimate: { credits: 12, price_cents: 6, currency: "USD", generations_count: input["generations_count"] ?? 1, needs_confirmation: false } }
+          }
+          const kind = tool === "creative_generate_speech" ? "audio" : tool === "creative_generate_image" ? "image" : "video"
+          const takes = typeof input["generations_count"] === "number" ? input["generations_count"] : 1
+          return {
+            flow_id: `flow_${alias}`,
+            generation_links: Array.from({ length: takes }, (_, index) => ({ generation_id: `gen_${kind}_${index + 1}`, kind, download_url: `https://elevenlabsusercontent.com/${kind}-${index + 1}` })),
+            summary: { generations_started: takes, failed: 0 },
+          }
+        }
+        if (tool === "agents_create") return { agent_id: `agent_${alias}_new` }
+        if (tool === "agents_add_triage_ticket_comment") return { issue_id: String(input["issue_id"]) }
+        if (tool === "agents_attach_kb_document") return { agent_id: String(input["agent_id"]), document_id: String(input["document_id"]) }
+        if (tool === "agents_cancel_batch_call") return { batch_id: String(input["batch_id"]) }
         throw new Error(`the fake provider has no ${tool}`)
+      }
+    },
+    tools(alias, call, operations) {
+      const run = provider.read(alias, call)
+      return async (tool, input) => {
+        if (!operations.includes(tool)) throw new Error(`this call runs only ${operations.join(", ")}, not ${tool}`)
+        return run(tool, input)
       }
     },
     async assertDirectory() {

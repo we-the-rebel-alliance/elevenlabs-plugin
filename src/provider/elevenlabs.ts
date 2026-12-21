@@ -116,6 +116,8 @@ export interface Provider {
   accountInfo(alias: string, profile?: AccountProfile["profile"]): Promise<AccountListEntry>
   revoke(alias: string): void
   read(alias: string, call: ToolCall): Read
+  /** The tools one action may run, by name, and no others: a plan and its commit assert only these operations. */
+  tools(alias: string, call: ToolCall, operations: readonly string[]): Read
   assertDirectory(call: ToolCall, folder: string): Promise<void>
   save(input: SaveInput, call: ToolCall): Promise<Saved>
 }
@@ -146,6 +148,49 @@ const STATUS_NEXT = "Read the plugin's status, and follow its next step."
 
 /** The tools `events_list` may run, and no others. */
 const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
+
+/**
+ * One run of an alias's ElevenLabs tools, by name, checked against the operations the caller declared. Every failure
+ * keeps the contract's own code: a missing tool, a server that is not connected and a rate limit each name their own
+ * next step, so a model knows whether to sign in, wait or read the status.
+ */
+function toolRunner(plugin: string, host: ProviderHost, serverOf: (alias: string) => Promise<{ readonly status: { readonly status: string } } | undefined>, alias: string, call: ToolCall, operations: readonly string[]): Read {
+  const server = accountName(plugin, alias)
+  let listed: readonly Tool[] | undefined
+  return async (name, input) => {
+    if (!operations.includes(name)) throw new Error(`this call runs only ${operations.join(", ")}, not ${name}`)
+    call.signal?.throwIfAborted()
+    listed ??= await host.tool.list()
+    const tool = listed.find((entry) => entry.id === `${server}_${name}`)
+    if (tool === undefined) {
+      const state = (await serverOf(alias))?.status.status
+      if (state === "needs_auth") {
+        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, SIGN_IN_NEXT)
+      }
+      throw new ProviderError(
+        "UNAVAILABLE",
+        `ElevenLabs' ${name} is not available: ${server} ${state === "connected" ? `lists no ${name}` : state === "failed" ? "could not connect" : "is not registered"}`,
+        STATUS_NEXT,
+      )
+    }
+    let result: ToolResult
+    try {
+      result = await tool.execute(input as never, { ...call, progress: async () => undefined } as never)
+    } catch (error) {
+      if (call.signal?.aborted === true) throw error
+      if (!plain(error) || error["_tag"] !== "Tool.Error" || error["error"] !== undefined) throw error
+      const line = String(error["message"]).split(/\r?\n/, 1)[0] ?? ""
+      if (line.startsWith(`MCP server "${server}" `)) {
+        throw new ProviderError("UNAVAILABLE", `${server} is not connected`, STATUS_NEXT)
+      }
+      if (/\b429\b|rate[ _-]?limit|too many requests/i.test(line)) {
+        throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.")
+      }
+      throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT)
+    }
+    return resultData(result)
+  }
+}
 
 /**
  * One plugin instance's provider. The credentials stay OpenCode's: the provider reads an alias's sign-in through the
@@ -196,7 +241,6 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
   }
 
   const accountInfo = async (alias: string, profile?: AccountProfile["profile"]): Promise<AccountListEntry> => {
-    const serverName = nameOf(alias)
     const region = regionOf(profile)
     const server = await serverOf(alias).catch(() => undefined)
     const integrationID = typeof server?.integrationID === "string" && server.integrationID !== "" ? server.integrationID : undefined
@@ -209,7 +253,7 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
     const active = server?.status.status === "connected" && credentialID !== undefined
     return {
       account: alias,
-      server: serverName,
+      server: nameOf(alias),
       region,
       ...(integrationID === undefined ? {} : { integrationID }),
       ...(credentialID === undefined ? {} : { credentialID }),
@@ -222,43 +266,8 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
     cachedOwners.delete(alias)
   }
 
-  const read = (alias: string, call: ToolCall): Read => {
-    const server = nameOf(alias)
-    let tools: readonly Tool[] | undefined
-    return async (name, input) => {
-      if (!OPERATIONS.includes(name)) throw new Error(`events_list reads only ${OPERATIONS.join(", ")}, not ${name}`)
-      call.signal?.throwIfAborted()
-      tools ??= await host.tool.list()
-      const tool = tools.find((entry) => entry.id === `${server}_${name}`)
-      if (tool === undefined) {
-        const state = (await serverOf(alias))?.status.status
-        if (state === "needs_auth") {
-          throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, SIGN_IN_NEXT)
-        }
-        throw new ProviderError(
-          "UNAVAILABLE",
-          `ElevenLabs' ${name} is not available: ${server} ${state === "connected" ? `lists no ${name}` : state === "failed" ? "could not connect" : "is not registered"}`,
-          STATUS_NEXT,
-        )
-      }
-      let result: ToolResult
-      try {
-        result = await tool.execute(input as never, { ...call, progress: async () => undefined } as never)
-      } catch (error) {
-        if (call.signal?.aborted === true) throw error
-        if (!plain(error) || error["_tag"] !== "Tool.Error" || error["error"] !== undefined) throw error
-        const line = String(error["message"]).split(/\r?\n/, 1)[0] ?? ""
-        if (line.startsWith(`MCP server "${server}" `)) {
-          throw new ProviderError("UNAVAILABLE", `${server} is not connected`, STATUS_NEXT)
-        }
-        if (/\b429\b|rate[ _-]?limit|too many requests/i.test(line)) {
-          throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then read again with the same cursor.")
-        }
-        throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT)
-      }
-      return resultData(result)
-    }
-  }
+  const read = (alias: string, call: ToolCall): Read => toolRunner(plugin, host, serverOf, alias, call, OPERATIONS)
+  const tools = (alias: string, call: ToolCall, operations: readonly string[]): Read => toolRunner(plugin, host, serverOf, alias, call, operations)
 
   const assertDirectory = async (call: ToolCall, folder: string): Promise<void> => {
     try {
@@ -282,5 +291,5 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
   const save = (input: SaveInput, call: ToolCall): Promise<Saved> =>
     saveMedia(input, { ...media, ...(call.signal === undefined ? {} : { signal: call.signal }) })
 
-  return { media, nameOf, owner, signal, accountInfo, revoke, read, assertDirectory, save }
+  return { media, nameOf, owner, signal, accountInfo, revoke, read, tools, assertDirectory, save }
 }

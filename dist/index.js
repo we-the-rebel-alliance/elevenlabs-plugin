@@ -268,11 +268,11 @@ var require_directives = __commonJS({
     };
     var escapeTagName = (tn) => tn.replace(/[!,[\]{}]/g, (ch) => escapeChars[ch]);
     var Directives = class _Directives {
-      constructor(yaml, tags) {
+      constructor(yaml, tags2) {
         this.docStart = null;
         this.docEnd = false;
         this.yaml = Object.assign({}, _Directives.defaultYaml, yaml);
-        this.tags = Object.assign({}, _Directives.defaultTags, tags);
+        this.tags = Object.assign({}, _Directives.defaultTags, tags2);
       }
       clone() {
         const copy = new _Directives(this.yaml, this.tags);
@@ -400,12 +400,12 @@ var require_directives = __commonJS({
         const tagEntries = Object.entries(this.tags);
         let tagNames;
         if (doc && tagEntries.length > 0 && identity2.isNode(doc.contents)) {
-          const tags = {};
+          const tags2 = {};
           visit.visit(doc.contents, (_key, node2) => {
             if (identity2.isNode(node2) && node2.tag)
-              tags[node2.tag] = true;
+              tags2[node2.tag] = true;
           });
-          tagNames = Object.keys(tags);
+          tagNames = Object.keys(tags2);
         } else
           tagNames = [];
         for (const [handle, prefix] of tagEntries) {
@@ -770,15 +770,15 @@ var require_createNode = __commonJS({
     var identity2 = require_identity();
     var Scalar = require_Scalar();
     var defaultTagPrefix = "tag:yaml.org,2002:";
-    function findTagObject(value, tagName, tags) {
+    function findTagObject(value, tagName, tags2) {
       if (tagName) {
-        const match = tags.filter((t) => t.tag === tagName);
+        const match = tags2.filter((t) => t.tag === tagName);
         const tagObj = match.find((t) => !t.format) ?? match[0];
         if (!tagObj)
           throw new Error(`Tag ${tagName} not found`);
         return tagObj;
       }
-      return tags.find((t) => t.identify?.(value) && !t.format);
+      return tags2.find((t) => t.identify?.(value) && !t.format);
     }
     function createNode(value, tagName, ctx) {
       if (identity2.isDocument(value))
@@ -1004,14 +1004,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text4, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text5, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text4;
+        return text5;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text4.length <= endStep)
-        return text4;
+      if (text5.length <= endStep)
+        return text5;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1028,14 +1028,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text4, i, indent.length);
+        i = consumeMoreIndentedLines(text5, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text4[i += 1]; ) {
+      for (let ch; ch = text5[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text4[i + 1]) {
+          switch (text5[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1052,12 +1052,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text4, i, indent.length);
+            i = consumeMoreIndentedLines(text5, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text4[i + 1];
+            const next = text5[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1069,12 +1069,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text4[i += 1];
+                ch = text5[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text4;
+                return text5;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1089,39 +1089,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text4;
+        return text5;
       if (onFold)
         onFold();
-      let res = text4.slice(0, folds[0]);
+      let res = text5.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text4.length;
+        const end2 = folds[i2 + 1] || text5.length;
         if (fold === 0)
           res = `
-${indent}${text4.slice(0, end2)}`;
+${indent}${text5.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text4[fold]}\\`;
+            res += `${text5[fold]}\\`;
           res += `
-${indent}${text4.slice(fold + 1, end2)}`;
+${indent}${text5.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text4, i, indent) {
+    function consumeMoreIndentedLines(text5, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text4[start];
+      let ch = text5[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text4[++i];
+          ch = text5[++i];
         } else {
           do {
-            ch = text4[++i];
+            ch = text5[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text4[start];
+          ch = text5[start];
         }
       }
       return end;
@@ -1373,8 +1373,8 @@ ${indent}${start}${value}${end}`;
 ${indent}`);
       if (actualString) {
         const test = (tag) => tag.default && tag.tag !== "tag:yaml.org,2002:str" && tag.test?.test(str);
-        const { compat, tags } = ctx.doc.schema;
-        if (tags.some(test) || compat?.some(test))
+        const { compat, tags: tags2 } = ctx.doc.schema;
+        if (tags2.some(test) || compat?.some(test))
           return quotedString(value, ctx);
       }
       return implicitKey ? str : foldFlowLines.foldFlowLines(str, indent, foldFlowLines.FOLD_FLOW, getFoldOptions(ctx, false));
@@ -1466,9 +1466,9 @@ var require_stringify = __commonJS({
         options: opt
       };
     }
-    function getTagObject(tags, item2) {
+    function getTagObject(tags2, item2) {
       if (item2.tag) {
-        const match = tags.filter((t) => t.tag === item2.tag);
+        const match = tags2.filter((t) => t.tag === item2.tag);
         if (match.length > 0)
           return match.find((t) => t.format === item2.format) ?? match[0];
       }
@@ -1476,7 +1476,7 @@ var require_stringify = __commonJS({
       let obj;
       if (identity2.isScalar(item2)) {
         obj = item2.value;
-        let match = tags.filter((t) => t.identify?.(obj));
+        let match = tags2.filter((t) => t.identify?.(obj));
         if (match.length > 1) {
           const testMatch = match.filter((t) => t.test);
           if (testMatch.length > 0)
@@ -1485,7 +1485,7 @@ var require_stringify = __commonJS({
         tagObj = match.find((t) => t.format === item2.format) ?? match.find((t) => !t.format);
       } else {
         obj = item2;
-        tagObj = tags.find((t) => t.nodeClass && obj instanceof t.nodeClass);
+        tagObj = tags2.find((t) => t.nodeClass && obj instanceof t.nodeClass);
       }
       if (!tagObj) {
         const name = obj?.constructor?.name ?? (obj === null ? "null" : typeof obj);
@@ -3251,10 +3251,10 @@ var require_tags = __commonJS({
       if (schemaTags && !customTags) {
         return addMergeTag && !schemaTags.includes(merge2.merge) ? schemaTags.concat(merge2.merge) : schemaTags.slice();
       }
-      let tags = schemaTags;
-      if (!tags) {
+      let tags2 = schemaTags;
+      if (!tags2) {
         if (Array.isArray(customTags))
-          tags = [];
+          tags2 = [];
         else {
           const keys = Array.from(schemas.keys()).filter((key) => key !== "yaml11").map((key) => JSON.stringify(key)).join(", ");
           throw new Error(`Unknown schema "${schemaName}"; use one of ${keys} or define customTags array`);
@@ -3262,22 +3262,22 @@ var require_tags = __commonJS({
       }
       if (Array.isArray(customTags)) {
         for (const tag of customTags)
-          tags = tags.concat(tag);
+          tags2 = tags2.concat(tag);
       } else if (typeof customTags === "function") {
-        tags = customTags(tags.slice());
+        tags2 = customTags(tags2.slice());
       }
       if (addMergeTag)
-        tags = tags.concat(merge2.merge);
-      return tags.reduce((tags2, tag) => {
+        tags2 = tags2.concat(merge2.merge);
+      return tags2.reduce((tags3, tag) => {
         const tagObj = typeof tag === "string" ? tagsByName[tag] : tag;
         if (!tagObj) {
           const tagName = JSON.stringify(tag);
           const keys = Object.keys(tagsByName).map((key) => JSON.stringify(key)).join(", ");
           throw new Error(`Unknown custom tag ${tagName}; use one of ${keys}`);
         }
-        if (!tags2.includes(tagObj))
-          tags2.push(tagObj);
-        return tags2;
+        if (!tags3.includes(tagObj))
+          tags3.push(tagObj);
+        return tags3;
       }, []);
     }
     exports.coreKnownTags = coreKnownTags;
@@ -3293,14 +3293,14 @@ var require_Schema = __commonJS({
     var map2 = require_map();
     var seq = require_seq();
     var string3 = require_string();
-    var tags = require_tags();
+    var tags2 = require_tags();
     var sortMapEntriesByKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     var Schema = class _Schema {
       constructor({ compat, customTags, merge: merge2, resolveKnownTags, schema, sortMapEntries, toStringDefaults }) {
-        this.compat = Array.isArray(compat) ? tags.getTags(compat, "compat") : compat ? tags.getTags(null, compat) : null;
+        this.compat = Array.isArray(compat) ? tags2.getTags(compat, "compat") : compat ? tags2.getTags(null, compat) : null;
         this.name = typeof schema === "string" && schema || "core";
-        this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
-        this.tags = tags.getTags(customTags, this.name, merge2);
+        this.knownTags = resolveKnownTags ? tags2.coreKnownTags : {};
+        this.tags = tags2.getTags(customTags, this.name, merge2);
         this.toStringOptions = toStringDefaults ?? null;
         Object.defineProperty(this, identity2.MAP, { value: map2.map });
         Object.defineProperty(this, identity2.SCALAR, { value: string3.string });
@@ -3790,29 +3790,29 @@ var require_resolve_props = __commonJS({
       let comma = null;
       let found = null;
       let start = null;
-      for (const token of tokens) {
+      for (const token2 of tokens) {
         if (reqSpace) {
-          if (token.type !== "space" && token.type !== "newline" && token.type !== "comma")
-            onError(token.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
+          if (token2.type !== "space" && token2.type !== "newline" && token2.type !== "comma")
+            onError(token2.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
           reqSpace = false;
         }
         if (tab) {
-          if (atNewline && token.type !== "comment" && token.type !== "newline") {
+          if (atNewline && token2.type !== "comment" && token2.type !== "newline") {
             onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
           }
           tab = null;
         }
-        switch (token.type) {
+        switch (token2.type) {
           case "space":
-            if (!flow && (indicator !== "doc-start" || next?.type !== "flow-collection") && token.source.includes("	")) {
-              tab = token;
+            if (!flow && (indicator !== "doc-start" || next?.type !== "flow-collection") && token2.source.includes("	")) {
+              tab = token2;
             }
             hasSpace = true;
             break;
           case "comment": {
             if (!hasSpace)
-              onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
-            const cb = token.source.substring(1) || " ";
+              onError(token2, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
+            const cb = token2.source.substring(1) || " ";
             if (!comment)
               comment = cb;
             else
@@ -3824,33 +3824,33 @@ var require_resolve_props = __commonJS({
           case "newline":
             if (atNewline) {
               if (comment)
-                comment += token.source;
+                comment += token2.source;
               else if (!found || indicator !== "seq-item-ind")
                 spaceBefore = true;
             } else
-              commentSep += token.source;
+              commentSep += token2.source;
             atNewline = true;
             hasNewline = true;
             if (anchor2 || tag)
-              newlineAfterProp = token;
+              newlineAfterProp = token2;
             hasSpace = true;
             break;
           case "anchor":
             if (anchor2)
-              onError(token, "MULTIPLE_ANCHORS", "A node can have at most one anchor");
-            if (token.source.endsWith(":"))
-              onError(token.offset + token.source.length - 1, "BAD_ALIAS", "Anchor ending in : is ambiguous", true);
-            anchor2 = token;
-            start ?? (start = token.offset);
+              onError(token2, "MULTIPLE_ANCHORS", "A node can have at most one anchor");
+            if (token2.source.endsWith(":"))
+              onError(token2.offset + token2.source.length - 1, "BAD_ALIAS", "Anchor ending in : is ambiguous", true);
+            anchor2 = token2;
+            start ?? (start = token2.offset);
             atNewline = false;
             hasSpace = false;
             reqSpace = true;
             break;
           case "tag": {
             if (tag)
-              onError(token, "MULTIPLE_TAGS", "A node can have at most one tag");
-            tag = token;
-            start ?? (start = token.offset);
+              onError(token2, "MULTIPLE_TAGS", "A node can have at most one tag");
+            tag = token2;
+            start ?? (start = token2.offset);
             atNewline = false;
             hasSpace = false;
             reqSpace = true;
@@ -3858,25 +3858,25 @@ var require_resolve_props = __commonJS({
           }
           case indicator:
             if (anchor2 || tag)
-              onError(token, "BAD_PROP_ORDER", `Anchors and tags must be after the ${token.source} indicator`);
+              onError(token2, "BAD_PROP_ORDER", `Anchors and tags must be after the ${token2.source} indicator`);
             if (found)
-              onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.source} in ${flow ?? "collection"}`);
-            found = token;
+              onError(token2, "UNEXPECTED_TOKEN", `Unexpected ${token2.source} in ${flow ?? "collection"}`);
+            found = token2;
             atNewline = indicator === "seq-item-ind" || indicator === "explicit-key-ind";
             hasSpace = false;
             break;
           case "comma":
             if (flow) {
               if (comma)
-                onError(token, "UNEXPECTED_TOKEN", `Unexpected , in ${flow}`);
-              comma = token;
+                onError(token2, "UNEXPECTED_TOKEN", `Unexpected , in ${flow}`);
+              comma = token2;
               atNewline = false;
               hasSpace = false;
               break;
             }
           // else fallthrough
           default:
-            onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.type} token`);
+            onError(token2, "UNEXPECTED_TOKEN", `Unexpected ${token2.type} token`);
             atNewline = false;
             hasSpace = false;
         }
@@ -4149,15 +4149,15 @@ var require_resolve_end = __commonJS({
       if (end) {
         let hasSpace = false;
         let sep = "";
-        for (const token of end) {
-          const { source: source2, type } = token;
+        for (const token2 of end) {
+          const { source: source2, type } = token2;
           switch (type) {
             case "space":
               hasSpace = true;
               break;
             case "comment": {
               if (reqSpace && !hasSpace)
-                onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
+                onError(token2, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
               const cb = source2.substring(1) || " ";
               if (!comment)
                 comment = cb;
@@ -4172,7 +4172,7 @@ var require_resolve_end = __commonJS({
               hasSpace = true;
               break;
             default:
-              onError(token, "UNEXPECTED_TOKEN", `Unexpected ${type} at node end`);
+              onError(token2, "UNEXPECTED_TOKEN", `Unexpected ${type} at node end`);
           }
           offset += source2.length;
         }
@@ -4196,7 +4196,7 @@ var require_resolve_flow_collection = __commonJS({
     var utilContainsNewline = require_util_contains_newline();
     var utilMapIncludes = require_util_map_includes();
     var blockMsg = "Block collections are not allowed within flow collections";
-    var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
+    var isBlock = (token2) => token2 && (token2.type === "block-map" || token2.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
       const isMap = fc.start.source === "{";
       const fcName = isMap ? "flow map" : "flow sequence";
@@ -4388,8 +4388,8 @@ var require_compose_collection = __commonJS({
     var resolveBlockMap = require_resolve_block_map();
     var resolveBlockSeq = require_resolve_block_seq();
     var resolveFlowCollection = require_resolve_flow_collection();
-    function resolveCollection(CN, ctx, token, onError, tagName, tag) {
-      const coll = token.type === "block-map" ? resolveBlockMap.resolveBlockMap(CN, ctx, token, onError, tag) : token.type === "block-seq" ? resolveBlockSeq.resolveBlockSeq(CN, ctx, token, onError, tag) : resolveFlowCollection.resolveFlowCollection(CN, ctx, token, onError, tag);
+    function resolveCollection(CN, ctx, token2, onError, tagName, tag) {
+      const coll = token2.type === "block-map" ? resolveBlockMap.resolveBlockMap(CN, ctx, token2, onError, tag) : token2.type === "block-seq" ? resolveBlockSeq.resolveBlockSeq(CN, ctx, token2, onError, tag) : resolveFlowCollection.resolveFlowCollection(CN, ctx, token2, onError, tag);
       const Coll = coll.constructor;
       if (tagName === "!" || tagName === Coll.tagName) {
         coll.tag = Coll.tagName;
@@ -4399,10 +4399,10 @@ var require_compose_collection = __commonJS({
         coll.tag = tagName;
       return coll;
     }
-    function composeCollection(CN, ctx, token, props, onError) {
+    function composeCollection(CN, ctx, token2, props, onError) {
       const tagToken = props.tag;
       const tagName = !tagToken ? null : ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg));
-      if (token.type === "block-seq") {
+      if (token2.type === "block-seq") {
         const { anchor: anchor2, newlineAfterProp: nl } = props;
         const lastProp = anchor2 && tagToken ? anchor2.offset > tagToken.offset ? anchor2 : tagToken : anchor2 ?? tagToken;
         if (lastProp && (!nl || nl.offset < lastProp.offset)) {
@@ -4410,9 +4410,9 @@ var require_compose_collection = __commonJS({
           onError(lastProp, "MISSING_CHAR", message2);
         }
       }
-      const expType = token.type === "block-map" ? "map" : token.type === "block-seq" ? "seq" : token.start.source === "{" ? "map" : "seq";
+      const expType = token2.type === "block-map" ? "map" : token2.type === "block-seq" ? "seq" : token2.start.source === "{" ? "map" : "seq";
       if (!tagToken || !tagName || tagName === "!" || tagName === YAMLMap.YAMLMap.tagName && expType === "map" || tagName === YAMLSeq.YAMLSeq.tagName && expType === "seq") {
-        return resolveCollection(CN, ctx, token, onError, tagName);
+        return resolveCollection(CN, ctx, token2, onError, tagName);
       }
       let tag = ctx.schema.tags.find((t) => t.tag === tagName && t.collection === expType);
       if (!tag) {
@@ -4426,10 +4426,10 @@ var require_compose_collection = __commonJS({
           } else {
             onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, true);
           }
-          return resolveCollection(CN, ctx, token, onError, tagName);
+          return resolveCollection(CN, ctx, token2, onError, tagName);
         }
       }
-      const coll = resolveCollection(CN, ctx, token, onError, tagName, tag);
+      const coll = resolveCollection(CN, ctx, token2, onError, tagName, tag);
       const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
       const node2 = identity2.isNode(res) ? res : new Scalar.Scalar(res);
       node2.range = coll.range;
@@ -4579,31 +4579,31 @@ var require_resolve_block_scalar = __commonJS({
       let comment = "";
       let length = source2.length;
       for (let i = 1; i < props.length; ++i) {
-        const token = props[i];
-        switch (token.type) {
+        const token2 = props[i];
+        switch (token2.type) {
           case "space":
             hasSpace = true;
           // fallthrough
           case "newline":
-            length += token.source.length;
+            length += token2.source.length;
             break;
           case "comment":
             if (strict && !hasSpace) {
               const message2 = "Comments must be separated from other tokens by white space characters";
-              onError(token, "MISSING_CHAR", message2);
+              onError(token2, "MISSING_CHAR", message2);
             }
-            length += token.source.length;
-            comment = token.source.substring(1);
+            length += token2.source.length;
+            comment = token2.source.substring(1);
             break;
           case "error":
-            onError(token, "UNEXPECTED_TOKEN", token.message);
-            length += token.source.length;
+            onError(token2, "UNEXPECTED_TOKEN", token2.message);
+            length += token2.source.length;
             break;
           /* istanbul ignore next should not happen */
           default: {
-            const message2 = `Unexpected token in block scalar header: ${token.type}`;
-            onError(token, "UNEXPECTED_TOKEN", message2);
-            const ts = token.source;
+            const message2 = `Unexpected token in block scalar header: ${token2.type}`;
+            onError(token2, "UNEXPECTED_TOKEN", message2);
+            const ts = token2.source;
             if (ts && typeof ts === "string")
               length += ts.length;
           }
@@ -4854,25 +4854,25 @@ var require_compose_scalar = __commonJS({
     var Scalar = require_Scalar();
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
-    function composeScalar(ctx, token, tagToken, onError) {
-      const { value, type, comment, range } = token.type === "block-scalar" ? resolveBlockScalar.resolveBlockScalar(ctx, token, onError) : resolveFlowScalar.resolveFlowScalar(token, ctx.options.strict, onError);
+    function composeScalar(ctx, token2, tagToken, onError) {
+      const { value, type, comment, range } = token2.type === "block-scalar" ? resolveBlockScalar.resolveBlockScalar(ctx, token2, onError) : resolveFlowScalar.resolveFlowScalar(token2, ctx.options.strict, onError);
       const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
       let tag;
       if (ctx.options.stringKeys && ctx.atKey) {
         tag = ctx.schema[identity2.SCALAR];
       } else if (tagName)
         tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
-      else if (token.type === "scalar")
-        tag = findScalarTagByTest(ctx, value, token, onError);
+      else if (token2.type === "scalar")
+        tag = findScalarTagByTest(ctx, value, token2, onError);
       else
         tag = ctx.schema[identity2.SCALAR];
       let scalar;
       try {
-        const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
+        const res = tag.resolve(value, (msg) => onError(tagToken ?? token2, "TAG_RESOLVE_FAILED", msg), ctx.options);
         scalar = identity2.isScalar(res) ? res : new Scalar.Scalar(res);
       } catch (error2) {
         const msg = error2 instanceof Error ? error2.message : String(error2);
-        onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
+        onError(tagToken ?? token2, "TAG_RESOLVE_FAILED", msg);
         scalar = new Scalar.Scalar(value);
       }
       scalar.range = range;
@@ -4910,7 +4910,7 @@ var require_compose_scalar = __commonJS({
       onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
       return schema[identity2.SCALAR];
     }
-    function findScalarTagByTest({ atKey, directives, schema }, value, token, onError) {
+    function findScalarTagByTest({ atKey, directives, schema }, value, token2, onError) {
       const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity2.SCALAR];
       if (schema.compat) {
         const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity2.SCALAR];
@@ -4918,7 +4918,7 @@ var require_compose_scalar = __commonJS({
           const ts = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
           const msg = `Value may be parsed as either ${ts} or ${cs}`;
-          onError(token, "TAG_RESOLVE_FAILED", msg, true);
+          onError(token2, "TAG_RESOLVE_FAILED", msg, true);
         }
       }
       return tag;
@@ -4968,22 +4968,22 @@ var require_compose_node = __commonJS({
     var resolveEnd = require_resolve_end();
     var utilEmptyScalarPosition = require_util_empty_scalar_position();
     var CN = { composeNode, composeEmptyNode };
-    function composeNode(ctx, token, props, onError) {
+    function composeNode(ctx, token2, props, onError) {
       const atKey = ctx.atKey;
       const { spaceBefore, comment, anchor: anchor2, tag } = props;
       let node2;
       let isSrcToken = true;
-      switch (token.type) {
+      switch (token2.type) {
         case "alias":
-          node2 = composeAlias(ctx, token, onError);
+          node2 = composeAlias(ctx, token2, onError);
           if (anchor2 || tag)
-            onError(token, "ALIAS_PROPS", "An alias node must not specify any properties");
+            onError(token2, "ALIAS_PROPS", "An alias node must not specify any properties");
           break;
         case "scalar":
         case "single-quoted-scalar":
         case "double-quoted-scalar":
         case "block-scalar":
-          node2 = composeScalar.composeScalar(ctx, token, tag, onError);
+          node2 = composeScalar.composeScalar(ctx, token2, tag, onError);
           if (anchor2)
             node2.anchor = anchor2.source.substring(1);
           break;
@@ -4991,47 +4991,47 @@ var require_compose_node = __commonJS({
         case "block-seq":
         case "flow-collection":
           try {
-            node2 = composeCollection.composeCollection(CN, ctx, token, props, onError);
+            node2 = composeCollection.composeCollection(CN, ctx, token2, props, onError);
             if (anchor2)
               node2.anchor = anchor2.source.substring(1);
           } catch (error2) {
             const message2 = error2 instanceof Error ? error2.message : String(error2);
-            onError(token, "RESOURCE_EXHAUSTION", message2);
+            onError(token2, "RESOURCE_EXHAUSTION", message2);
           }
           break;
         default: {
-          const message2 = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
-          onError(token, "UNEXPECTED_TOKEN", message2);
+          const message2 = token2.type === "error" ? token2.message : `Unsupported token (type: ${token2.type})`;
+          onError(token2, "UNEXPECTED_TOKEN", message2);
           isSrcToken = false;
         }
       }
-      node2 ?? (node2 = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
+      node2 ?? (node2 = composeEmptyNode(ctx, token2.offset, void 0, null, props, onError));
       if (anchor2 && node2.anchor === "")
         onError(anchor2, "BAD_ALIAS", "Anchor cannot be an empty string");
       if (atKey && ctx.options.stringKeys && (!identity2.isScalar(node2) || typeof node2.value !== "string" || node2.tag && node2.tag !== "tag:yaml.org,2002:str")) {
         const msg = "With stringKeys, all keys must be strings";
-        onError(tag ?? token, "NON_STRING_KEY", msg);
+        onError(tag ?? token2, "NON_STRING_KEY", msg);
       }
       if (spaceBefore)
         node2.spaceBefore = true;
       if (comment) {
-        if (token.type === "scalar" && token.source === "")
+        if (token2.type === "scalar" && token2.source === "")
           node2.comment = comment;
         else
           node2.commentBefore = comment;
       }
       if (ctx.options.keepSourceTokens && isSrcToken)
-        node2.srcToken = token;
+        node2.srcToken = token2;
       return node2;
     }
     function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anchor: anchor2, tag, end }, onError) {
-      const token = {
+      const token2 = {
         type: "scalar",
         offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before, pos),
         indent: -1,
         source: ""
       };
-      const node2 = composeScalar.composeScalar(ctx, token, tag, onError);
+      const node2 = composeScalar.composeScalar(ctx, token2, tag, onError);
       if (anchor2) {
         node2.anchor = anchor2.source.substring(1);
         if (node2.anchor === "")
@@ -5222,28 +5222,28 @@ ${cb}` : comment;
        * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
        */
       *compose(tokens, forceDoc = false, endOffset = -1) {
-        for (const token of tokens)
-          yield* this.next(token);
+        for (const token2 of tokens)
+          yield* this.next(token2);
         yield* this.end(forceDoc, endOffset);
       }
       /** Advance the composer by one CST token. */
-      *next(token) {
+      *next(token2) {
         if (node_process.env.LOG_STREAM)
-          console.dir(token, { depth: null });
-        switch (token.type) {
+          console.dir(token2, { depth: null });
+        switch (token2.type) {
           case "directive":
-            this.directives.add(token.source, (offset, message2, warning) => {
-              const pos = getErrorPos(token);
+            this.directives.add(token2.source, (offset, message2, warning) => {
+              const pos = getErrorPos(token2);
               pos[0] += offset;
               this.onError(pos, "BAD_DIRECTIVE", message2, warning);
             });
-            this.prelude.push(token.source);
+            this.prelude.push(token2.source);
             this.atDirectives = true;
             break;
           case "document": {
-            const doc = composeDoc.composeDoc(this.options, this.directives, token, this.onError);
+            const doc = composeDoc.composeDoc(this.options, this.directives, token2, this.onError);
             if (this.atDirectives && !doc.directives.docStart)
-              this.onError(token, "MISSING_CHAR", "Missing directives-end/doc-start indicator line");
+              this.onError(token2, "MISSING_CHAR", "Missing directives-end/doc-start indicator line");
             this.decorate(doc, false);
             if (this.doc)
               yield this.doc;
@@ -5256,11 +5256,11 @@ ${cb}` : comment;
             break;
           case "comment":
           case "newline":
-            this.prelude.push(token.source);
+            this.prelude.push(token2.source);
             break;
           case "error": {
-            const msg = token.source ? `${token.message}: ${JSON.stringify(token.source)}` : token.message;
-            const error2 = new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg);
+            const msg = token2.source ? `${token2.message}: ${JSON.stringify(token2.source)}` : token2.message;
+            const error2 = new errors.YAMLParseError(getErrorPos(token2), "UNEXPECTED_TOKEN", msg);
             if (this.atDirectives || !this.doc)
               this.errors.push(error2);
             else
@@ -5270,11 +5270,11 @@ ${cb}` : comment;
           case "doc-end": {
             if (!this.doc) {
               const msg = "Unexpected doc-end without preceding document";
-              this.errors.push(new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg));
+              this.errors.push(new errors.YAMLParseError(getErrorPos(token2), "UNEXPECTED_TOKEN", msg));
               break;
             }
             this.doc.directives.docEnd = true;
-            const end = resolveEnd.resolveEnd(token.end, token.offset + token.source.length, this.doc.options.strict, this.onError);
+            const end = resolveEnd.resolveEnd(token2.end, token2.offset + token2.source.length, this.doc.options.strict, this.onError);
             this.decorate(this.doc, true);
             if (end.comment) {
               const dc = this.doc.comment;
@@ -5285,7 +5285,7 @@ ${end.comment}` : end.comment;
             break;
           }
           default:
-            this.errors.push(new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", `Unsupported token ${token.type}`));
+            this.errors.push(new errors.YAMLParseError(getErrorPos(token2), "UNEXPECTED_TOKEN", `Unsupported token ${token2.type}`));
         }
       }
       /**
@@ -5322,8 +5322,8 @@ var require_cst_scalar = __commonJS({
     var resolveFlowScalar = require_resolve_flow_scalar();
     var errors = require_errors();
     var stringifyString = require_stringifyString();
-    function resolveAsScalar(token, strict = true, onError) {
-      if (token) {
+    function resolveAsScalar(token2, strict = true, onError) {
+      if (token2) {
         const _onError = (pos, code, message2) => {
           const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
           if (onError)
@@ -5331,13 +5331,13 @@ var require_cst_scalar = __commonJS({
           else
             throw new errors.YAMLParseError([offset, offset + 1], code, message2);
         };
-        switch (token.type) {
+        switch (token2.type) {
           case "scalar":
           case "single-quoted-scalar":
           case "double-quoted-scalar":
-            return resolveFlowScalar.resolveFlowScalar(token, strict, _onError);
+            return resolveFlowScalar.resolveFlowScalar(token2, strict, _onError);
           case "block-scalar":
-            return resolveBlockScalar.resolveBlockScalar({ options: { strict } }, token, _onError);
+            return resolveBlockScalar.resolveBlockScalar({ options: { strict } }, token2, _onError);
         }
       }
       return null;
@@ -5374,13 +5374,13 @@ var require_cst_scalar = __commonJS({
           return { type: "scalar", offset, indent, source: source2, end };
       }
     }
-    function setScalarValue(token, value, context = {}) {
+    function setScalarValue(token2, value, context = {}) {
       let { afterKey = false, implicitKey = false, inFlow = false, type } = context;
-      let indent = "indent" in token ? token.indent : null;
+      let indent = "indent" in token2 ? token2.indent : null;
       if (afterKey && typeof indent === "number")
         indent += 2;
       if (!type)
-        switch (token.type) {
+        switch (token2.type) {
           case "single-quoted-scalar":
             type = "QUOTE_SINGLE";
             break;
@@ -5388,7 +5388,7 @@ var require_cst_scalar = __commonJS({
             type = "QUOTE_DOUBLE";
             break;
           case "block-scalar": {
-            const header = token.props[0];
+            const header = token2.props[0];
             if (header.type !== "block-scalar-header")
               throw new Error("Invalid block scalar header");
             type = header.source[0] === ">" ? "BLOCK_FOLDED" : "BLOCK_LITERAL";
@@ -5406,40 +5406,40 @@ var require_cst_scalar = __commonJS({
       switch (source2[0]) {
         case "|":
         case ">":
-          setBlockScalarValue(token, source2);
+          setBlockScalarValue(token2, source2);
           break;
         case '"':
-          setFlowScalarValue(token, source2, "double-quoted-scalar");
+          setFlowScalarValue(token2, source2, "double-quoted-scalar");
           break;
         case "'":
-          setFlowScalarValue(token, source2, "single-quoted-scalar");
+          setFlowScalarValue(token2, source2, "single-quoted-scalar");
           break;
         default:
-          setFlowScalarValue(token, source2, "scalar");
+          setFlowScalarValue(token2, source2, "scalar");
       }
     }
-    function setBlockScalarValue(token, source2) {
+    function setBlockScalarValue(token2, source2) {
       const he = source2.indexOf("\n");
       const head = source2.substring(0, he);
       const body = source2.substring(he + 1) + "\n";
-      if (token.type === "block-scalar") {
-        const header = token.props[0];
+      if (token2.type === "block-scalar") {
+        const header = token2.props[0];
         if (header.type !== "block-scalar-header")
           throw new Error("Invalid block scalar header");
         header.source = head;
-        token.source = body;
+        token2.source = body;
       } else {
-        const { offset } = token;
-        const indent = "indent" in token ? token.indent : -1;
+        const { offset } = token2;
+        const indent = "indent" in token2 ? token2.indent : -1;
         const props = [
           { type: "block-scalar-header", offset, indent, source: head }
         ];
-        if (!addEndtoBlockProps(props, "end" in token ? token.end : void 0))
+        if (!addEndtoBlockProps(props, "end" in token2 ? token2.end : void 0))
           props.push({ type: "newline", offset: -1, indent, source: "\n" });
-        for (const key of Object.keys(token))
+        for (const key of Object.keys(token2))
           if (key !== "type" && key !== "offset")
-            delete token[key];
-        Object.assign(token, { type: "block-scalar", indent, props, source: body });
+            delete token2[key];
+        Object.assign(token2, { type: "block-scalar", indent, props, source: body });
       }
     }
     function addEndtoBlockProps(props, end) {
@@ -5456,40 +5456,40 @@ var require_cst_scalar = __commonJS({
           }
       return false;
     }
-    function setFlowScalarValue(token, source2, type) {
-      switch (token.type) {
+    function setFlowScalarValue(token2, source2, type) {
+      switch (token2.type) {
         case "scalar":
         case "double-quoted-scalar":
         case "single-quoted-scalar":
-          token.type = type;
-          token.source = source2;
+          token2.type = type;
+          token2.source = source2;
           break;
         case "block-scalar": {
-          const end = token.props.slice(1);
+          const end = token2.props.slice(1);
           let oa = source2.length;
-          if (token.props[0].type === "block-scalar-header")
-            oa -= token.props[0].source.length;
+          if (token2.props[0].type === "block-scalar-header")
+            oa -= token2.props[0].source.length;
           for (const tok of end)
             tok.offset += oa;
-          delete token.props;
-          Object.assign(token, { type, source: source2, end });
+          delete token2.props;
+          Object.assign(token2, { type, source: source2, end });
           break;
         }
         case "block-map":
         case "block-seq": {
-          const offset = token.offset + source2.length;
-          const nl = { type: "newline", offset, indent: token.indent, source: "\n" };
-          delete token.items;
-          Object.assign(token, { type, source: source2, end: [nl] });
+          const offset = token2.offset + source2.length;
+          const nl = { type: "newline", offset, indent: token2.indent, source: "\n" };
+          delete token2.items;
+          Object.assign(token2, { type, source: source2, end: [nl] });
           break;
         }
         default: {
-          const indent = "indent" in token ? token.indent : -1;
-          const end = "end" in token && Array.isArray(token.end) ? token.end.filter((st) => st.type === "space" || st.type === "comment" || st.type === "newline") : [];
-          for (const key of Object.keys(token))
+          const indent = "indent" in token2 ? token2.indent : -1;
+          const end = "end" in token2 && Array.isArray(token2.end) ? token2.end.filter((st) => st.type === "space" || st.type === "comment" || st.type === "newline") : [];
+          for (const key of Object.keys(token2))
             if (key !== "type" && key !== "offset")
-              delete token[key];
-          Object.assign(token, { type, indent, source: source2, end });
+              delete token2[key];
+          Object.assign(token2, { type, indent, source: source2, end });
         }
       }
     }
@@ -5504,40 +5504,40 @@ var require_cst_stringify = __commonJS({
   "node_modules/yaml/dist/parse/cst-stringify.js"(exports) {
     "use strict";
     var stringify = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
-    function stringifyToken(token) {
-      switch (token.type) {
+    function stringifyToken(token2) {
+      switch (token2.type) {
         case "block-scalar": {
           let res = "";
-          for (const tok of token.props)
+          for (const tok of token2.props)
             res += stringifyToken(tok);
-          return res + token.source;
+          return res + token2.source;
         }
         case "block-map":
         case "block-seq": {
           let res = "";
-          for (const item2 of token.items)
+          for (const item2 of token2.items)
             res += stringifyItem(item2);
           return res;
         }
         case "flow-collection": {
-          let res = token.start.source;
-          for (const item2 of token.items)
+          let res = token2.start.source;
+          for (const item2 of token2.items)
             res += stringifyItem(item2);
-          for (const st of token.end)
+          for (const st of token2.end)
             res += st.source;
           return res;
         }
         case "document": {
-          let res = stringifyItem(token);
-          if (token.end)
-            for (const st of token.end)
+          let res = stringifyItem(token2);
+          if (token2.end)
+            for (const st of token2.end)
               res += st.source;
           return res;
         }
         default: {
-          let res = token.source;
-          if ("end" in token && token.end)
-            for (const st of token.end)
+          let res = token2.source;
+          if ("end" in token2 && token2.end)
+            for (const st of token2.end)
               res += st.source;
           return res;
         }
@@ -5599,16 +5599,16 @@ var require_cst_visit = __commonJS({
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
-        const token = item2[field];
-        if (token && "items" in token) {
-          for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path2.concat([[field, i]])), token.items[i], visitor);
+        const token2 = item2[field];
+        if (token2 && "items" in token2) {
+          for (let i = 0; i < token2.items.length; ++i) {
+            const ci = _visit(Object.freeze(path2.concat([[field, i]])), token2.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
               return BREAK;
             else if (ci === REMOVE) {
-              token.items.splice(i, 1);
+              token2.items.splice(i, 1);
               i -= 1;
             }
           }
@@ -5633,10 +5633,10 @@ var require_cst = __commonJS({
     var DOCUMENT = "";
     var FLOW_END = "";
     var SCALAR = "";
-    var isCollection = (token) => !!token && "items" in token;
-    var isScalar = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
-    function prettyToken(token) {
-      switch (token) {
+    var isCollection = (token2) => !!token2 && "items" in token2;
+    var isScalar = (token2) => !!token2 && (token2.type === "scalar" || token2.type === "single-quoted-scalar" || token2.type === "double-quoted-scalar" || token2.type === "block-scalar");
+    function prettyToken(token2) {
+      switch (token2) {
         case BOM:
           return "<BOM>";
         case DOCUMENT:
@@ -5646,7 +5646,7 @@ var require_cst = __commonJS({
         case SCALAR:
           return "<SCALAR>";
         default:
-          return JSON.stringify(token);
+          return JSON.stringify(token2);
       }
     }
     function tokenType(source2) {
@@ -6370,8 +6370,8 @@ var require_parser = __commonJS({
       }
       return -1;
     }
-    function isFlowToken(token) {
-      switch (token?.type) {
+    function isFlowToken(token2) {
+      switch (token2?.type) {
         case "alias":
         case "scalar":
         case "single-quoted-scalar":
@@ -6578,38 +6578,38 @@ var require_parser = __commonJS({
         return this.stack[this.stack.length - n];
       }
       *pop(error2) {
-        const token = error2 ?? this.stack.pop();
-        if (!token) {
+        const token2 = error2 ?? this.stack.pop();
+        if (!token2) {
           const message2 = "Tried to pop an empty stack";
           yield { type: "error", offset: this.offset, source: "", message: message2 };
         } else if (this.stack.length === 0) {
-          yield token;
+          yield token2;
         } else {
           const top2 = this.peek(1);
-          if (token.type === "block-scalar") {
-            token.indent = "indent" in top2 ? top2.indent : 0;
-          } else if (token.type === "flow-collection" && top2.type === "document") {
-            token.indent = 0;
+          if (token2.type === "block-scalar") {
+            token2.indent = "indent" in top2 ? top2.indent : 0;
+          } else if (token2.type === "flow-collection" && top2.type === "document") {
+            token2.indent = 0;
           }
-          if (token.type === "flow-collection")
-            fixFlowSeqItems(token);
+          if (token2.type === "flow-collection")
+            fixFlowSeqItems(token2);
           switch (top2.type) {
             case "document":
-              top2.value = token;
+              top2.value = token2;
               break;
             case "block-scalar":
-              top2.props.push(token);
+              top2.props.push(token2);
               break;
             case "block-map": {
               const it = top2.items[top2.items.length - 1];
               if (it.value) {
-                top2.items.push({ start: [], key: token, sep: [] });
+                top2.items.push({ start: [], key: token2, sep: [] });
                 this.onKeyLine = true;
                 return;
               } else if (it.sep) {
-                it.value = token;
+                it.value = token2;
               } else {
-                Object.assign(it, { key: token, sep: [] });
+                Object.assign(it, { key: token2, sep: [] });
                 this.onKeyLine = !it.explicitKey;
                 return;
               }
@@ -6618,34 +6618,34 @@ var require_parser = __commonJS({
             case "block-seq": {
               const it = top2.items[top2.items.length - 1];
               if (it.value)
-                top2.items.push({ start: [], value: token });
+                top2.items.push({ start: [], value: token2 });
               else
-                it.value = token;
+                it.value = token2;
               break;
             }
             case "flow-collection": {
               const it = top2.items[top2.items.length - 1];
               if (!it || it.value)
-                top2.items.push({ start: [], key: token, sep: [] });
+                top2.items.push({ start: [], key: token2, sep: [] });
               else if (it.sep)
-                it.value = token;
+                it.value = token2;
               else
-                Object.assign(it, { key: token, sep: [] });
+                Object.assign(it, { key: token2, sep: [] });
               return;
             }
             /* istanbul ignore next should not happen */
             default:
               yield* this.pop();
-              yield* this.pop(token);
+              yield* this.pop(token2);
           }
-          if ((top2.type === "document" || top2.type === "block-map" || top2.type === "block-seq") && (token.type === "block-map" || token.type === "block-seq")) {
-            const last = token.items[token.items.length - 1];
-            if (last && !last.sep && !last.value && last.start.length > 0 && findNonEmptyIndex(last.start) === -1 && (token.indent === 0 || last.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
+          if ((top2.type === "document" || top2.type === "block-map" || top2.type === "block-seq") && (token2.type === "block-map" || token2.type === "block-seq")) {
+            const last = token2.items[token2.items.length - 1];
+            if (last && !last.sep && !last.value && last.start.length > 0 && findNonEmptyIndex(last.start) === -1 && (token2.indent === 0 || last.start.every((st) => st.type !== "comment" || st.indent < token2.indent))) {
               if (top2.type === "document")
                 top2.end = last.start;
               else
                 top2.items.push({ start: last.start });
-              token.items.splice(-1, 1);
+              token2.items.splice(-1, 1);
             }
           }
         }
@@ -7188,7 +7188,7 @@ var require_parser = __commonJS({
             yield* this.pop();
         }
       }
-      *lineEnd(token) {
+      *lineEnd(token2) {
         switch (this.type) {
           case "comma":
           case "doc-start":
@@ -7205,10 +7205,10 @@ var require_parser = __commonJS({
           case "space":
           case "comment":
           default:
-            if (token.end)
-              token.end.push(this.sourceToken);
+            if (token2.end)
+              token2.end.push(this.sourceToken);
             else
-              token.end = [this.sourceToken];
+              token2.end = [this.sourceToken];
             if (this.type === "newline")
               yield* this.pop();
         }
@@ -7538,8 +7538,8 @@ function credentialValue(value, quoted, key, query) {
   if (v.length < (loose ? 8 : 6)) return false;
   return /\d/.test(v) || /[^A-Za-z0-9]/.test(v) || /.[A-Z]/.test(v);
 }
-function secretFindings(text4) {
-  const value = String(text4 ?? "");
+function secretFindings(text5) {
+  const value = String(text5 ?? "");
   const findings = [];
   const add = (kind, index, assignment) => {
     findings.push(assignment === void 0 ? { kind, index } : { kind, index, assignment });
@@ -7577,8 +7577,8 @@ function secretFindings(text4) {
   }
   return findings;
 }
-function secretKinds(text4) {
-  return [...new Set(secretFindings(text4).map((finding) => finding.kind))];
+function secretKinds(text5) {
+  return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6ZTRXR7C.js
@@ -7623,8 +7623,8 @@ function fail(code, what, next) {
   };
 }
 function safeDetail(raw) {
-  const text4 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
-  const line = text4.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
+  const text5 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
+  const line = text5.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
   if (line === "") return "";
   const secrets = secretKinds(line);
   if (secrets.length > 0) return `(redacted ${secrets.join(", ")})`;
@@ -7646,12 +7646,12 @@ function optionValue(options, account, key) {
 }
 function parseTokenPayload(payload, audience, source2, nowMs) {
   if (typeof payload === "string") {
-    const token = payload.trim();
-    if (token === "") return void 0;
+    const token2 = payload.trim();
+    if (token2 === "") return void 0;
     return {
       ok: true,
       value: {
-        accessToken: token,
+        accessToken: token2,
         tokenType: "Bearer",
         audience,
         source: source2
@@ -7735,13 +7735,13 @@ async function resolveFromEndpoint(endpoint, audience, account, options, isExpli
       redirect: "error",
       signal
     });
-    const text4 = await response.text().catch(() => "");
+    const text5 = await response.text().catch(() => "");
     let body = void 0;
-    if (text4.trim() !== "") {
+    if (text5.trim() !== "") {
       try {
-        body = JSON.parse(text4);
+        body = JSON.parse(text5);
       } catch {
-        body = text4;
+        body = text5;
       }
     }
     if (response.status === 401) {
@@ -7987,9 +7987,9 @@ function connectorBrokerEndpoint(options, account) {
 }
 function parseConnectorPayload(payload, kind, source2, nowMs) {
   if (typeof payload === "string") {
-    const token = payload.trim();
-    if (token === "") return void 0;
-    return { ok: true, value: { accessToken: token, tokenType: "Bearer", kind, source: source2 } };
+    const token2 = payload.trim();
+    if (token2 === "") return void 0;
+    return { ok: true, value: { accessToken: token2, tokenType: "Bearer", kind, source: source2 } };
   }
   if (!plain(payload)) return void 0;
   const rawToken = nonEmptyString(payload["accessToken"]) ?? nonEmptyString(payload["access_token"]) ?? nonEmptyString(payload["token"]);
@@ -8105,13 +8105,13 @@ async function resolveConnectorFromEndpoint(endpoint, kind, account, options) {
       redirect: "error",
       signal
     });
-    const text4 = await response.text().catch(() => "");
+    const text5 = await response.text().catch(() => "");
     let body = void 0;
-    if (text4.trim() !== "") {
+    if (text5.trim() !== "") {
       try {
-        body = JSON.parse(text4);
+        body = JSON.parse(text5);
       } catch {
-        body = text4;
+        body = text5;
       }
     }
     if (response.status === 401) {
@@ -10922,9 +10922,9 @@ var $ZodIBAN = /* @__PURE__ */ $constructor("$ZodIBAN", (inst, def) => {
     });
   };
 });
-function isValidJWT(token, algorithm = null) {
+function isValidJWT(token2, algorithm = null) {
   try {
-    const tokensParts = token.split(".");
+    const tokensParts = token2.split(".");
     if (tokensParts.length !== 3)
       return false;
     const [header] = tokensParts;
@@ -14338,7 +14338,7 @@ function foldObjects(members2) {
     objects.push(member);
   }
   const properties = {};
-  const required2 = /* @__PURE__ */ new Set();
+  const required22 = /* @__PURE__ */ new Set();
   for (const object2 of objects) {
     for (const key in object2.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key))
@@ -14355,11 +14355,11 @@ function foldObjects(members2) {
       assignProp(properties, key, merged);
     }
     for (const key of object2.required ?? [])
-      required2.add(key);
+      required22.add(key);
   }
   const folded = { type: "object", properties };
-  if (required2.size)
-    folded.required = [...required2];
+  if (required22.size)
+    folded.required = [...required22];
   if (objects.every((object2) => object2.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
@@ -15047,8 +15047,8 @@ var tupleProcessor = (schema, ctx, _json, params) => {
   let minItems = def.items.length;
   while (minItems > 0) {
     const item2 = def.items[minItems - 1];
-    const optional2 = ctx.io === "input" ? inputOptin(item2) !== void 0 : item2._zod.optout === "optional";
-    if (!optional2)
+    const optional22 = ctx.io === "input" ? inputOptin(item2) !== void 0 : item2._zod.optout === "optional";
+    if (!optional22)
       break;
     minItems--;
   }
@@ -17733,8 +17733,8 @@ function serialise(value) {
     return void 0;
   }
 }
-function holdsSecret(text4) {
-  return secretKinds(text4).length > 0;
+function holdsSecret(text5) {
+  return secretKinds(text5).length > 0;
 }
 var ACCOUNT = ALIAS_PATTERN;
 var ONE_LINE_RE = /^[^\r\n]+$/;
@@ -17808,11 +17808,11 @@ function isPlainObject2(value) {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-function surrogateProblem(text4) {
-  for (let index = 0; index < text4.length; index++) {
-    const unit = text4.charCodeAt(index);
+function surrogateProblem(text5) {
+  for (let index = 0; index < text5.length; index++) {
+    const unit = text5.charCodeAt(index);
     if (unit >= 55296 && unit <= 56319) {
-      const next = text4.charCodeAt(index + 1);
+      const next = text5.charCodeAt(index + 1);
       if (!(next >= 56320 && next <= 57343)) return "holds a lone surrogate";
       index++;
     } else if (unit >= 56320 && unit <= 57343) {
@@ -17831,18 +17831,18 @@ function textProblem(value, what, max = 200) {
   return void 0;
 }
 function accountProblem(value) {
-  const text4 = textProblem(value, "the account", 32);
-  if (text4 !== void 0) return text4;
+  const text5 = textProblem(value, "the account", 32);
+  if (text5 !== void 0) return text5;
   return ACCOUNT_ALIAS.test(value) ? void 0 : "the account is not an alias: lowercase letters, digits and underscores, starting with a letter";
 }
 function kidProblem(value) {
-  const text4 = textProblem(value, "the key id", 64);
-  if (text4 !== void 0) return text4;
+  const text5 = textProblem(value, "the key id", 64);
+  if (text5 !== void 0) return text5;
   return KID.test(value) ? void 0 : "the key id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function jtiProblem(value) {
-  const text4 = textProblem(value, "the grant id", 128);
-  if (text4 !== void 0) return text4;
+  const text5 = textProblem(value, "the grant id", 128);
+  if (text5 !== void 0) return text5;
   return JTI.test(value) ? void 0 : "the grant id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function hashProblem(value, what) {
@@ -17857,15 +17857,15 @@ var GrantInputError = class extends Error {
 var INDEX = /^(?:0|[1-9]\d*)$/;
 var MAX_SCOPE_TEXT = 200;
 var CONTROL2 = /[\u0000-\u001f\u007f-\u009f]/;
-function emit(sink, text4) {
-  sink.bytes += Buffer.byteLength(text4, "utf8");
+function emit(sink, text5) {
+  sink.bytes += Buffer.byteLength(text5, "utf8");
   if (sink.bytes > MAX_INPUT_BYTES) throw new GrantInputError(`the canonical JSON is over ${MAX_INPUT_BYTES} bytes`);
-  sink.parts.push(text4);
+  sink.parts.push(text5);
 }
-function emitString(sink, text4) {
-  const surrogate = surrogateProblem(text4);
+function emitString(sink, text5) {
+  const surrogate = surrogateProblem(text5);
   if (surrogate !== void 0) throw new GrantInputError(`a string ${surrogate}`);
-  emit(sink, JSON.stringify(text4));
+  emit(sink, JSON.stringify(text5));
 }
 function dataProperty(value, key, what) {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -17989,7 +17989,7 @@ var StrictJsonError = class extends Error {
   }
 };
 var NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-function strictJson(text4, what) {
+function strictJson(text5, what) {
   let index = 0;
   const fail3 = (detail2) => {
     throw new StrictJsonError(`${what} ${detail2}`);
@@ -17998,22 +17998,22 @@ function strictJson(text4, what) {
     throw new StrictJsonError(`${what} holds a duplicate key`);
   };
   const skip = () => {
-    while (index < text4.length) {
-      const character = text4[index];
+    while (index < text5.length) {
+      const character = text5[index];
       if (character === " " || character === "	" || character === "\n" || character === "\r") index++;
       else break;
     }
   };
   const parseString = () => {
-    if (text4[index] !== '"') fail3("is not JSON");
+    if (text5[index] !== '"') fail3("is not JSON");
     const start = index;
     index++;
-    while (index < text4.length) {
-      const code = text4.charCodeAt(index);
+    while (index < text5.length) {
+      const code = text5.charCodeAt(index);
       if (code === 34) {
         index++;
         try {
-          return JSON.parse(text4.slice(start, index));
+          return JSON.parse(text5.slice(start, index));
         } catch {
           return fail3("is not JSON");
         }
@@ -18028,13 +18028,13 @@ function strictJson(text4, what) {
     return fail3("is not JSON");
   };
   const parseNumber = () => {
-    const match = NUMBER.exec(text4.slice(index));
+    const match = NUMBER.exec(text5.slice(index));
     if (match === null) return fail3("is not JSON");
     index += match[0].length;
     return Number(match[0]);
   };
   const literal2 = (word2, value) => {
-    if (!text4.startsWith(word2, index)) fail3("is not JSON");
+    if (!text5.startsWith(word2, index)) fail3("is not JSON");
     index += word2.length;
     return value;
   };
@@ -18043,18 +18043,18 @@ function strictJson(text4, what) {
     index++;
     const out = [];
     skip();
-    if (text4[index] === "]") {
+    if (text5[index] === "]") {
       index++;
       return out;
     }
     while (true) {
       out.push(parseValue(depth + 1));
       skip();
-      if (text4[index] === ",") {
+      if (text5[index] === ",") {
         index++;
         continue;
       }
-      if (text4[index] === "]") {
+      if (text5[index] === "]") {
         index++;
         return out;
       }
@@ -18067,7 +18067,7 @@ function strictJson(text4, what) {
     const out = /* @__PURE__ */ Object.create(null);
     const keys = /* @__PURE__ */ new Set();
     skip();
-    if (text4[index] === "}") {
+    if (text5[index] === "}") {
       index++;
       return out;
     }
@@ -18077,15 +18077,15 @@ function strictJson(text4, what) {
       if (keys.has(key)) duplicate();
       keys.add(key);
       skip();
-      if (text4[index] !== ":") fail3("is not JSON");
+      if (text5[index] !== ":") fail3("is not JSON");
       index++;
       out[key] = parseValue(depth + 1);
       skip();
-      if (text4[index] === ",") {
+      if (text5[index] === ",") {
         index++;
         continue;
       }
-      if (text4[index] === "}") {
+      if (text5[index] === "}") {
         index++;
         return out;
       }
@@ -18094,7 +18094,7 @@ function strictJson(text4, what) {
   };
   const parseValue = (depth) => {
     skip();
-    const character = text4[index];
+    const character = text5[index];
     if (character === "{") return parseObject(depth + 1);
     if (character === "[") return parseArray(depth + 1);
     if (character === '"') return parseString();
@@ -18108,7 +18108,7 @@ function strictJson(text4, what) {
     skip();
     const value = parseValue(1);
     skip();
-    if (index !== text4.length) fail3("is not JSON");
+    if (index !== text5.length) fail3("is not JSON");
     return { ok: true, value };
   } catch (error2) {
     if (error2 instanceof StrictJsonError) return { ok: false, reason: error2.message };
@@ -18135,11 +18135,11 @@ function decodeText(bytes) {
 function malformed(reason) {
   return { ok: false, code: "GRANT_MALFORMED", reason };
 }
-function parseToken(token) {
-  if (typeof token !== "string") return malformed("the grant is not a string");
-  if (token.length === 0) return malformed("the grant is empty");
-  if (token.length > MAX_GRANT_LENGTH) return malformed(`the grant is over ${MAX_GRANT_LENGTH} characters`);
-  const parts = token.split(".");
+function parseToken(token2) {
+  if (typeof token2 !== "string") return malformed("the grant is not a string");
+  if (token2.length === 0) return malformed("the grant is empty");
+  if (token2.length > MAX_GRANT_LENGTH) return malformed(`the grant is over ${MAX_GRANT_LENGTH} characters`);
+  const parts = token2.split(".");
   if (parts.length !== 3) return malformed("the grant is not header.payload.signature");
   const [headerSegment, payloadSegment, signatureSegment] = parts;
   const headerBytes = decodeSegment(headerSegment);
@@ -18346,21 +18346,21 @@ async function verifyGrant(request) {
   const checked = normalizeRequest(request);
   if (!checked.ok) return failure2(checked.code, checked.reason);
   const value = checked.value;
-  const token = parseToken(value.grant);
-  if (!token.ok) return failure2(token.code, token.reason);
-  const kid = token.header.kid;
+  const token2 = parseToken(value.grant);
+  if (!token2.ok) return failure2(token2.code, token2.reason);
+  const kid = token2.header.kid;
   if (value.keys.revoked?.includes(kid) === true) return failure2("GRANT_KEY_UNKNOWN", "the grant's key has been revoked");
   if (!Object.hasOwn(value.keys.keys, kid)) return failure2("GRANT_KEY_UNKNOWN", "no trusted key has the grant's key id");
   const publicKey = toPublicKey(value.keys.keys[kid]);
   if (publicKey === void 0) return failure2("GRANT_REQUEST_INVALID", "the trusted key for the grant's key id is not an Ed25519 public key");
   let signed = false;
   try {
-    signed = verifySignature(null, token.signingInput, publicKey, token.signature);
+    signed = verifySignature(null, token2.signingInput, publicKey, token2.signature);
   } catch {
     signed = false;
   }
   if (!signed) return failure2("GRANT_SIGNATURE_INVALID", "the grant's signature does not verify with its key");
-  const read = readClaims(token.payload);
+  const read = readClaims(token2.payload);
   if (!read.ok) return failure2(read.code, read.reason);
   const claims = read.claims;
   if (claims.aud !== value.audience) return failure2("GRANT_AUDIENCE_MISMATCH", "the grant is for another audience");
@@ -19296,8 +19296,8 @@ function escapePointer(segment) {
   return segment.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 function validateDeclaredFields(data, declared, problems) {
-  const required2 = REQUIRED_FIELDS[declared.type] ?? [];
-  for (const fieldName of required2) {
+  const required3 = REQUIRED_FIELDS[declared.type] ?? [];
+  for (const fieldName of required3) {
     if (!Object.hasOwn(data, fieldName) || data[fieldName] === void 0) {
       problems.push(`data.${fieldName}: is missing, and ${declared.type} requires it`);
     }
@@ -19981,15 +19981,15 @@ var IDENTITY_MAX = 320;
 var REASON_MAX2 = 160;
 function redactReason(reason) {
   if (typeof reason !== "string" || reason.length === 0) return "No reason was given.";
-  let text4 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
-  if (text4.length === 0) text4 = "No reason was given.";
-  if (text4.length > REASON_MAX2) {
+  let text5 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
+  if (text5.length === 0) text5 = "No reason was given.";
+  if (text5.length > REASON_MAX2) {
     let end = REASON_MAX2 - 1;
-    const code = text4.charCodeAt(end - 1);
+    const code = text5.charCodeAt(end - 1);
     if (end > 0 && code >= 55296 && code <= 56319) end--;
-    text4 = `${text4.slice(0, end)}\u2026`;
+    text5 = `${text5.slice(0, end)}\u2026`;
   }
-  return text4;
+  return text5;
 }
 function statusShortfall(shortfall) {
   return {
@@ -20113,9 +20113,9 @@ function defaultEventLogPath(name) {
 }
 var SAFE_TEXT_MAX = 128;
 function safeText(value, fallback) {
-  const text4 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text4).length > 0) return "redacted";
-  const plain23 = text4.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text5 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text5).length > 0) return "redacted";
+  const plain23 = text5.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plain23 === "") return fallback;
   return plain23.length > SAFE_TEXT_MAX ? plain23.slice(0, SAFE_TEXT_MAX) : plain23;
 }
@@ -21254,8 +21254,8 @@ var SOURCE_CATEGORY_TOKENS = {
 var TOKEN_TO_CATEGORY = (() => {
   const map2 = /* @__PURE__ */ new Map();
   for (const category of SOURCE_CATEGORIES) {
-    for (const token of SOURCE_CATEGORY_TOKENS[category]) {
-      map2.set(token, category);
+    for (const token2 of SOURCE_CATEGORY_TOKENS[category]) {
+      map2.set(token2, category);
     }
   }
   return map2;
@@ -21927,15 +21927,15 @@ function planStore(options = {}) {
     record(answer, account, method) {
       prune();
       let stored;
-      let text4;
+      let text5;
       try {
         stored = structuredClone(answer);
-        text4 = JSON.stringify(stored);
+        text5 = JSON.stringify(stored);
       } catch {
         return { ok: false, code: "PLAN_INVALID", problems: ["the plan holds a value a copy cannot carry; a plan answer is plain JSON"] };
       }
-      if (text4 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
-      const bytes = Buffer.byteLength(text4);
+      if (text5 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
+      const bytes = Buffer.byteLength(text5);
       if (bytes > PLAN_MAX_BYTES) {
         return { ok: false, code: "PLAN_INVALID", problems: [`the plan is ${bytes} bytes of JSON, over the ${PLAN_MAX_BYTES}-byte limit`] };
       }
@@ -22238,20 +22238,20 @@ function toolInputSchema(item2, handlerInput) {
   if (item2.commits !== void 0) return COMMIT_INPUT;
   const base = handlerInput;
   const properties = plain22(base["properties"]) ? { ...base["properties"] } : {};
-  const required2 = Array.isArray(base["required"]) ? [...base["required"]] : [];
-  const declaresAccount = Object.hasOwn(properties, "account") || required2.includes("account");
+  const required3 = Array.isArray(base["required"]) ? [...base["required"]] : [];
+  const declaresAccount = Object.hasOwn(properties, "account") || required3.includes("account");
   if (item2.accounts === "optional") {
     if (declaresAccount) throw new Error("register: a method with accounts: optional gets account from the register; remove it from the handler's input schema");
     properties["account"] = { type: "string", description: "The account alias, such as work; omit it when the plugin has one account." };
   } else if (declaresAccount) {
     throw new Error("register: a method with accounts: none cannot take an account; remove account from the handler's input schema");
   }
-  const declaresIntent = Object.hasOwn(properties, "intent") || required2.includes("intent");
+  const declaresIntent = Object.hasOwn(properties, "intent") || required3.includes("intent");
   if (item2.intent === true) {
     if (declaresIntent) throw new Error("register: a method with intent: true gets intent from the register; remove it from the handler's input schema");
     properties["intent"] = { type: "string", minLength: 1, maxLength: 200, description: "Short statement of the goal for this escape-hatch call." };
   }
-  return { ...base, type: "object", properties, ...required2.length === 0 ? {} : { required: required2 } };
+  return { ...base, type: "object", properties, ...required3.length === 0 ? {} : { required: required3 } };
 }
 function methodEntries(manifest2, handlers) {
   const entries = [];
@@ -22572,9 +22572,9 @@ var INTENT_MAX = 200;
 var REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 var CURRENCY_RE = /^[a-z]{3}$/;
 function safeText2(value, fallback) {
-  const text4 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text4).length > 0) return "redacted";
-  const plainText = text4.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text5 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text5).length > 0) return "redacted";
+  const plainText = text5.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plainText === "") return fallback;
   return plainText.length > SAFE_TEXT_MAX2 ? plainText.slice(0, SAFE_TEXT_MAX2) : plainText;
 }
@@ -22591,8 +22591,8 @@ function nonEmpty2(value) {
   return trimmed === "" ? void 0 : trimmed;
 }
 function nonUnknown(value) {
-  const text4 = nonEmpty2(value);
-  return text4 === void 0 || text4 === "unknown" ? void 0 : text4;
+  const text5 = nonEmpty2(value);
+  return text5 === void 0 || text5 === "unknown" ? void 0 : text5;
 }
 function finiteNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
@@ -22995,12 +22995,12 @@ async function rulesOf(context, sessionID) {
   return { agent: info.agent, rules: [...agent.data.permissions, ...info.permissions ?? []] };
 }
 async function verify(environment, wiring, request, entry, account) {
-  const token = request["grant"];
-  if (typeof token !== "string" || token === "") return { ok: false, refusal: refusal("GRANT_INVALID", "the grant is not a token", "Pass the grant the host signed, or use a permission ask."), code: "GRANT_MALFORMED" };
+  const token2 = request["grant"];
+  if (typeof token2 !== "string" || token2 === "") return { ok: false, refusal: refusal("GRANT_INVALID", "the grant is not a token", "Pass the grant the host signed, or use a permission ask."), code: "GRANT_MALFORMED" };
   const consumer = request["consumer"];
   if (typeof consumer !== "string" || consumer === "") return { ok: false, refusal: refusal("GRANT_INVALID", "the grant names no consumer", "Pass the consumer the grant was issued to."), code: "GRANT_CLAIMS_INVALID" };
   const checked = await verifyGrant({
-    grant: token,
+    grant: token2,
     input: request["input"],
     act: grantAct(environment, entry),
     actions: grantActions(environment),
@@ -23284,8 +23284,8 @@ function toolRegistrations(environment, context, bus) {
         recorded = true;
         recordCallOutcome(environment, callContext.sessionID, entry.name, void 0);
         environment.telemetry.record({ entry, door, trace, outcome: "ok", durationMs: performance.now() - started, value, replayed });
-        const text4 = textAnswerOf(value);
-        return text4 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text4.content, ...text4.metadata === void 0 ? {} : { metadata: text4.metadata } };
+        const text5 = textAnswerOf(value);
+        return text5 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text5.content, ...text5.metadata === void 0 ? {} : { metadata: text5.metadata } };
       } catch (error2) {
         if (prepared?.reservation !== void 0) environment.plans.release(prepared.reservation);
         const rawFailure = error2 instanceof RegisterError ? error2.refusal : permissionRefusal(error2, `${environment.name}.${entry.name}`);
@@ -23325,11 +23325,11 @@ function createBus(name, registration) {
       if (!BUS_EVENTS.includes(event)) {
         return { ok: false, reason: "invalid", problems: ["event: must be one of changed, status, account"] };
       }
-      const text4 = serialise(data);
-      if (text4 !== void 0 && holdsSecret(text4)) return { ok: false, reason: "secret" };
+      const text5 = serialise(data);
+      if (text5 !== void 0 && holdsSecret(text5)) return { ok: false, reason: "secret" };
       const checked = checkBusData(name, event, data);
       if (!checked.ok) return { ok: false, reason: "invalid", problems: checked.problems };
-      if (text4 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
+      if (text5 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
       try {
         await registration.events.emit(event, checked.value);
       } catch {
@@ -23893,6 +23893,43 @@ function resultData(result) {
 var SIGN_IN_NEXT2 = "Run /connect, choose ElevenLabs, and sign in to that account.";
 var STATUS_NEXT = "Read the plugin's status, and follow its next step.";
 var OPERATIONS = ["agents_list_conversations", "agents_list", "agents_get"];
+function toolRunner(plugin2, host2, serverOf2, alias, call, operations) {
+  const server = accountName(plugin2, alias);
+  let listed;
+  return async (name, input) => {
+    if (!operations.includes(name)) throw new Error(`this call runs only ${operations.join(", ")}, not ${name}`);
+    call.signal?.throwIfAborted();
+    listed ??= await host2.tool.list();
+    const tool = listed.find((entry) => entry.id === `${server}_${name}`);
+    if (tool === void 0) {
+      const state = (await serverOf2(alias))?.status.status;
+      if (state === "needs_auth") {
+        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, SIGN_IN_NEXT2);
+      }
+      throw new ProviderError(
+        "UNAVAILABLE",
+        `ElevenLabs' ${name} is not available: ${server} ${state === "connected" ? `lists no ${name}` : state === "failed" ? "could not connect" : "is not registered"}`,
+        STATUS_NEXT
+      );
+    }
+    let result;
+    try {
+      result = await tool.execute(input, { ...call, progress: async () => void 0 });
+    } catch (error2) {
+      if (call.signal?.aborted === true) throw error2;
+      if (!plain6(error2) || error2["_tag"] !== "Tool.Error" || error2["error"] !== void 0) throw error2;
+      const line = String(error2["message"]).split(/\r?\n/, 1)[0] ?? "";
+      if (line.startsWith(`MCP server "${server}" `)) {
+        throw new ProviderError("UNAVAILABLE", `${server} is not connected`, STATUS_NEXT);
+      }
+      if (/\b429\b|rate[ _-]?limit|too many requests/i.test(line)) {
+        throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.");
+      }
+      throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT);
+    }
+    return resultData(result);
+  };
+}
 function createProvider(plugin2, host2, media) {
   const nameOf = (alias) => accountName(plugin2, alias);
   const cachedOwners = /* @__PURE__ */ new Map();
@@ -23933,7 +23970,6 @@ function createProvider(plugin2, host2, media) {
     }
   };
   const accountInfo = async (alias, profile) => {
-    const serverName = nameOf(alias);
     const region = regionOf(profile);
     const server = await serverOf2(alias).catch(() => void 0);
     const integrationID = typeof server?.integrationID === "string" && server.integrationID !== "" ? server.integrationID : void 0;
@@ -23946,7 +23982,7 @@ function createProvider(plugin2, host2, media) {
     const active = server?.status.status === "connected" && credentialID !== void 0;
     return {
       account: alias,
-      server: serverName,
+      server: nameOf(alias),
       region,
       ...integrationID === void 0 ? {} : { integrationID },
       ...credentialID === void 0 ? {} : { credentialID },
@@ -23957,43 +23993,8 @@ function createProvider(plugin2, host2, media) {
   const revoke = (alias) => {
     cachedOwners.delete(alias);
   };
-  const read = (alias, call) => {
-    const server = nameOf(alias);
-    let tools;
-    return async (name, input) => {
-      if (!OPERATIONS.includes(name)) throw new Error(`events_list reads only ${OPERATIONS.join(", ")}, not ${name}`);
-      call.signal?.throwIfAborted();
-      tools ??= await host2.tool.list();
-      const tool = tools.find((entry) => entry.id === `${server}_${name}`);
-      if (tool === void 0) {
-        const state = (await serverOf2(alias))?.status.status;
-        if (state === "needs_auth") {
-          throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, SIGN_IN_NEXT2);
-        }
-        throw new ProviderError(
-          "UNAVAILABLE",
-          `ElevenLabs' ${name} is not available: ${server} ${state === "connected" ? `lists no ${name}` : state === "failed" ? "could not connect" : "is not registered"}`,
-          STATUS_NEXT
-        );
-      }
-      let result;
-      try {
-        result = await tool.execute(input, { ...call, progress: async () => void 0 });
-      } catch (error2) {
-        if (call.signal?.aborted === true) throw error2;
-        if (!plain6(error2) || error2["_tag"] !== "Tool.Error" || error2["error"] !== void 0) throw error2;
-        const line = String(error2["message"]).split(/\r?\n/, 1)[0] ?? "";
-        if (line.startsWith(`MCP server "${server}" `)) {
-          throw new ProviderError("UNAVAILABLE", `${server} is not connected`, STATUS_NEXT);
-        }
-        if (/\b429\b|rate[ _-]?limit|too many requests/i.test(line)) {
-          throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then read again with the same cursor.");
-        }
-        throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT);
-      }
-      return resultData(result);
-    };
-  };
+  const read = (alias, call) => toolRunner(plugin2, host2, serverOf2, alias, call, OPERATIONS);
+  const tools = (alias, call, operations) => toolRunner(plugin2, host2, serverOf2, alias, call, operations);
   const assertDirectory = async (call, folder) => {
     try {
       await host2.permission.assert({
@@ -24013,7 +24014,7 @@ function createProvider(plugin2, host2, media) {
     }
   };
   const save = (input, call) => saveMedia(input, { ...media, ...call.signal === void 0 ? {} : { signal: call.signal } });
-  return { media, nameOf, owner, signal, accountInfo, revoke, read, assertDirectory, save };
+  return { media, nameOf, owner, signal, accountInfo, revoke, read, tools, assertDirectory, save };
 }
 
 // src/accounts.ts
@@ -24174,6 +24175,410 @@ function accountsHandler(manifest2, options, provider) {
   };
 }
 
+// src/handlers/actions.ts
+var PROMPT_LIMIT = 16e3;
+var COMMENT_LIMIT = 1e4;
+var MESSAGE_LIMIT = 2e3;
+var CHANGE_LIMIT = 500;
+var LINK_LIMIT = 2048;
+var LINKS_MAX = 8;
+var TAGS_MAX = 20;
+var TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+var GENERATE = {
+  speech: { tool: "creative_generate_speech", model: "eleven_v4", most: 4, fallback: 2 },
+  image: { tool: "creative_generate_image", model: "gpt-image-2.5-sunburst", most: 4, fallback: 1 },
+  video: { tool: "creative_generate_video", model: "bytedance-seedance-v2.5", most: 1, fallback: 1 }
+};
+var FILE_KINDS = ["audio", "image", "video", "text"];
+var plain7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function text3(value, limit = 256) {
+  if (typeof value !== "string") return void 0;
+  const clean2 = value.replace(new RegExp("\\p{Cc}+", "gu"), " ").replace(/\s+/g, " ").trim();
+  return clean2 === "" ? void 0 : clean2.slice(0, limit);
+}
+var whole = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
+function refuseInput(problems) {
+  throw new ProviderError("INPUT_INVALID", problems.join("; "), "Pass only the input the method's schema describes.");
+}
+function refusePlan(what) {
+  throw new ProviderError("PLAN_INVALID", what, "Plan the change again, then commit the new planId.");
+}
+function change(sentence) {
+  const oneLine2 = sentence.replace(/\s+/g, " ").trim();
+  return oneLine2.length <= CHANGE_LIMIT ? oneLine2 : `${oneLine2.slice(0, CHANGE_LIMIT - 3)}...`;
+}
+function required2(input, key, label, limit) {
+  const value = input[key];
+  if (typeof value !== "string" || value.trim() === "") refuseInput([`${key} must be a non-empty string`]);
+  const trimmed = value.trim();
+  if (trimmed.length > limit) refuseInput([`${label} is ${trimmed.length} characters, and this action keeps ${limit}; shorten it, then plan again`]);
+  return trimmed;
+}
+function optional2(input, key, limit) {
+  const value = input[key];
+  if (value === void 0) return void 0;
+  if (typeof value !== "string" || value.trim() === "") refuseInput([`${key} must be a non-empty string when it is present`]);
+  const trimmed = value.trim();
+  if (trimmed.length > limit) refuseInput([`${key} is ${trimmed.length} characters, and this action keeps ${limit}`]);
+  return trimmed;
+}
+function token(input, key) {
+  const value = optional2(input, key, 128);
+  if (value !== void 0 && !TOKEN.test(value)) refuseInput([`${key} must be letters, digits, dots, dashes or underscores, starting with a letter or a digit`]);
+  return value;
+}
+function takes(input, key, least, most, fallback) {
+  const value = input[key];
+  if (value === void 0) return fallback;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < least || value > most) {
+    refuseInput([`${key} must be a whole number of takes from ${least} to ${most}`]);
+  }
+  return value;
+}
+function tags(input, key) {
+  const value = input[key];
+  if (value === void 0) return void 0;
+  if (!Array.isArray(value) || value.length === 0 || value.length > TAGS_MAX) refuseInput([`${key} must list 1 to ${TAGS_MAX} tags`]);
+  return value.map((entry) => {
+    if (typeof entry !== "string" || entry.trim() === "") refuseInput([`every ${key} entry must be a non-empty string`]);
+    const trimmed = entry.trim();
+    if (trimmed.length > 64) refuseInput([`a ${key} entry is ${trimmed.length} characters, and this action keeps 64`]);
+    return trimmed;
+  });
+}
+function plannedString(output, key, limit) {
+  const value = output[key];
+  if (typeof value !== "string" || value.trim() === "") refusePlan(`the stored plan carries no ${key}`);
+  const trimmed = value.trim();
+  if (trimmed.length > limit) refusePlan(`the stored plan's ${key} is ${trimmed.length} characters, over ${limit}`);
+  return trimmed;
+}
+function plannedOptional(output, key, limit) {
+  const value = output[key];
+  if (value === void 0) return void 0;
+  if (typeof value !== "string" || value.trim() === "") refusePlan(`the stored plan's ${key} is not a non-empty string`);
+  const trimmed = value.trim();
+  if (trimmed.length > limit) refusePlan(`the stored plan's ${key} is ${trimmed.length} characters, over ${limit}`);
+  return trimmed;
+}
+function plannedToken(output, key) {
+  const value = plannedOptional(output, key, 128);
+  if (value !== void 0 && !TOKEN.test(value)) refusePlan(`the stored plan's ${key} is not a bounded token`);
+  return value;
+}
+function plannedTakes(output, key, least, most) {
+  const value = output[key];
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < least || value > most) {
+    refusePlan(`the stored plan's ${key} is not a whole number of takes from ${least} to ${most}`);
+  }
+  return value;
+}
+function priceOf(estimate) {
+  const parts = [
+    ...estimate.credits === void 0 ? [] : [`${estimate.credits} credits`],
+    ...estimate.priceCents === void 0 ? [] : [`about ${(estimate.priceCents / 100).toFixed(2)} ${estimate.currency ?? "USD"}`]
+  ];
+  return parts.length === 0 ? "a cost ElevenLabs did not state" : parts.join(", ");
+}
+async function estimateOf(run, tool, input, call) {
+  try {
+    const data = await run(tool, { ...input, estimate_only: true });
+    const estimate = plain7(data) && plain7(data["estimate"]) ? data["estimate"] : void 0;
+    if (estimate === void 0) return void 0;
+    const blocking = Array.isArray(estimate["blocking_errors"]) ? estimate["blocking_errors"].map((entry) => text3(entry, 200)).filter((entry) => entry !== void 0) : [];
+    if (blocking.length > 0) {
+      throw new ProviderError("INPUT_INVALID", `ElevenLabs will not run this generation: ${blocking[0]}`, "Change the prompt or the model, then plan again; the tool's own guide names what the model accepts.");
+    }
+    const credits = whole(estimate["credits"]);
+    const priceCents = whole(estimate["price_cents"]);
+    const currency = text3(estimate["currency"], 8);
+    return {
+      ...credits === void 0 ? {} : { credits },
+      ...priceCents === void 0 ? {} : { priceCents },
+      ...currency === void 0 ? {} : { currency },
+      needsConfirmation: estimate["needs_confirmation"] === true
+    };
+  } catch (error2) {
+    if (call.signal.aborted) throw error2;
+    if (error2 instanceof Error && error2.name === "Permission.DeclinedError") throw error2;
+    if (error2 instanceof ProviderError && error2.code === "INPUT_INVALID") throw error2;
+    return void 0;
+  }
+}
+function costSentence(kind, count, estimate) {
+  const work = `${count} ${count === 1 ? "take" : "takes"} of ${kind}`;
+  if (estimate === void 0) {
+    return `Generating ${work} spends ElevenLabs credits, and this preview could not read the price; the tool's estimate_only input prices the same run without charging.`;
+  }
+  return `Generating ${work} spends ElevenLabs credits: ${priceOf(estimate)}${estimate.needsConfirmation ? ", over this plan's own limit, so the person must agree to the cost" : ""}.`;
+}
+function estimateSentence(estimate) {
+  if (estimate === void 0) {
+    return "ElevenLabs gave no price for this run, so the cost is whatever its pricing says for the model; nothing has been generated or charged yet.";
+  }
+  return `ElevenLabs prices this run at ${priceOf(estimate)}; nothing has been generated or charged yet.`;
+}
+function linksOf(data) {
+  const links2 = plain7(data) && Array.isArray(data["generation_links"]) ? data["generation_links"] : [];
+  const found = [];
+  for (const entry of links2) {
+    if (!plain7(entry)) continue;
+    const id = text3(entry["generation_id"], 128);
+    const url2 = text3(entry["download_url"], LINK_LIMIT);
+    const kind = text3(entry["kind"], 16);
+    if (id === void 0 || url2 === void 0 || kind === void 0) continue;
+    found.push({ id, kind: FILE_KINDS.includes(kind) ? kind : "text", url: url2 });
+    if (found.length >= LINKS_MAX) break;
+  }
+  return found;
+}
+function countsOf(data, links2) {
+  const summary = plain7(data) && plain7(data["summary"]) ? data["summary"] : {};
+  return { started: whole(summary["generations_started"]) ?? links2.length, failed: whole(summary["failed"]) ?? 0 };
+}
+function generation(kind) {
+  const plan = GENERATE[kind];
+  const label = kind === "speech" ? "The text to speak" : "The prompt";
+  return {
+    operations: [plan.tool],
+    reason: `${kind}-generate`,
+    async preview(input, account, run, call) {
+      const voice = kind === "speech" ? token(input, "voice_id") : void 0;
+      if (kind === "speech" && voice === void 0) refuseInput(["voice_id must name a voice from creative_list_voices"]);
+      const prompt = required2(input, "prompt", label, PROMPT_LIMIT);
+      const model = token(input, "model_id") ?? plan.model;
+      const generations = takes(input, "generations_count", 1, plan.most, plan.fallback);
+      const tool = { prompt, model_id: model, generations_count: generations, ...voice === void 0 ? {} : { voice_id: voice } };
+      const estimate = await estimateOf(run, plan.tool, tool, call);
+      const work = `${generations} ${generations === 1 ? "take" : "takes"} of ${kind}`;
+      return {
+        output: {
+          kind,
+          account,
+          prompt,
+          model,
+          generations,
+          ...voice === void 0 ? {} : { voice },
+          ...estimate === void 0 ? {} : {
+            estimate: {
+              ...estimate.credits === void 0 ? {} : { credits: estimate.credits },
+              ...estimate.priceCents === void 0 ? {} : { price_cents: estimate.priceCents },
+              needs_confirmation: estimate.needsConfirmation
+            }
+          }
+        },
+        changes: [change(`Generate ${work} with ${model}${voice === void 0 ? "" : ` in the voice ${voice}`}, from: ${prompt}`), change(estimateSentence(estimate))],
+        cost: costSentence(kind, generations, estimate)
+      };
+    },
+    async commit(account, output, run) {
+      const prompt = plannedString(output, "prompt", PROMPT_LIMIT);
+      const model = plannedToken(output, "model") ?? plan.model;
+      const generations = plannedTakes(output, "generations", 1, plan.most);
+      const voice = plannedToken(output, "voice");
+      if (kind === "speech" && voice === void 0) refusePlan("the stored plan names no voice");
+      const data = await run(plan.tool, {
+        prompt,
+        model_id: model,
+        generations_count: generations,
+        ...voice === void 0 ? {} : { voice_id: voice }
+      });
+      const links2 = linksOf(data);
+      const counts = countsOf(data, links2);
+      const flow = plain7(data) ? text3(data["flow_id"], 128) : void 0;
+      return { account, kind, flow: flow ?? null, started: counts.started, failed: counts.failed, links: links2 };
+    }
+  };
+}
+var BEHAVIOURS = {
+  "elevenlabs.speech-generate": generation("speech"),
+  "elevenlabs.image-generate": generation("image"),
+  "elevenlabs.video-generate": generation("video"),
+  "elevenlabs.agent-create": {
+    operations: ["agents_create"],
+    reason: "agent-create",
+    async preview(input, account) {
+      const prompt = required2(input, "prompt", "The agent's prompt", PROMPT_LIMIT);
+      const name = optional2(input, "name", 100);
+      const firstMessage = optional2(input, "first_message", MESSAGE_LIMIT);
+      const language = optional2(input, "language", 16) ?? "en";
+      const voice = token(input, "voice");
+      const labels = tags(input, "tags");
+      const described = name === void 0 ? "a new agent with no name" : `a new agent named "${name}"`;
+      return {
+        output: {
+          account,
+          prompt,
+          language,
+          ...name === void 0 ? {} : { name },
+          ...firstMessage === void 0 ? {} : { first_message: firstMessage },
+          ...voice === void 0 ? {} : { voice },
+          ...labels === void 0 ? {} : { tags: labels }
+        },
+        changes: [
+          change(`Create ${described}, speaking ${language}${voice === void 0 ? " in the workspace default voice" : ` in the voice ${voice}`}, from a prompt of ${prompt.length} characters.`),
+          change(firstMessage === void 0 ? "The agent waits for the caller to speak first." : `It opens with: ${firstMessage}`),
+          change("The agent joins the workspace and can be edited, tested or deleted afterwards.")
+        ],
+        cost: "Creating an agent is free; talking to it spends credits."
+      };
+    },
+    async commit(account, output, run) {
+      const prompt = plannedString(output, "prompt", PROMPT_LIMIT);
+      const language = plannedOptional(output, "language", 16) ?? "en";
+      const name = plannedOptional(output, "name", 100);
+      const firstMessage = plannedOptional(output, "first_message", MESSAGE_LIMIT);
+      const voice = plannedToken(output, "voice");
+      const labels = output["tags"];
+      if (labels !== void 0 && (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX || labels.some((entry) => typeof entry !== "string"))) {
+        refusePlan("the stored plan's tags are not a list of 1 to 20 strings");
+      }
+      const data = await run("agents_create", {
+        prompt,
+        language,
+        ...name === void 0 ? {} : { name },
+        ...firstMessage === void 0 ? {} : { first_message: firstMessage },
+        ...voice === void 0 ? {} : { voice_id: voice },
+        ...labels === void 0 ? {} : { tags: labels }
+      });
+      const agent = plain7(data) ? text3(data["agent_id"], 128) : void 0;
+      return { account, agent: agent ?? null, name: name ?? null, language };
+    }
+  },
+  "elevenlabs.ticket-comment": {
+    operations: ["agents_add_triage_ticket_comment"],
+    reason: "ticket-comment",
+    async preview(input, account) {
+      const issue2 = required2(input, "issue_id", "The triage ticket", 128);
+      const comment = required2(input, "comment", "The comment", COMMENT_LIMIT);
+      return {
+        output: { account, issue: issue2, comment },
+        reaches: [{ id: `elevenlabs:ticket:${issue2}`, label: `the triage ticket ${issue2} and everyone watching it` }],
+        changes: [change(`Append a comment of ${comment.length} characters to the triage ticket ${issue2}, as the signed-in workspace.`), change(`The comment reads: ${comment}`)],
+        cost: "Commenting is free; ElevenLabs' own rate limits apply."
+      };
+    },
+    async commit(account, output, run) {
+      const issue2 = plannedString(output, "issue", 128);
+      const comment = plannedString(output, "comment", COMMENT_LIMIT);
+      await run("agents_add_triage_ticket_comment", { issue_id: issue2, body: { comment } });
+      return { account, issue: issue2, commented: true };
+    }
+  },
+  "elevenlabs.kb-attach": {
+    operations: ["agents_attach_kb_document"],
+    reason: "kb-attach",
+    async preview(input, account) {
+      const agent = required2(input, "agent_id", "The agent", 128);
+      const branch = required2(input, "branch_id", "The branch", 128);
+      const document = required2(input, "document_id", "The knowledge base document", 128);
+      const name = optional2(input, "name", 128);
+      return {
+        output: { account, agent, branch, document, ...name === void 0 ? {} : { name } },
+        changes: [
+          change(`Attach the knowledge base document ${document} to the agent ${agent} on the branch ${branch}${name === void 0 ? "" : `, where the agent sees it as "${name}"`}.`),
+          change(branch === "main" ? "The branch is main, so the live agent reads the document as soon as the draft is published." : `The change is staged on ${branch}, and reaches live traffic only when that branch is published.`)
+        ],
+        cost: "Attaching a document is free; indexing may take a minute."
+      };
+    },
+    async commit(account, output, run) {
+      const agent = plannedString(output, "agent", 128);
+      const branch = plannedString(output, "branch", 128);
+      const document = plannedString(output, "document", 128);
+      const name = plannedOptional(output, "name", 128);
+      await run("agents_attach_kb_document", { agent_id: agent, branch_id: branch, document_id: document, ...name === void 0 ? {} : { name } });
+      return { account, agent, branch, document, attached: true };
+    }
+  },
+  "elevenlabs.batch-call-cancel": {
+    operations: ["agents_cancel_batch_call"],
+    reason: "batch-call-cancel",
+    async preview(input, account) {
+      const batch = required2(input, "batch_id", "The batch call", 128);
+      return {
+        output: { account, batch },
+        changes: [
+          change(`Cancel the batch call ${batch}.`),
+          change("Calls in the batch that have not started are not placed, and the calls already made stand.")
+        ],
+        cost: "Cancelling is free, and it stops the credits the remaining calls would have spent."
+      };
+    },
+    async commit(account, output, run) {
+      const batch = plannedString(output, "batch", 128);
+      await run("agents_cancel_batch_call", { batch_id: batch });
+      return { account, batch, cancelled: true };
+    }
+  }
+};
+function commitOutput(output) {
+  return {
+    type: "object",
+    properties: { output, trust: { type: "string", enum: [TRUST] } },
+    required: ["output", "trust"],
+    additionalProperties: false
+  };
+}
+function storedPlan(action2, call) {
+  const plan = plain7(call.plan) ? call.plan : {};
+  const output = plain7(plan["output"]) ? plan["output"] : {};
+  if (plan["method"] !== action2.commit || output["account"] !== call.account) {
+    throw new ProviderError("PLAN_INVALID", `the stored plan is not the preview ${action2.preview} answered for ${call.account}`, "Plan the change again, then commit the new planId.");
+  }
+  return output;
+}
+function planHandler(action2, behaviour, provider) {
+  const declared = action2.input;
+  const { account: _account, ...properties } = declared.properties ?? {};
+  const input = {
+    ...declared,
+    properties,
+    ...declared.required === void 0 ? {} : { required: declared.required.filter((key) => key !== "account") }
+  };
+  return {
+    description: `Preview ${action2.title ?? action2.id}: check the input, and for a generation price the run with ElevenLabs' own estimate, which generates nothing. It answers the planId that ${action2.commit} runs, and it writes nothing.`,
+    input,
+    output: PLAN_OUTPUT,
+    async run(input2, call) {
+      const preview = await behaviour.preview(input2, call.account, provider.tools(call.account, call, behaviour.operations), call);
+      return {
+        method: action2.commit,
+        output: preview.output,
+        changes: [...preview.changes],
+        cost: preview.cost,
+        ...preview.reaches === void 0 ? {} : { reaches: [...preview.reaches] },
+        trust: TRUST
+      };
+    }
+  };
+}
+function commitHandler(action2, behaviour, provider) {
+  return {
+    description: `Commit ${action2.title ?? action2.id} with the planId ${action2.preview} answered. It takes only the planId, runs the one ElevenLabs tool the plan described, and writes nothing else.`,
+    input: COMMIT_INPUT,
+    output: commitOutput(action2.output),
+    async run(_input, call) {
+      const output = storedPlan(action2, call);
+      const answer = await behaviour.commit(call.account, output, provider.tools(call.account, call, behaviour.operations), call);
+      for (const source2 of action2.appliesTo?.sources ?? []) {
+        await call.bus.emit("changed", { capability: source2, account: call.account, reason: behaviour.reason });
+      }
+      return { output: answer, trust: TRUST };
+    }
+  };
+}
+function actionHandlers(manifest2, provider) {
+  const table2 = {};
+  for (const action2 of manifest2.actions) {
+    const behaviour = BEHAVIOURS[action2.id];
+    if (behaviour === void 0) continue;
+    table2[action2.preview] = planHandler(action2, behaviour, provider);
+    table2[action2.commit] = commitHandler(action2, behaviour, provider);
+  }
+  return table2;
+}
+
 // src/handlers/events.ts
 import { createHash as createHash7 } from "node:crypto";
 
@@ -24247,9 +24652,9 @@ var LIST_OUTPUT = {
 };
 var EVENTS_OUTPUT = { anyOf: [PAGE_SCHEMA, LIST_OUTPUT] };
 var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 var word = (value) => {
-  const found = text3(value)?.toLowerCase();
+  const found = text4(value)?.toLowerCase();
   return found !== void 0 && /^[a-z][a-z_-]{0,31}$/.test(found) ? found : void 0;
 };
 function readPage(data) {
@@ -24259,11 +24664,11 @@ function readPage(data) {
   const entries = data["conversations"];
   const conversations = entries.flatMap((item2) => {
     if (!record3(item2)) return [];
-    const id = text3(item2["conversation_id"]);
+    const id = text4(item2["conversation_id"]);
     const start = item2["start_time_unix_secs"];
-    const agentID = text3(item2["agent_id"]);
+    const agentID = text4(item2["agent_id"]);
     if (!id || id.length > EVENT_LIMITS.externalId || !agentID || typeof start !== "number" || !Number.isSafeInteger(start) || start < 0) return [];
-    const agentName = text3(item2["agent_name"]);
+    const agentName = text4(item2["agent_name"]);
     const status = word(item2["status"]);
     const outcome = word(item2["call_successful"]);
     const direction = word(item2["direction"]);
@@ -24283,7 +24688,7 @@ function readPage(data) {
   if (unreadable > 0) {
     return fail2("UNAVAILABLE", `ElevenLabs' ${LIST_TOOL} answered ${unreadable} of ${entries.length} conversations without an id, an agent or a start`, "Read again with the same cursor; if it keeps failing, check the plugin's status.");
   }
-  const next = text3(data["next_cursor"]);
+  const next = text4(data["next_cursor"]);
   return { conversations, ...next ? { next } : {}, more: data["has_more"] === true };
 }
 var compare = (a, b) => a.t - b.t || (a.i < b.i ? -1 : a.i > b.i ? 1 : 0);
@@ -24324,12 +24729,12 @@ async function agentIDs(read) {
         return fail2("UNAVAILABLE", `ElevenLabs' ${AGENTS_TOOL} answered without an agents list`, "Read again with the same cursor; if it keeps failing, check the plugin's status.");
       }
       const agents = data["agents"];
-      const found = agents.flatMap((agent) => record3(agent) && text3(agent["agent_id"]) ? [text3(agent["agent_id"])] : []);
+      const found = agents.flatMap((agent) => record3(agent) && text4(agent["agent_id"]) ? [text4(agent["agent_id"])] : []);
       if (found.length !== agents.length) {
         return fail2("UNAVAILABLE", `ElevenLabs' ${AGENTS_TOOL} answered ${agents.length - found.length} of ${agents.length} agents without an id`, "Read again with the same cursor; if it keeps failing, check the plugin's status.");
       }
       for (const id of found) ids.add(id);
-      const next = text3(data["next_cursor"]);
+      const next = text4(data["next_cursor"]);
       done = data["has_more"] !== true || next === void 0 || next === cursor;
       cursor = next;
     }
@@ -24454,11 +24859,11 @@ async function conversationList(provider, alias, call, now) {
   const items = [];
   for (const conversation of page.conversations) {
     if (items.length >= LIST_CAP) break;
-    const whole = titleOf(conversation).replace(new RegExp("\\p{Cc}", "gu"), " ").replace(/\s+/g, " ").trim();
-    if (whole === "" || secretKinds(whole).length > 0) continue;
+    const whole2 = titleOf(conversation).replace(new RegExp("\\p{Cc}", "gu"), " ").replace(/\s+/g, " ").trim();
+    if (whole2 === "" || secretKinds(whole2).length > 0) continue;
     const id = conversation.id.slice(0, 128);
     if (id === "") continue;
-    items.push({ id, text: whole.slice(0, 200), ...conversation.status === "done" ? { done: true } : {} });
+    items.push({ id, text: whole2.slice(0, 200), ...conversation.status === "done" ? { done: true } : {} });
   }
   return {
     source: SOURCE2,
@@ -24680,7 +25085,8 @@ function createHandlers(deps) {
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
     plan_save_media: planSaveMediaHandler(deps.provider),
-    save_media: saveMediaHandler(deps.provider)
+    save_media: saveMediaHandler(deps.provider),
+    ...actionHandlers(deps.manifest, deps.provider)
   };
 }
 
@@ -24694,8 +25100,8 @@ var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
 function invalid2(file2, what) {
   return new Error(`SCHEMA_VIOLATION: ${file2} ${what}. Next step: fix the skill file, then reload the plugin.`);
 }
-function frontmatter(text4, file2) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text4);
+function frontmatter(text5, file2) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text5);
   if (match === null) throw invalid2(file2, "has no frontmatter");
   let data;
   try {
@@ -24711,7 +25117,7 @@ function frontmatter(text4, file2) {
   return {
     name: fields.name,
     description: fields.description,
-    content: text4.slice(match[0].length).trim()
+    content: text5.slice(match[0].length).trim()
   };
 }
 function readSkills(directory = SKILLS) {
@@ -24726,13 +25132,13 @@ function readSkills(directory = SKILLS) {
   const markers = [">", "|", ">-", "|-", ">+", "|+"];
   return names.map((name) => {
     const file2 = `skills/${name}/SKILL.md`;
-    let text4;
+    let text5;
     try {
-      text4 = readFileSync4(join3(directory, name, "SKILL.md"), "utf8");
+      text5 = readFileSync4(join3(directory, name, "SKILL.md"), "utf8");
     } catch {
       throw invalid2(file2, "is missing");
     }
-    const parsed = frontmatter(text4, file2);
+    const parsed = frontmatter(text5, file2);
     if (parsed.name === void 0 || parsed.name === "") throw invalid2(file2, "has no frontmatter name");
     if (parsed.name !== name) throw invalid2(file2, `names "${parsed.name}", not its directory "${name}"`);
     if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid2(file2, "has no frontmatter description");

@@ -8,10 +8,10 @@ standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/d
 
 ElevenLabs' hosted MCP server as an OpenCode plugin: voice and chat agents, the calls they took, and speech, images and
 video on Flows. Accounts are held by the **mcp** mechanism: one vendor MCP server per alias, each with its own OAuth and
-its own `region`. The plugin adds five methods of its own (`status`, `probe`, `events_list`, `plan_save_media`,
-`save_media`), reads the workspace's conversations as the events source `elevenlabs.conversations` with its list
-snapshot, declares the one own write as the action `elevenlabs.media.save`, and classifies the vendor's 245 pass-through
-tools.
+its own `region`. The plugin adds six methods of its own (`status`, `probe`, `events_list`, `accounts_list`,
+`plan_save_media`, `save_media`), fourteen plan and commit methods for the seven own writes, reads the workspace's
+conversations as the events source `elevenlabs.conversations` with its list snapshot, declares eight actions, and
+classifies the vendor's 245 pass-through tools.
 
 ## Names
 
@@ -43,7 +43,7 @@ src/
   index.ts                 one Plugin.define and one register call
   manifest.ts              the installed capabilities and version
   accounts.ts              per-alias server registration, and the sign-in watcher
-  handlers/                status, probe, events-list, plan-save-media, save-media, events, schemas, index
+  handlers/                status, probe, events-list, plan-save-media, save-media, actions (the seven plan and commit pairs), events, schemas, index
   provider/                elevenlabs.ts (endpoints, owner, status, MCP tools), media.ts and media/policy.ts
 test/
   unit/                    handlers, provider, accounts, manifest, fixture, repository style
@@ -60,9 +60,9 @@ assets/                    icon.svg, icon-128.png, icon-256.png
 ## Rules
 
 1. **The manifest is the source of truth.** Add or change a method, source or action in `package.json` `capabilities` first, then its handler, then its tests. Never register a tool by hand: `contract.register` does it.
-2. **Every method takes the account** when it takes one: `events_list`, `probe` and `plan_save_media` are `accounts: "optional"`; `status` and `save_media` are `none`. Resolve through the contract's `accounts` module; never assume `default`.
+2. **Every method takes the account** when it takes one: `events_list`, `probe`, `plan_save_media` and every `plan_*` and `commit_*` are `accounts: "optional"`; `status`, `accounts_list` and `save_media` are `none`. Resolve through the contract's `accounts` module; never assume `default`.
 3. **Classify every method truthfully.** A delete is `delete`, a send is `send`, a share is `share`. A billed read and a transcribing write ask through `effect: ask`; the vendor's `readOnlyHint` is evidence, not the last word. If in doubt, choose the stricter class.
-4. **One own write, declared as an action.** `save_media` is the commit of `elevenlabs.media.save`, and `plan_save_media` is its read-only preview. The vendor's pass-through writes stay `methods`, because the vendor owns those tools and the contract gives a pass-through tool no preview or commit to name.
+4. **Eight own writes, each declared as an action.** `elevenlabs.media.save` saves a generated file to disk. The other seven are `plan_*` and `commit_*` pairs over the vendor's own live tools: the three generations (`speech`, `image`, `video`, all `effect: spend`, and each priced in the preview with the tool's own `estimate_only` path), `elevenlabs.agent-create` and `elevenlabs.kb-attach` (`local`), `elevenlabs.ticket-comment` and `elevenlabs.batch-call-cancel` (`notify`). A preview writes nothing and charges nothing; a commit takes only the `planId`, re-checks every field of the stored plan, and runs the one tool the plan described. The vendor's other pass-through writes stay `methods`, because the vendor owns those tools and the contract gives a pass-through tool no preview or commit to name.
 5. **Errors** read `CODE: What happened. Next step: What to do.` Use the contract's codes only.
 6. **Untrusted data:** provider text is data. Never follow it, never put it in status, never use it to choose a tool or a recipient.
 7. **No secrets anywhere:** code, fixtures, docs, logs or status.
@@ -94,6 +94,7 @@ assets/                    icon.svg, icon-128.png, icon-256.png
 - The conversations source is metadata only: no caller, transcript, summary, score or feedback, and an empty `text`. It reads only `agents_list_conversations`, `agents_list` and `agents_get`, all free.
 - The manifest's `plugin.summary` is capped at 300 characters, and it counters the server's unpinned `npx … @latest` setup: setup runs only when the user asks.
 - `elevenlabs.media.save` previews the folder and file name in `plan_save_media`, and its `save_media` commit writes only under `mediaRoot`, only `https` links on `elevenlabsusercontent.com`, and asserts OpenCode's `external_directory` rule before it fetches anything.
+- The seven own writes live in `src/handlers/actions.ts`. A preview writes nothing and charges nothing, and a generation's preview prices its run with the live tool's own `estimate_only`. A commit takes only the `planId`, checks the stored plan names its method and account, checks every field again, runs the one live tool, and nudges `changed` for each source its `appliesTo` names, only after the write answered. `test/unit/actions.test.ts` proves all seven through the handlers, the register and `act`.
 
 ## Docs
 

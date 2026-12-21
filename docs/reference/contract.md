@@ -1,9 +1,11 @@
 # Contract
 
 This repository holds the OpenCode plugin for ElevenLabs' hosted MCP server and nothing else: the manifest, the
-classification of the vendor's 245 tools, five methods of the plugin's own, the media save action, the conversations
-source and its list snapshot, its skills and the committed bundle. `plan_save_media` and `save_media` are one action:
-the read preview, then the export commit, both listed in `capabilities.actions`. The five lines below say where that work ends.
+classification of the vendor's 245 tools, six methods of the plugin's own, the fourteen plan and commit rows of the eight
+actions, the conversations source and its list snapshot, its skills and the committed bundle. The actions are pairs: a
+read preview, then a commit, both listed in `capabilities.actions`. `elevenlabs.media.save` saves a generated file to
+disk; the seven own writes over the vendor's live tools are the three generations (`spend`), the agent and knowledge base
+writes (`local`) and the ticket comment and batch cancel (`notify`). The five lines below say where that work ends.
 
 ## For
 
