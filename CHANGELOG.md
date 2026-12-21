@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin assertions in
+  `test/unit/docs.test.ts` and `test/unit/lockfile.test.ts` accept a prerelease suffix, so a tag such as
+  `v0.0.0-beta` matches beside a plain `v1.2.3`.
+
 ## 0.0.13 (2026-12-21)
 
 - **Seven new preview-then-commit actions,** each a planning read and a commit over one of ElevenLabs' own live MCP
@@ -22,9 +28,6 @@
   and a valid grant with #40's four refusals.
 - `test/unit/docs.test.ts` reads the committed bundle without racing `bundle.test.ts`, which deletes `dist/` while it
   builds.
-- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin assertions in
-  `test/unit/docs.test.ts` and `test/unit/lockfile.test.ts` accept a prerelease suffix, so a tag such as
-  `v0.0.0-beta` matches beside a plain `v1.2.3`.
 
 ## 0.0.12 (2026-12-20)
 
