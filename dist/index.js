@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0-beta.3. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29141,6 +29141,8 @@ function resultData(result) {
 }
 var signInNext2 = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`;
 var STATUS_NEXT = "Read the plugin's status, and follow its next step.";
+var AUTH_ERROR = /\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[ _-]?code)?|code)(?:[ \t]*[:=][ \t]*|[ \t]+)401(?![0-9A-Za-z_-]|:\d)|(?:^|[\s([{"'])401(?:[ \t]*:(?!\d)|$|[)\]}"';!?]|[.,](?!\d)|[ \t]+(?:unauthori[sz]ed|unauthenticated|auth|invalid|expired|missing|sign|error|denied))|\bunauthori[sz]ed\b|\bunauthenticated\b|\binvalid_token\b|\bneeds?[ _-]+auth\b|\bneeds?[ _-]+sign[ _-]?in\b|\bsign[ _-]?in[ _-]+required\b/i;
+var RATE_LIMIT_ERROR = /\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[ _-]?code)?|code)(?:[ \t]*[:=][ \t]*|[ \t]+)429(?![0-9A-Za-z_-]|:\d)|(?:^|[\s([{"'])429(?:[ \t]*:(?!\d)|$|[)\]}"';!?]|[.,](?!\d)|[ \t]+(?:too[ \t]+many|rate[ _-]?limit|slow[ \t]+down|retry|quota|throttl|error))|\brate[ _-]?limit|\btoo[ \t]+many[ \t]+requests\b/i;
 var OPERATIONS = ["agents_list_conversations", "agents_list", "agents_get"];
 function permissionRefusalOf(error2) {
   if (!plain9(error2)) return void 0;
@@ -29186,11 +29188,15 @@ function toolRunner(plugin2, host2, mcpAllowance, serverOf2, alias, call, operat
         throw new ProviderError("PERMISSION_DENIED", `ElevenLabs' ${name} was refused by the host's permission rules: ${permission}`, "Tell the person it was not done; do not work around the refusal.");
       }
       if (!plain9(error2) || error2["_tag"] !== "Tool.Error" || error2["error"] !== void 0) throw error2;
-      const line = String(error2["message"]).split(/\r?\n/, 1)[0] ?? "";
-      if (line.startsWith(`MCP server "${server}" `)) {
+      const rawLine = String(error2["message"] ?? "").split(/\r?\n/, 1)[0] ?? "";
+      if (rawLine.startsWith(`MCP server "${server}" `)) {
         throw new ProviderError("UNAVAILABLE", `${server} is not connected`, STATUS_NEXT);
       }
-      if (/\b429\b|rate[ _-]?limit|too many requests/i.test(line)) {
+      const line = redactReason(rawLine);
+      if (AUTH_ERROR.test(rawLine)) {
+        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext2(server));
+      }
+      if (RATE_LIMIT_ERROR.test(rawLine)) {
         throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.");
       }
       throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT);

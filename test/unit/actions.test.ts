@@ -568,6 +568,31 @@ describe("the changed nudge", () => {
     expect((await refusalOf(() => table.commit_ticket_comment!.run({ planId: "plan_test" }, commitWith(plan, "work", bus)))).code).toBe("UNAVAILABLE")
     expect(events).toEqual([])
   })
+
+  test("preserves NEEDS_SIGN_IN on a mutating commit when the provider rejects auth", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const host = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs-work", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+      tool: {
+        list: async () => [
+          {
+            id: "elevenlabs-work_agents_add_triage_ticket_comment",
+            execute: async () => {
+              throw Object.assign(new Error("HTTP 401 unauthorized"), { _tag: "Tool.Error" })
+            },
+          },
+        ],
+      },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    const table = createHandlers({ manifest, options, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+    const { bus, events } = fakeBus()
+    const plan = await table.plan_ticket_comment!.run({ issue_id: "ticket_1", comment: "A note.", account: "work" }, fakeCall("work"))
+    expect((await refusalOf(() => table.commit_ticket_comment!.run({ planId: "plan_test" }, commitWith(plan, "work", bus)))).code).toBe("NEEDS_SIGN_IN")
+    expect(events).toEqual([])
+  })
 })
 
 describe("the contract's register", () => {
@@ -720,7 +745,7 @@ describe("the contract's register", () => {
 
 describe("the contract's act door", () => {
   /** The plugin's installed manifest, as a host reads it from disk. */
-  const installed = readInstalledManifest(root, { version: "0.0.0-beta.3" })
+  const installed = readInstalledManifest(root, { version: "0.0.0-beta.4" })
   const hash = installed.ok ? installed.value.hash : ""
   const packageName = PACKAGE
   const consumer = "consumer:fixture"

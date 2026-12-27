@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.0-beta.4 (2026-12-27)
+
+- Provider authentication failures (`401`, unauthorized, unauthenticated, `invalid_token`, and sign-in-required errors)
+  map to `NEEDS_SIGN_IN` with sign-in instructions pointing to `/mcps` and `opencode mcp auth`.
+- Provider `401` and `429` status matching avoids false positives on stack traces, identifiers, and unit counts, and
+  error lines are redacted and bounded before returning.
+
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.

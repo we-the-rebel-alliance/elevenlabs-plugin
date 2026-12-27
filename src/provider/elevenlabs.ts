@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import type { Plugin } from "@opencode/plugin"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
-import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountName, redactReason, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { ProviderError, reasonOf } from "../errors.ts"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -179,6 +179,14 @@ function resultData(result: ToolResult | unknown): unknown {
 export const signInNext = (server: string) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`
 const STATUS_NEXT = "Read the plugin's status, and follow its next step."
 
+/** Whether a provider `Tool.Error` line reports a rejected, missing or expired sign-in, without matching IDs, stack traces or counts. */
+const AUTH_ERROR =
+  /\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[ _-]?code)?|code)(?:[ \t]*[:=][ \t]*|[ \t]+)401(?![0-9A-Za-z_-]|:\d)|(?:^|[\s([{"'])401(?:[ \t]*:(?!\d)|$|[)\]}"';!?]|[.,](?!\d)|[ \t]+(?:unauthori[sz]ed|unauthenticated|auth|invalid|expired|missing|sign|error|denied))|\bunauthori[sz]ed\b|\bunauthenticated\b|\binvalid_token\b|\bneeds?[ _-]+auth\b|\bneeds?[ _-]+sign[ _-]?in\b|\bsign[ _-]?in[ _-]+required\b/i
+
+/** Whether a provider `Tool.Error` line reports rate limiting, without matching IDs, stack traces or unit counts. */
+const RATE_LIMIT_ERROR =
+  /\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[ _-]?code)?|code)(?:[ \t]*[:=][ \t]*|[ \t]+)429(?![0-9A-Za-z_-]|:\d)|(?:^|[\s([{"'])429(?:[ \t]*:(?!\d)|$|[)\]}"';!?]|[.,](?!\d)|[ \t]+(?:too[ \t]+many|rate[ _-]?limit|slow[ \t]+down|retry|quota|throttl|error))|\brate[ _-]?limit|\btoo[ \t]+many[ \t]+requests\b/i
+
 /** The tools `events_list` may run, and no others. */
 const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
 
@@ -237,11 +245,15 @@ function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionA
         throw new ProviderError("PERMISSION_DENIED", `ElevenLabs' ${name} was refused by the host's permission rules: ${permission}`, "Tell the person it was not done; do not work around the refusal.")
       }
       if (!plain(error) || error["_tag"] !== "Tool.Error" || error["error"] !== undefined) throw error
-      const line = String(error["message"]).split(/\r?\n/, 1)[0] ?? ""
-      if (line.startsWith(`MCP server "${server}" `)) {
+      const rawLine = String(error["message"] ?? "").split(/\r?\n/, 1)[0] ?? ""
+      if (rawLine.startsWith(`MCP server "${server}" `)) {
         throw new ProviderError("UNAVAILABLE", `${server} is not connected`, STATUS_NEXT)
       }
-      if (/\b429\b|rate[ _-]?limit|too many requests/i.test(line)) {
+      const line = redactReason(rawLine)
+      if (AUTH_ERROR.test(rawLine)) {
+        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext(server))
+      }
+      if (RATE_LIMIT_ERROR.test(rawLine)) {
         throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.")
       }
       throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT)
