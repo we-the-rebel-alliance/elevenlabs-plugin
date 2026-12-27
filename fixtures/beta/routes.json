@@ -52,7 +52,7 @@
             "output": {
               "state": "needs_sign_in"
             },
-            "nextStepContains": "Sign in"
+            "nextStepContains": "opencode mcp auth elevenlabs-personal"
           }
         }
       ],

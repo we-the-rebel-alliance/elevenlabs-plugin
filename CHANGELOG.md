@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.0-beta.3 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
+- Pass-through MCP tools `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`,
+  `agents_create_kb_url` and `agents_create_kb_crawl` ask every time, even when a saved rule allows the plugin.
+  `docs/guides/security.md`, `docs/configuration.md` and `skills/elevenlabs/SKILL.md` name them.
+
 ## 0.0.0-beta.2 (2026-12-27)
 
 - Sign-in instructions name `/mcps` and `opencode mcp auth`.

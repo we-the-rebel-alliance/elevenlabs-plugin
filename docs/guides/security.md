@@ -67,7 +67,9 @@ export calls ask every time, and the
 nineteen billing tools also ask every time through `classifyMcpCall`, including `creative_edit_image`,
 `creative_transcribe_audio`, `creative_generate_in_flow`, `creative_run_flow_nodes`, `agents_generate`,
 `agents_run_tests`, `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call` and
-`agents_query_knowledge_base_rag`. Ordinary non-spending writes follow the person's rules and the access level. A
+`agents_query_knowledge_base_rag`. `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`,
+`agents_create_kb_url` and `agents_create_kb_crawl` also ask every time through `classifyMcpCall`, even when a saved
+rule allows the plugin. Ordinary non-spending writes follow the person's rules and the access level. A
 per-tool rule still wins for ordinary writes, while the classifier keeps spending calls asking. The plugin sets no cap:
 the workspace's balance at ElevenLabs is the limit.
 

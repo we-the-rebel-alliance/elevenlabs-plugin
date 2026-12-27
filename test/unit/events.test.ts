@@ -231,7 +231,7 @@ describe("status", () => {
     const local = createHandlers({ manifest, options, provider: offline, hostVersion: "2.6.7", accountProblems: [], accountEvents, now: () => NOW })
     const answer = (await local.status!.run({}, fakeCall("work"))) as { state: string; nextStep: string }
     expect(answer.state).toBe("needs_sign_in")
-    expect(answer.nextStep).toContain("Sign in")
+    expect(answer.nextStep).toBe("Open /mcps, choose elevenlabs-personal and sign in, or run: opencode mcp auth elevenlabs-personal")
   })
 
   test("an account the host reports as failed makes the state error", async () => {

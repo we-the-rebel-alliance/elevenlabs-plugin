@@ -1,9 +1,9 @@
 # Release
 
-Releases are tags, not npm packages. `v0.0.0-beta.2` is a beta release for OpenCode 2.6.7:
+Releases are tags, not npm packages. `v0.0.0-beta.3` is a beta release for OpenCode 2.6.7:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.2
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.3
 ```
 
 ## Making a release

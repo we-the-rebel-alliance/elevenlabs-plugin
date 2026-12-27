@@ -18,7 +18,7 @@ The options and their defaults, generated from `capabilities.options`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.2",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.3",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } },
@@ -50,7 +50,9 @@ through the raw-write permission hook (the action shows more before the person d
 inner call id runs without a second question. Send,
 delete and export calls ask every time, and the nineteen billing tools listed in `classifyMcpCall` ask every time too,
 including `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`,
-`agents_query_knowledge_base_rag`, `creative_edit_image` and `creative_transcribe_audio`. Ordinary non-spending writes
+`agents_query_knowledge_base_rag`, `creative_edit_image` and `creative_transcribe_audio`, and so do
+`agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`, `agents_create_kb_url` and
+`agents_create_kb_crawl`. Ordinary non-spending writes
 follow the person's rules. A generation preview answers the contract's unknown-price `cost` shape in credits, never a
 zero-dollar placeholder, and its commit works after confirmation.
 A per-tool rule in `opencode.json` or a session's own rules wins for one method. An agent that appears after the plugin

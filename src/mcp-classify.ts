@@ -34,15 +34,26 @@ const SPENDING_CLASSES: Readonly<Record<string, MethodClass>> = {
   agents_create_deployment: "share",
 }
 
+/** Non-billing raw writes that run code, connect external servers, store secrets, or fetch external URLs. */
+const FORCED_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  "agents_create_code_tool",
+  "agents_create_mcp_server",
+  "agents_create_secret",
+  "agents_create_kb_url",
+  "agents_create_kb_crawl",
+])
+
 /** The tool suffix without a configured server prefix, so both guard forms of the name match. */
 function bareName(toolName: string): string {
-  if (SPENDING_CLASSES[toolName] !== undefined) return toolName
+  if (SPENDING_CLASSES[toolName] !== undefined || FORCED_WRITE_TOOLS.has(toolName)) return toolName
   const marker = toolName.includes("-work_") ? toolName.slice(toolName.lastIndexOf("-work_") + 6) : toolName.startsWith("elevenlabs_") ? toolName.slice("elevenlabs_".length) : toolName
   return marker
 }
 
-/** Classify one spending raw tool as forced, so a rule alone never runs a credit-spending call silently. */
+/** Classify one forced raw tool, so a rule alone never runs it silently. */
 export function classifyMcpCall(toolName: string): { readonly class: MethodClass; readonly forced: true } | undefined {
-  const cls = SPENDING_CLASSES[toolName] ?? SPENDING_CLASSES[bareName(toolName)]
+  const bare = bareName(toolName)
+  if (FORCED_WRITE_TOOLS.has(toolName) || FORCED_WRITE_TOOLS.has(bare)) return { class: "write", forced: true }
+  const cls = SPENDING_CLASSES[toolName] ?? SPENDING_CLASSES[bare]
   return cls === undefined ? undefined : { class: cls, forced: true }
 }

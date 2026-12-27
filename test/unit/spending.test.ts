@@ -248,11 +248,88 @@ describe("charged calls and the production host", () => {
   })
 
   test("classifies every billing and publishing raw tool as forced and leaves ordinary writes unclassified", () => {
-    for (const tool of ["creative_edit_image", "creative_design_voice", "creative_execute_sandbox", "creative_generate_in_flow", "creative_run_flow_nodes", "creative_transcribe_audio", "creative_create_brand_kit_from_website", "agents_generate", "agents_run_tests", "agents_run_attached_tests", "agents_generate_test_from_conversation", "agents_compute_kb_rag_index", "agents_query_knowledge_base_rag", "agents_outbound_call", "agents_submit_batch_call", "agents_retry_batch_call", "agents_create_deployment"]) {
+    for (const tool of ["creative_edit_image", "creative_design_voice", "creative_execute_sandbox", "creative_generate_in_flow", "creative_run_flow_nodes", "creative_transcribe_audio", "creative_create_brand_kit_from_website", "agents_generate", "agents_run_tests", "agents_run_attached_tests", "agents_generate_test_from_conversation", "agents_compute_kb_rag_index", "agents_query_knowledge_base_rag", "agents_outbound_call", "agents_submit_batch_call", "agents_retry_batch_call", "agents_create_deployment", "agents_create_code_tool", "agents_create_mcp_server", "agents_create_secret", "agents_create_kb_url", "agents_create_kb_crawl"]) {
       expect(classifyMcpCall(tool), tool).toMatchObject({ forced: true })
     }
     expect(classifyMcpCall("agents_create_deployment")).toEqual({ class: "share", forced: true })
     for (const tool of ["agents_update", "creative_create_flow", "creative_save_designed_voice"]) expect(classifyMcpCall(tool), tool).toBeUndefined()
+  })
+
+  test("code tool, MCP server, secret, KB URL and KB crawl ask every time under an allow-all rule and make no call when declined", async () => {
+    const forced = [
+      "agents_create_code_tool",
+      "agents_create_mcp_server",
+      "agents_create_secret",
+      "agents_create_kb_url",
+      "agents_create_kb_crawl",
+    ] as const
+    const ran: string[] = []
+    const asks: { action?: string; required?: unknown }[] = []
+    const evaluateHooks: ((event: GuardEvent) => void | Promise<void>)[] = []
+    const vendorTools: { id: string; execute: (input: unknown, ctx: unknown) => Promise<unknown> }[] = [
+      ...forced.map((name) => ({ id: `elevenlabs-work_${name}`, execute: async () => { ran.push(name); return { output: { ok: true } } } })),
+      { id: "elevenlabs-work_agents_update_draft", execute: async () => { ran.push("agents_update_draft"); return { output: { ok: true } } } },
+    ]
+    const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work"], manifest, routes: MCP_ROUTES })
+    const agents = [{ id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" }] }]
+    const context = {
+      options,
+      principal: async () => TEST_PRINCIPAL,
+      agent: {
+        transform: async () => ({ dispose: async () => undefined }),
+        list: async () => ({ data: agents }),
+        get: async () => ({ data: { permissions: agents[0]?.permissions ?? [] } }),
+      },
+      tool: {
+        list: async () => vendorTools,
+        transform: async (callback: (editor: { namespace(): void; add(): void; list(): readonly (typeof vendorTools)[number][]; update(id: string, change: (tool: (typeof vendorTools)[number]) => void): void }) => void) => {
+          callback({
+            namespace: () => undefined,
+            add: () => undefined,
+            list: () => vendorTools,
+            update: (id, change) => {
+              const target = vendorTools.find((item) => item.id === id)
+              if (target !== undefined) change(target)
+            },
+          })
+          return { dispose: async () => undefined }
+        },
+      },
+      session: { get: async () => ({ agent: "build", permissions: [] }) },
+      permission: {
+        assert: async (input: { action: string; metadata?: Record<string, unknown> }) => {
+          const event: GuardEvent = { ...input, effect: "allow" }
+          for (const hook of evaluateHooks) await hook(event)
+          if (event.effect === "ask") {
+            asks.push({ action: event.action, required: event.metadata?.["required"] })
+            throw new Error("User declined")
+          }
+        },
+        hook: async (name: "evaluate", callback: (event: GuardEvent) => void | Promise<void>) => {
+          if (name === "evaluate") evaluateHooks.push(callback)
+          return { dispose: async () => undefined }
+        },
+      },
+      rpc: { register: async () => ({ events: { emit: async () => undefined }, dispose: async () => undefined }) },
+    } as unknown as RegisterContext
+    const provider = createFakeProvider()
+    const table = createHandlers({ manifest, options, provider: provider as never, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+    const registration = await register(context, manifest, table, { mcpGuard: { actions: allowance, classifyMcpCall } })
+    try {
+      const callCtx = { sessionID: "example-ses-el", agent: "build", messageID: "example-msg-1", id: "example-call-1", signal: new AbortController().signal, progress: async () => undefined }
+      for (const name of forced) {
+        const action = `elevenlabs-work_${name}`
+        const tool = vendorTools.find((item) => item.id === action)!
+        await expect(tool.execute({ name: "example-item" }, callCtx)).rejects.toThrow(/declined/)
+        expect(asks.at(-1)).toEqual({ action, required: true })
+        expect(ran).toEqual([])
+      }
+      const ordinary = vendorTools.find((item) => item.id === "elevenlabs-work_agents_update_draft")!
+      await ordinary.execute({ name: "example-draft" }, callCtx)
+      expect(ran).toEqual(["agents_update_draft"])
+    } finally {
+      await registration.dispose()
+    }
   })
 
   test("a vendor Tool.Error Permission denied after dispatch is uncertain, spent once and never retried", async () => {

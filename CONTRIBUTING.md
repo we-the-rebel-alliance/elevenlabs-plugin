@@ -46,10 +46,10 @@ and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob
 request is reviewed against them, and `npm run check` must be green.
 
 The contract is pinned to its release tag in `package.json`,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2`, and `package-lock.json` resolves that tag to
-commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`. Move the pin with the contract's releases; never follow a branch.
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3`, and `package-lock.json` resolves that tag to
+commit `adf52f959f68bab604d8a28c457f7d60a1517986`. Move the pin with the contract's releases; never follow a branch.
 
 ## Releasing
 
-An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. `v0.0.0-beta.2` is a beta release for
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. `v0.0.0-beta.3` is a beta release for
 OpenCode 2.6.7.
