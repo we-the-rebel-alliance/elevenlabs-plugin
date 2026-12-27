@@ -1,6 +1,6 @@
 # Quickstart
 
-After [installation](installation.md) and the `/connect` sign-in, ask OpenCode for something only the workspace knows:
+After [installation](installation.md) and signing in through `/mcps`, ask OpenCode for something only the workspace knows:
 
 ```text
 Which of my ElevenLabs agents spoke to callers this week, and what did they ask about?

@@ -22,12 +22,12 @@ repository holds no host code, no app code and no vendor code.
 
 ## Publishes
 
-`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`. The release carries:
 
 | Artefact | What it is, with its version |
 | --- | --- |
-| `we-the-rebel-alliance-elevenlabs-plugin-0.0.0-beta.1.tgz` | the npm package at version `0.0.0-beta.1`, with the `capabilities` manifest at version `2` and the OpenCode host `2.6.7` (`tested` empty pending stock binary evidence) |
+| `we-the-rebel-alliance-elevenlabs-plugin-0.0.0-beta.2.tgz` | the npm package at version `0.0.0-beta.2`, with the `capabilities` manifest at version `2` and the OpenCode host `2.6.7` (`tested` empty pending stock binary evidence) |
 | `conformance.json` | the plugin-kit conformance report against OpenCode 2.6.7 and `plugin-contract` `v0.0.0-beta.2` |
 | `SHA256SUMS` | the SHA-256 digest of each file above |
 

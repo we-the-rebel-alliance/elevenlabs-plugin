@@ -15,9 +15,9 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 
 | Alias | MCP server | Sign-in |
 |---|---|---|
-| `default` | `elevenlabs` | `/connect`, or `opencode mcp auth elevenlabs` |
-| `work` | `elevenlabs-work` | `/connect`, or `opencode mcp auth elevenlabs-work` |
-| `personal` | `elevenlabs-personal` | `/connect`, or `opencode mcp auth elevenlabs-personal` |
+| `default` | `elevenlabs` | `/mcps`, or `opencode mcp auth elevenlabs` |
+| `work` | `elevenlabs-work` | `/mcps`, or `opencode mcp auth elevenlabs-work` |
+| `personal` | `elevenlabs-personal` | `/mcps`, or `opencode mcp auth elevenlabs-personal` |
 
 The alias is the last segment of the server name and the first half of a permission resource (`work:agents_list`). A
 cursor issued for one alias is refused for another with `CURSOR_INVALID`; a cursor from before a sign-in as another

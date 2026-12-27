@@ -103,6 +103,7 @@ export function watchAccounts(host: WatchHost, options: WatchOptions): AccountWa
       const owner = signal.state === "ready" && "owner" in signal ? signal.owner : undefined
       const ownerKey = owner === undefined ? undefined : `${owner.id}\u0000${owner.label}`
       current.push({ alias, state: signal.state })
+      if (signal.state === "error" && "reason" in signal && signal.reason === "the server is still connecting") continue
       const before = previous.get(alias)
       previous.set(alias, { state: signal.state, ...(ownerKey === undefined ? {} : { ownerKey }) })
       if (before === undefined) continue

@@ -175,7 +175,8 @@ function resultData(result: ToolResult | unknown): unknown {
   }
 }
 
-const SIGN_IN_NEXT = "Run /connect, choose ElevenLabs, and sign in to that account."
+/** Where a person signs in to one alias's server. */
+export const signInNext = (server: string) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`
 const STATUS_NEXT = "Read the plugin's status, and follow its next step."
 
 /** The tools `events_list` may run, and no others. */
@@ -213,7 +214,10 @@ function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionA
     if (tool === undefined) {
       const state = (await serverOf(alias))?.status.status
       if (state === "needs_auth") {
-        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, SIGN_IN_NEXT)
+        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, signInNext(server))
+      }
+      if (state === "pending") {
+        throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} is not available: ${server} is still connecting`, "Ask again in a few seconds.")
       }
       throw new ProviderError(
         "UNAVAILABLE",
@@ -265,13 +269,13 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
   const owner = async (alias: string): Promise<Owner> => {
     const server = await serverOf(alias)
     if (server?.integrationID === undefined) {
-      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no sign-in to name`, SIGN_IN_NEXT)
+      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no sign-in to name`, signInNext(nameOf(alias)))
     }
     const connection = await host.integration.connection.active(server.integrationID).catch(() => undefined)
     const active = connection as unknown as { readonly type?: string; readonly id?: unknown; readonly label?: unknown; readonly account?: unknown } | undefined
     const credentialId = active?.type === "credential" ? active.id : active?.account
     if (String(credentialId ?? "").trim() === "") {
-      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no active credential`, SIGN_IN_NEXT)
+      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no active credential`, signInNext(nameOf(alias)))
     }
     const resolvedOwner = ownerOf({ id: credentialId, label: active?.type === "credential" ? active.label : undefined })
     const fingerprint = connectionFingerprint(connection)
@@ -309,9 +313,9 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
       case "disabled":
         return { state: "error", reason: `${nameOf(alias)} is disabled.` }
       case "pending":
-        return { state: "needs_sign_in", reason: `${nameOf(alias)} is still connecting.` }
+        return { state: "error", reason: "the server is still connecting" }
       default:
-        return { state: "needs_sign_in", reason: `${nameOf(alias)} is not ready.` }
+        return { state: "error", reason: `${nameOf(alias)} reported unexpected status ${status.status ?? "unknown"}.` }
     }
   }
 

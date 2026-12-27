@@ -108,6 +108,26 @@ describe("the sign-in watcher", () => {
     }
   })
 
+  test("a server that reconnects revokes nothing and emits no account event", async () => {
+    const provider = createFakeProvider()
+    const revoked: string[] = []
+    provider.revoke = (alias: string) => void revoked.push(alias)
+    const ready = provider.signal.bind(provider)
+    const { bus, events } = fakeBus()
+    const watcher = watchAccounts({ event: { subscribe: () => (async function* () {})() } } as never, { manifest, options, provider, problems: [], bus })
+    try {
+      await watcher.check()
+      provider.signal = async (alias) => (alias === "work" ? { state: "error", reason: "the server is still connecting" } : ready(alias))
+      await watcher.check()
+      provider.signal = ready
+      await watcher.check()
+      expect(revoked).toEqual([])
+      expect(events.filter((event) => event.name === "account")).toEqual([])
+    } finally {
+      await watcher.stop()
+    }
+  })
+
   test("a sign-out revokes only that alias's cached provider state", async () => {
     const provider = createFakeProvider()
     const revoked: string[] = []

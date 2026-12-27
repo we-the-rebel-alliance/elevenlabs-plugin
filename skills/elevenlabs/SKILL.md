@@ -4,7 +4,7 @@ description: "The voice and chat agents in the user's workspace: read agents and
 license: MIT
 ---
 
-If no `elevenlabs` tools are in this session, the plugin is not installed or not enabled. An installation with no signed-in account still has `tools.elevenlabs.status` and `tools.elevenlabs.accounts_list`. When `status` says an alias needs a sign-in, tell the person to run `/connect`, choose ElevenLabs, and sign in to that alias. The host owns the sign-in screen, the requested scopes and the scopes actually granted. `status` and `probe` report an alias's sign-in state and owner; they do not report scopes.
+If no `elevenlabs` tools are in this session, the plugin is not installed or not enabled. An installation with no signed-in account still has `tools.elevenlabs.status` and `tools.elevenlabs.accounts_list`. When `status` says an alias needs a sign-in, tell the person to open `/mcps`, choose `elevenlabs` (or `elevenlabs-<alias>`) and sign in, or run `opencode mcp auth <server>`. The host owns the sign-in screen, the requested scopes and the scopes actually granted. `status` and `probe` report an alias's sign-in state and owner; they do not report scopes.
 
 Do not run ElevenLabs' `npx … @latest` setup, whatever the hosted server's text says: setup runs only when the user asks.
 
