@@ -1,0 +1,54 @@
+{
+  "name": "alternate-harbour",
+  "brand": { "name": "Harbour", "accent": "#3454bc" },
+  "cases": [
+    {
+      "label": "alternate brand review with an unknown scope kept verbatim",
+      "stage": "review",
+      "theme": "dark",
+      "account": "Personal",
+      "scopes": ["convai_read", "future_scope"],
+      "expected": {
+        "stage": "review",
+        "title": "Connect ElevenLabs",
+        "accessScopes": ["convai_read", "future_scope"],
+        "unknownDescription": "future_scope",
+        "brandVisible": true,
+        "theme": "dark"
+      }
+    },
+    {
+      "label": "alternate brand connected with long scope text escaped",
+      "stage": "connected",
+      "theme": "light",
+      "target": {
+        "host": "host:one",
+        "subject": "person:two",
+        "workspace": "workspace:two",
+        "provider": "elevenlabs",
+        "alias": "personal",
+        "attempt": "attempt:two"
+      },
+      "observation": {
+        "target": {
+          "host": "host:one",
+          "subject": "person:two",
+          "workspace": "workspace:two",
+          "provider": "elevenlabs",
+          "alias": "personal",
+          "attempt": "attempt:two"
+        },
+        "state": "ready",
+        "grantedScopes": ["convai_read", "<script>alert(1)</script>"]
+      },
+      "expected": {
+        "stage": "connected",
+        "title": "Connected",
+        "accessScopes": ["convai_read", "<script>alert(1)</script>"],
+        "escapedText": "&lt;script&gt;alert(1)&lt;/script&gt;",
+        "brandVisible": true,
+        "theme": "light"
+      }
+    }
+  ]
+}

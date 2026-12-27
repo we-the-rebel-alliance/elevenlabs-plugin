@@ -79,12 +79,13 @@ interface AccountWatch {
 /**
  * Emit `account` when an alias's sign-in state changes, and `status` when the plugin's overall state does. It is a
  * nudge, never content: a consumer re-reads `status` or `probe`. The first snapshot only seeds the comparison, so a
- * plugin load does not send one event per alias. A failed subscription never takes the plugin down; it retries.
+ * plugin load does not send one event per alias. Credential events are only nudges to re-read the host's current
+ * state, never proof of a renewal. A failed subscription never takes the plugin down; it retries.
  */
 export function watchAccounts(host: WatchHost, options: WatchOptions): AccountWatch {
   const stopped = new AbortController()
   const names = new Set<string>()
-  const previous = new Map<string, AccountState>()
+  const previous = new Map<string, { readonly state: AccountState; readonly ownerKey?: string }>()
   let previousOverall: string | undefined
   const aliases = () => {
     const plan = accountsOf(options.manifest, options.options)
@@ -99,11 +100,15 @@ export function watchAccounts(host: WatchHost, options: WatchOptions): AccountWa
     const current: { alias: string; state: AccountState }[] = []
     for (const alias of list) {
       const signal = await options.provider.signal(alias).catch(() => ({ state: "error" as const }))
+      const owner = signal.state === "ready" && "owner" in signal ? signal.owner : undefined
+      const ownerKey = owner === undefined ? undefined : `${owner.id}\u0000${owner.label}`
       current.push({ alias, state: signal.state })
       const before = previous.get(alias)
-      previous.set(alias, signal.state)
-      if (before === undefined || before === signal.state) continue
-      if (before === "ready" && signal.state !== "ready") {
+      previous.set(alias, { state: signal.state, ...(ownerKey === undefined ? {} : { ownerKey }) })
+      if (before === undefined) continue
+      const identityChanged = before.ownerKey !== ownerKey
+      if (before.state === signal.state && !identityChanged) continue
+      if (before.state === "ready" && (signal.state !== "ready" || identityChanged)) {
         options.provider.revoke(alias)
         await options.onRevoke?.(alias)
       }
@@ -144,6 +149,8 @@ export function watchAccounts(host: WatchHost, options: WatchOptions): AccountWa
         for await (const event of events) {
           const fired = event as { readonly type: string; readonly data?: { readonly server?: string } }
           if (fired.type === "mcp.status.changed" && fired.data?.server !== undefined && !names.has(fired.data.server)) continue
+          // Credential events are only nudges to re-read the host's current state; their payload is not proof of a
+          // renewal or a rotation. The plan commit checks the authoritative host-asserted grant revision itself.
           schedule()
         }
       } catch {

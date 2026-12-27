@@ -38,13 +38,22 @@ plugin-contract · MCP · OpenMono docs
 ElevenLabs' hosted MCP server as an OpenCode plugin: voice and chat agents, the calls they took, and generated speech,
 images and video on Flows. It is for a person who runs an ElevenLabs workspace and works in OpenCode: ask an agent to
 find an agent, read what a caller said, or make a voice clip without leaving the session. Several workspaces can be
-signed in at once, one per alias, each with its own sign-in and its own region.
+signed in at once, one per alias, each with its own sign-in and its own region. On stock OpenCode, `status`,
+`accounts_list`, `probe`, `events_list`, the eight `plan_*` previews and all eight commits work through the contract's
+permission ask and plugin-local journal. Each charged generation preview carries the contract's unknown-price shape
+`{ kind: "unknown", unit: "credits", note }` and never a zero-dollar placeholder; every commit asks freshly with
+`metadata: { required: true, input }` and no saved answer. The raw-write permission hook asks on every direct call to the
+seven action-backed raw tools (the action shows more before the person decides), while a planned commit runs its own
+vendor tool under a fresh inner call id without a second question. Every other
+pass-through tool works by class: send, delete, export and spending calls ask every time, and ordinary non-spending
+writes follow the person's rules and the access level.
 
 ## What it does
 
-- Find, read and change the voice and chat agents in a workspace, through ElevenLabs' own tools.
+- Find and read the voice and chat agents in a workspace, with protected preview-then-commit actions for creating an
+  agent and attaching knowledge.
 - Read what callers said: the transcript, summary, score and feedback of the calls the agents took.
-- Make speech, images and video on Flows, and design or preview a voice before you save it.
+- Make speech, images and video on Flows through protected actions, and read voices, models, guides and flow runs.
 - Follow the calls a workspace took as a cursor-based feed, metadata only, for an automation to collect.
 - Save a generated file to disk from its signed link, so the bytes never enter the conversation.
 - Keep several workspaces apart, one alias and one sign-in each, in any of the five regions.
@@ -55,14 +64,12 @@ signed in at once, one per alias, each with its own sign-in and its own region.
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
 - **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
   the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
-- **Publishes:** a GitHub Release at tag `v0.0.13`, carrying the npm tarball
-  `we-the-rebel-alliance-elevenlabs-plugin-0.0.13.tgz` (package version `0.0.13`, `capabilities` schema version `1`,
-  OpenCode host range `>=2.5.1 <2.7.0`), the plugin-kit `conformance.json` report against OpenCode 2.6.4, and
-  `SHA256SUMS`. Nothing is published to npm.
-- **Consumes:** `plugin-contract` at `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`, bundled into
-  `dist/index.js`; `@opencode/plugin` and `@opencode/sdk` `2.5.1`, pinned as devDependencies, with `@opencode/plugin`
-  supplied by the host at runtime; and ElevenLabs' hosted MCP server at its five region endpoints, on a `v1` API whose
-  seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
+- **Publishes:** `v0.0.0-beta` is a beta release for OpenCode 2.6.7. Its bundle is `dist/index.js`; the package version is
+  `0.0.0-beta`, the `capabilities` manifest is version `2`, and `tested` stays empty pending stock binary evidence.
+  Nothing is published to npm.
+- **Consumes:** `plugin-contract` at `v0.0.0-beta.1`, pinned by tag in `package.json` and bundled into `dist/index.js`;
+  `@opencode/plugin` and `@opencode/sdk` from the host and devDependencies; and ElevenLabs' hosted MCP server at its
+  five region endpoints, on a `v1` API whose seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
 - **Run by:** the OpenCode hosts that install it: a person's OpenCode, and the app's OpenCode host in `app`. `deploy`
   does not run it.
 
@@ -70,7 +77,7 @@ signed in at once, one per alias, each with its own sign-in and its own region.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 Show only the scopes the current connection requests, then the scopes the provider actually grants.
 
@@ -78,17 +85,41 @@ Show only the scopes the current connection requests, then the scopes the provid
 
 - **ElevenLabs' own tools, unchanged.** All 245 tools of the hosted server are passed through and classified one by
   one: reads, writes, sends, deletes and one export.
-- **Eight preview-then-commit actions.** A preview writes nothing and charges nothing; a commit takes only the `planId`
-  the preview answered. The three generations price their run first, the agent and knowledge base writes are local, and
-  the ticket comment and batch cancel reach people.
+- **Eight preview-then-commit actions.** Every action has a title, description, input titles, a reversibility flag
+  and a combined `effects` list. A preview binds its plan to the alias, region, active credential identity (or explicit
+  unauthenticated state), local sign-in state and, when a host asserts one, the grant revision; it writes nothing, calls
+  no provider tool and charges nothing. The three generations are `spend` actions whose previews do not call
+  `estimate_only` (that vendor path can create a flow and a node), and their `cost` is the contract's unknown-price
+  shape in credits, never a zero-dollar amount; the agent and knowledge base writes are `local`, and the ticket comment
+  and batch cancel reach people (`notify`). Every own commit carries `effect: ask`, asks freshly with
+  `metadata: { required: true, input }` and no saved answer, takes only the `planId`, verifies the account binding and
+  any host-asserted grant revision, then runs one declared tool once through the raw-write guard's fresh inner call id.
+  On stock OpenCode, which asserts no grant revision, the account binding alone decides. When a host asserts grants, the
+  stored and current grant lists must match exactly or the commit fails closed. A known credential, account or region
+  change also refuses an old plan; unchanged connection metadata does not prove a credential unchanged across a
+  same-subject OAuth refresh. A commit that fails or is unclear after dispatch is uncertain: its plan is spent and it is
+  never repeated automatically. Only a genuine structural host `Permission.*` denial before dispatch is a definite
+  no-effect refusal; a vendor `Tool.Error` whose text says permission denied is uncertain.
+- **Protected writes.** Every pass-through tool works by class. The seven action-backed raw tools ask every time through
+  the raw-write permission hook (the action shows more before the person decides), while a commit's own fresh inner call
+  id runs without a second question.
+  Send, delete and export calls ask every time, and personal reads that carry `effect: ask` keep asking. The nineteen
+  billing tools also ask every time through the per-call classifier, including `creative_edit_image`,
+  `creative_design_voice`, `creative_execute_sandbox`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
+  `creative_transcribe_audio`, `creative_create_brand_kit_from_website`, `agents_outbound_call`,
+  `agents_submit_batch_call`, `agents_retry_batch_call`, `agents_run_tests`, `agents_run_attached_tests`,
+  `agents_generate`, `agents_generate_test_from_conversation`, `agents_compute_kb_rag_index` and
+  `agents_query_knowledge_base_rag`. Ordinary non-spending writes follow the person's rules and the access level, so an
+  allow rule can run them without a prompt. `read-only` denies every non-read call.
 - **A metadata-only conversations feed.** No caller, transcript, summary, score or feedback, so an automation can hold
   the feed without holding a person's words.
 - **One account per alias.** `elevenlabs` for the default, `elevenlabs-<alias>` for the others, each signed in with
   `/connect` and each free to sit in a different region.
 - **One ceiling for everything.** `all`, `ask-changes` or `read-only` covers the plugin's methods and the pass-through
-  tools, with `effect: ask` for the two calls that bill.
-- **Billed calls ask.** The billed knowledge-base read asks at every level, including `read-only`; the transcribing
-  write asks at `all` and `ask-changes`.
+  tools; own commits and sensitive reads or calls ask at the default and `ask-changes` levels, and `read-only` denies
+  every change.
+- **Scopes are not guessed.** `probe` and `status` report the alias owner and sign-in state only; the host connection
+  screen shows the requested and granted scopes.
 - **No runtime dependencies.** The built entry is committed, so a Git tag installs without a build step.
 - **Provider text is data.** Every answer is marked `trust: "untrusted"`, and a title never chooses the next tool.
 - **The contract's error shape.** Every failure reads `CODE: What happened. Next step: What to do.`
@@ -97,11 +128,16 @@ Show only the scopes the current connection requests, then the scopes the provid
 
 ```sh
 # install the plugin, then open OpenCode, run /connect and choose ElevenLabs
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.13
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta
 opencode
 
 # ask: "Which of my agents spoke to callers this week, and what did they ask about?"
 ```
+
+An installation without a connected account
+still has `status`, `accounts_list` and the preview methods; a preview made without a credential binds its plan to that
+unauthenticated state and is invalidated when an account signs in. The host owns the sign-in screen and shows the
+requested and granted scopes.
 
 ## Documentation
 
@@ -126,10 +162,10 @@ opencode
 |---|---|---|---|
 | `mcp:account_get_usage` | read | none | `account_get_usage` |
 | `mcp:agents_add_pronunciation_dictionary_rules` | write | none | `agents_add_pronunciation_dictionary_rules` |
-| `mcp:agents_add_triage_ticket_comment` | write | none | `agents_add_triage_ticket_comment` |
-| `mcp:agents_add_triage_ticket_turn_comment` | write | none | `agents_add_triage_ticket_turn_comment` |
+| `mcp:agents_add_triage_ticket_comment` | send | none | `agents_add_triage_ticket_comment` |
+| `mcp:agents_add_triage_ticket_turn_comment` | send | none | `agents_add_triage_ticket_turn_comment` |
 | `mcp:agents_add_workflow_node` | write | none | `agents_add_workflow_node` |
-| `mcp:agents_append_to_string_field` | write | none | `agents_append_to_string_field` |
+| `mcp:agents_append_to_string_field` | send | none | `agents_append_to_string_field` |
 | `mcp:agents_attach_kb_document` | write | none | `agents_attach_kb_document` |
 | `mcp:agents_attach_test` | write | none | `agents_attach_test` |
 | `mcp:agents_attach_tool` | write | none | `agents_attach_tool` |
@@ -137,14 +173,14 @@ opencode
 | `mcp:agents_bulk_move_knowledge_base` | write | none | `agents_bulk_move_knowledge_base` |
 | `mcp:agents_calculate_llm_usage` | read | none | `agents_calculate_llm_usage` |
 | `mcp:agents_cancel_batch_call` | write | none | `agents_cancel_batch_call` |
-| `mcp:agents_comment_on_merge_proposal` | write | none | `agents_comment_on_merge_proposal` |
+| `mcp:agents_comment_on_merge_proposal` | send | none | `agents_comment_on_merge_proposal` |
 | `mcp:agents_compute_kb_rag_index` | write | none | `agents_compute_kb_rag_index` |
 | `mcp:agents_connect_workflow_nodes` | write | none | `agents_connect_workflow_nodes` |
 | `mcp:agents_count_conversations` | read | none | `agents_count_conversations` |
 | `mcp:agents_create` | write | none | `agents_create` |
 | `mcp:agents_create_branch` | write | none | `agents_create_branch` |
 | `mcp:agents_create_code_tool` | write | none | `agents_create_code_tool` |
-| `mcp:agents_create_deployment` | write | none | `agents_create_deployment` |
+| `mcp:agents_create_deployment` | send | none | `agents_create_deployment` |
 | `mcp:agents_create_draft` | write | none | `agents_create_draft` |
 | `mcp:agents_create_kb_crawl` | write | none | `agents_create_kb_crawl` |
 | `mcp:agents_create_kb_folder` | write | none | `agents_create_kb_folder` |
@@ -152,8 +188,8 @@ opencode
 | `mcp:agents_create_kb_url` | write | none | `agents_create_kb_url` |
 | `mcp:agents_create_manual_triage_ticket` | write | none | `agents_create_manual_triage_ticket` |
 | `mcp:agents_create_mcp_server` | write | none | `agents_create_mcp_server` |
-| `mcp:agents_create_merge_proposal` | write | none | `agents_create_merge_proposal` |
-| `mcp:agents_create_phone_number` | write | none | `agents_create_phone_number` |
+| `mcp:agents_create_merge_proposal` | send | none | `agents_create_merge_proposal` |
+| `mcp:agents_create_phone_number` | send | none | `agents_create_phone_number` |
 | `mcp:agents_create_procedure` | write | none | `agents_create_procedure` |
 | `mcp:agents_create_pronunciation_dictionary` | write | none | `agents_create_pronunciation_dictionary` |
 | `mcp:agents_create_secret` | write | none | `agents_create_secret` |
@@ -176,10 +212,10 @@ opencode
 | `mcp:agents_detach_kb_document` | write | none | `agents_detach_kb_document` |
 | `mcp:agents_detach_test` | write | none | `agents_detach_test` |
 | `mcp:agents_detach_tool` | write | none | `agents_detach_tool` |
-| `mcp:agents_disable_built_in_tool` | write | none | `agents_disable_built_in_tool` |
+| `mcp:agents_disable_built_in_tool` | send | none | `agents_disable_built_in_tool` |
 | `mcp:agents_duplicate` | write | none | `agents_duplicate` |
 | `mcp:agents_duplicate_test` | write | none | `agents_duplicate_test` |
-| `mcp:agents_edit_string_field` | write | none | `agents_edit_string_field` |
+| `mcp:agents_edit_string_field` | send | none | `agents_edit_string_field` |
 | `mcp:agents_generate` | write | none | `agents_generate` |
 | `mcp:agents_generate_test_from_conversation` | write | none | `agents_generate_test_from_conversation` |
 | `mcp:agents_get` | read | none | `agents_get` |
@@ -256,9 +292,9 @@ opencode
 | `mcp:agents_list_trigger_connections` | read | none | `agents_list_trigger_connections` |
 | `mcp:agents_list_webhooks` | read | none | `agents_list_webhooks` |
 | `mcp:agents_list_whatsapp_accounts` | read | none | `agents_list_whatsapp_accounts` |
-| `mcp:agents_merge_branch` | write | none | `agents_merge_branch` |
+| `mcp:agents_merge_branch` | send | none | `agents_merge_branch` |
 | `mcp:agents_merge_branch_preview` | read | none | `agents_merge_branch_preview` |
-| `mcp:agents_merge_merge_proposal` | write | none | `agents_merge_merge_proposal` |
+| `mcp:agents_merge_merge_proposal` | send | none | `agents_merge_merge_proposal` |
 | `mcp:agents_move_tests` | write | none | `agents_move_tests` |
 | `mcp:agents_outbound_call` | send | none | `agents_outbound_call` |
 | `mcp:agents_publish_draft` | send | none | `agents_publish_draft` |
@@ -266,13 +302,13 @@ opencode
 | `mcp:agents_query_knowledge_base_rag` | read | none | `agents_query_knowledge_base_rag` |
 | `mcp:agents_query_workspace_conversations` | read | none | `agents_query_workspace_conversations` |
 | `mcp:agents_read_string_field` | read | none | `agents_read_string_field` |
-| `mcp:agents_rebase_branch` | write | none | `agents_rebase_branch` |
+| `mcp:agents_rebase_branch` | send | none | `agents_rebase_branch` |
 | `mcp:agents_rebase_branch_preview` | read | none | `agents_rebase_branch_preview` |
 | `mcp:agents_remove_pronunciation_dictionary_rules` | delete | none | `agents_remove_pronunciation_dictionary_rules` |
 | `mcp:agents_request_merge_proposal_review` | send | none | `agents_request_merge_proposal_review` |
-| `mcp:agents_resolve_conversation` | read | none | `agents_resolve_conversation` |
+| `mcp:agents_resolve_conversation` | write | none | `agents_resolve_conversation` |
 | `mcp:agents_retry_batch_call` | send | none | `agents_retry_batch_call` |
-| `mcp:agents_review_merge_proposal` | write | none | `agents_review_merge_proposal` |
+| `mcp:agents_review_merge_proposal` | send | none | `agents_review_merge_proposal` |
 | `mcp:agents_run_attached_tests` | write | none | `agents_run_attached_tests` |
 | `mcp:agents_run_tests` | write | none | `agents_run_tests` |
 | `mcp:agents_search_conversation_messages` | read | none | `agents_search_conversation_messages` |
@@ -281,43 +317,43 @@ opencode
 | `mcp:agents_semantic_search_conversation_messages` | read | none | `agents_semantic_search_conversation_messages` |
 | `mcp:agents_submit_batch_call` | send | none | `agents_submit_batch_call` |
 | `mcp:agents_suggest_merge_proposal_reviewers` | read | none | `agents_suggest_merge_proposal_reviewers` |
-| `mcp:agents_update` | write | none | `agents_update` |
-| `mcp:agents_update_agent_behavior` | write | none | `agents_update_agent_behavior` |
-| `mcp:agents_update_analysis` | write | none | `agents_update_analysis` |
-| `mcp:agents_update_branch` | write | none | `agents_update_branch` |
-| `mcp:agents_update_client_overrides` | write | none | `agents_update_client_overrides` |
-| `mcp:agents_update_code_tool` | write | none | `agents_update_code_tool` |
-| `mcp:agents_update_conversation` | write | none | `agents_update_conversation` |
+| `mcp:agents_update` | send | none | `agents_update` |
+| `mcp:agents_update_agent_behavior` | send | none | `agents_update_agent_behavior` |
+| `mcp:agents_update_analysis` | send | none | `agents_update_analysis` |
+| `mcp:agents_update_branch` | send | none | `agents_update_branch` |
+| `mcp:agents_update_client_overrides` | send | none | `agents_update_client_overrides` |
+| `mcp:agents_update_code_tool` | send | none | `agents_update_code_tool` |
+| `mcp:agents_update_conversation` | send | none | `agents_update_conversation` |
 | `mcp:agents_update_draft` | write | none | `agents_update_draft` |
-| `mcp:agents_update_end_call_tool` | write | none | `agents_update_end_call_tool` |
-| `mcp:agents_update_guardrails` | write | none | `agents_update_guardrails` |
-| `mcp:agents_update_kb_document` | write | none | `agents_update_kb_document` |
-| `mcp:agents_update_keypad_tone_tool` | write | none | `agents_update_keypad_tone_tool` |
-| `mcp:agents_update_language_detection_tool` | write | none | `agents_update_language_detection_tool` |
-| `mcp:agents_update_language_presets` | write | none | `agents_update_language_presets` |
-| `mcp:agents_update_mcp_server` | write | none | `agents_update_mcp_server` |
-| `mcp:agents_update_merge_proposal` | write | none | `agents_update_merge_proposal` |
-| `mcp:agents_update_operations` | write | none | `agents_update_operations` |
-| `mcp:agents_update_phone_number` | write | none | `agents_update_phone_number` |
+| `mcp:agents_update_end_call_tool` | send | none | `agents_update_end_call_tool` |
+| `mcp:agents_update_guardrails` | send | none | `agents_update_guardrails` |
+| `mcp:agents_update_kb_document` | send | none | `agents_update_kb_document` |
+| `mcp:agents_update_keypad_tone_tool` | send | none | `agents_update_keypad_tone_tool` |
+| `mcp:agents_update_language_detection_tool` | send | none | `agents_update_language_detection_tool` |
+| `mcp:agents_update_language_presets` | send | none | `agents_update_language_presets` |
+| `mcp:agents_update_mcp_server` | send | none | `agents_update_mcp_server` |
+| `mcp:agents_update_merge_proposal` | send | none | `agents_update_merge_proposal` |
+| `mcp:agents_update_operations` | send | none | `agents_update_operations` |
+| `mcp:agents_update_phone_number` | send | none | `agents_update_phone_number` |
 | `mcp:agents_update_procedure_draft` | write | none | `agents_update_procedure_draft` |
 | `mcp:agents_update_procedure_visibility` | write | none | `agents_update_procedure_visibility` |
-| `mcp:agents_update_prompt_settings` | write | none | `agents_update_prompt_settings` |
-| `mcp:agents_update_secret` | write | none | `agents_update_secret` |
-| `mcp:agents_update_settings` | write | none | `agents_update_settings` |
-| `mcp:agents_update_skip_turn_tool` | write | none | `agents_update_skip_turn_tool` |
-| `mcp:agents_update_speech_recognition` | write | none | `agents_update_speech_recognition` |
-| `mcp:agents_update_subagents` | write | none | `agents_update_subagents` |
+| `mcp:agents_update_prompt_settings` | send | none | `agents_update_prompt_settings` |
+| `mcp:agents_update_secret` | send | none | `agents_update_secret` |
+| `mcp:agents_update_settings` | send | none | `agents_update_settings` |
+| `mcp:agents_update_skip_turn_tool` | send | none | `agents_update_skip_turn_tool` |
+| `mcp:agents_update_speech_recognition` | send | none | `agents_update_speech_recognition` |
+| `mcp:agents_update_subagents` | send | none | `agents_update_subagents` |
 | `mcp:agents_update_test` | write | none | `agents_update_test` |
-| `mcp:agents_update_tool` | write | none | `agents_update_tool` |
-| `mcp:agents_update_transfer_to_agent_tool` | write | none | `agents_update_transfer_to_agent_tool` |
-| `mcp:agents_update_transfer_to_number_tool` | write | none | `agents_update_transfer_to_number_tool` |
-| `mcp:agents_update_triage_ticket` | write | none | `agents_update_triage_ticket` |
-| `mcp:agents_update_turn_taking` | write | none | `agents_update_turn_taking` |
-| `mcp:agents_update_voice` | write | none | `agents_update_voice` |
-| `mcp:agents_update_voicemail_detection_tool` | write | none | `agents_update_voicemail_detection_tool` |
+| `mcp:agents_update_tool` | send | none | `agents_update_tool` |
+| `mcp:agents_update_transfer_to_agent_tool` | send | none | `agents_update_transfer_to_agent_tool` |
+| `mcp:agents_update_transfer_to_number_tool` | send | none | `agents_update_transfer_to_number_tool` |
+| `mcp:agents_update_triage_ticket` | send | none | `agents_update_triage_ticket` |
+| `mcp:agents_update_turn_taking` | send | none | `agents_update_turn_taking` |
+| `mcp:agents_update_voice` | send | none | `agents_update_voice` |
+| `mcp:agents_update_voicemail_detection_tool` | send | none | `agents_update_voicemail_detection_tool` |
 | `mcp:agents_update_whatsapp_account` | send | none | `agents_update_whatsapp_account` |
-| `mcp:agents_update_widget` | write | none | `agents_update_widget` |
-| `mcp:agents_update_workflow` | write | none | `agents_update_workflow` |
+| `mcp:agents_update_widget` | send | none | `agents_update_widget` |
+| `mcp:agents_update_workflow` | send | none | `agents_update_workflow` |
 | `mcp:agents_update_workflow_edge` | write | none | `agents_update_workflow_edge` |
 | `mcp:agents_update_workflow_node` | write | none | `agents_update_workflow_node` |
 | `mcp:creative_add_brand_kit_item` | write | none | `creative_add_brand_kit_item` |
@@ -375,11 +411,11 @@ opencode
 | `accounts_list` | read | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
-| `plan_speech_generate` | read | optional | `creative_generate_speech` |
+| `plan_speech_generate` | read | optional | none |
 | `commit_speech_generate` | write | none | `creative_generate_speech` |
-| `plan_image_generate` | read | optional | `creative_generate_image` |
+| `plan_image_generate` | read | optional | none |
 | `commit_image_generate` | write | none | `creative_generate_image` |
-| `plan_video_generate` | read | optional | `creative_generate_video` |
+| `plan_video_generate` | read | optional | none |
 | `commit_video_generate` | write | none | `creative_generate_video` |
 | `plan_agent_create` | read | optional | none |
 | `commit_agent_create` | write | none | `agents_create` |
@@ -392,14 +428,14 @@ opencode
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `elevenlabs.conversations` | events | `session` | `events_list` | free |
-| `elevenlabs.conversations.list` | snapshot | `list` | `events_list` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `elevenlabs.conversations` | events | `session` | `events_list` | session | true | `agents_list_conversations`, `agents_list`, `agents_get` | free |
+| `elevenlabs.conversations.list` | snapshot | `list` | `events_list` | session | true | `agents_list_conversations` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `elevenlabs.media.save` | local | `plan_save_media` | `save_media` |
 | `elevenlabs.speech-generate` | spend | `plan_speech_generate` | `commit_speech_generate` |
@@ -453,19 +489,16 @@ npm run check
 ```
 
 `npm run check` runs the whole gate: lint, typecheck, the bundle and the check that it is the committed one, the unit
-tests, the real 2.5.1 host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same gate
-through the organisation's reusable plugin workflow on OpenCode 2.6.4, which also builds the site and runs actionlint;
-the host, pack, docs, brand and repository checks are its own jobs, and the required `ci` check needs every job.
-[CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and the
-release steps.
+tests, the real OpenCode host, the pack check, conformance, docs drift and the forbidden scan. CI runs the same
+gate through the organisation's reusable plugin workflow on OpenCode 2.6.7, which also builds the site and runs
+actionlint; the host, pack, docs, brand and repository checks are its own jobs, and the required `ci` check needs every
+job. [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and
+the release steps.
 
 ## Release
 
-Releases are tags, not npm packages. A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with
-the version in `package.json` and `package-lock.json` and the `CHANGELOG.md` section. The owner runs
-`npx plugin-kit release 0.0.13` from `master` and pushes the tag; the release workflow checks that the tag names the
-version, writes the conformance report from the committed `dist/` and packs the tarball with `SHA256SUMS`, and creates a
-non-draft GitHub Release. A consumer pins `github:we-the-rebel-alliance/elevenlabs-plugin#vX.Y.Z`.
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. Beta tags are immutable and never
+reused. A consumer installs `github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta`.
 
 ## Licence
 

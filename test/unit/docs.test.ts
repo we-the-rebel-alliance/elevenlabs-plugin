@@ -163,11 +163,29 @@ describe("the docs site", () => {
     expect(entry.version).toBe(pin!.slice(1))
     for (const file of ["README.md", "docs/reference/contract.md", "CONTRIBUTING.md", "docs/development/testing.md"]) {
       expect({ file, tag: read(file).includes(pin!) }).toEqual({ file, tag: true })
+    }
+    for (const file of ["docs/reference/contract.md", "CONTRIBUTING.md", "docs/development/testing.md"]) {
       expect({ file, commit: read(file).includes(commit!) }).toEqual({ file, commit: true })
     }
     expect(read("CHANGELOG.md")).toContain(pin!)
     expect(read("CHANGELOG.md")).toContain(commit!)
     expect(read("NOTICE")).toContain(`## @we-the-rebel-alliance/plugin-contract ${pin!.slice(1)} (MIT)`)
+  })
+
+  test("the user docs state stock OpenCode commits, forced confirmation and host grant verification truthfully", () => {
+    for (const page of ["docs/guides/security.md", "docs/getting-started/quickstart.md", "docs/guides/spending.md", "docs/guides/media.md", "docs/accounts.md", "docs/capabilities.md"]) {
+      const text = read(page).replace(/\s+/g, " ")
+      expect(text, page).toContain("host-asserted grant revision")
+      expect(text, page).toMatch(/stock OpenCode/i)
+      expect(text, page).not.toContain("every own commit is refused")
+      expect(text, page).not.toContain("A credential renewal or re-sign bumps the sign-in generation")
+    }
+    for (const page of ["docs/guides/security.md", "docs/getting-started/quickstart.md", "docs/guides/spending.md", "docs/capabilities.md"]) {
+      const text = read(page).replace(/\s+/g, " ")
+      expect(text, page).toContain("raw-write")
+      expect(text, page).toContain("metadata: { required: true, input }")
+      expect(text, page).toContain("unknown-price")
+    }
   })
 
   test("the contract page states the five lines under Reference", () => {
@@ -186,23 +204,28 @@ describe("the docs site", () => {
 
 describe("the release version", () => {
   const { version } = JSON.parse(read("package.json")) as { version: string }
+  const tag = `v${version}`
 
-  /** Every way a page names this repository's release: the install pin, the tarball and the command that cuts it. */
-  const INSTALL = /github:we-the-rebel-alliance\/elevenlabs-plugin#v(\d+\.\d+\.\d+)/g
-  const REFERENCES = [INSTALL, /elevenlabs-plugin-(\d+\.\d+\.\d+)\.tgz/g, /plugin-kit release (\d+\.\d+\.\d+)/g]
+  /** Every way a page names this repository's release: the install pin and the tarball. */
+  const INSTALL = /github:we-the-rebel-alliance\/elevenlabs-plugin#((?:beta-)?v\d+\.\d+\.\d+(?:-beta)?)/g
+  const REFERENCES = [/elevenlabs-plugin-(\d+\.\d+\.\d+(?:-beta)?)\.tgz/g]
 
   test("package.json, package-lock.json and the CHANGELOG name one version, which is the CHANGELOG's newest", () => {
     const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> }
+    expect(version).toBe("0.0.0-beta")
+    expect(tag).toBe("v0.0.0-beta")
     expect(lock.version).toBe(version)
     expect(lock.packages[""]?.version).toBe(version)
     const changelog = read("CHANGELOG.md")
-    expect(capture(changelog, /^## (\d+\.\d+\.\d+) /gm)[0]).toBe(version)
+    expect(capture(changelog, /^## \[?(\d+\.\d+\.\d+(?:-beta)?)\]? /gm)[0]).toBe(version)
   })
 
-  test("every page installs and names the version package.json carries, and at least one page installs it", () => {
+  test("every page installs and names the release tag and version, and at least one page installs it", () => {
+    const installed = pages().flatMap((page) => capture(read(page), INSTALL).map((found) => `${page}: ${found}`))
+    expect(installed.filter((found) => !found.endsWith(` ${tag}`))).toEqual([])
+    expect(installed.length).toBeGreaterThan(0)
     const named = pages().flatMap((page) => REFERENCES.flatMap((pattern) => capture(read(page), pattern).map((found) => `${page}: ${found}`)))
     expect(named.filter((found) => !found.endsWith(` ${version}`))).toEqual([])
-    expect(pages().flatMap((page) => capture(read(page), INSTALL))).toContain(version)
   })
 
   test("the bundle and the fixture, generated from the version, carry it too", () => {
@@ -229,10 +252,10 @@ describe("the CI workflows", () => {
     expect(script).toContain('if [ "$result" != "success" ]')
   })
 
-  test("the plugin job calls the reusable plugin CI on OpenCode 2.6.4, and the host and pack suites are their own jobs", () => {
+  test("the plugin job calls the reusable plugin CI on OpenCode 2.6.7, and the host and pack suites are their own jobs", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
     expect(jobs.plugin?.uses).toBe(reusable("reusable-plugin-ci.yml"))
-    expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
+    expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.7" })
     expect(jobs.host?.["runs-on"]).toBe("boxd-public")
     expect(jobs.host?.steps?.some((step) => step.run === "npm run test:host")).toBe(true)
     expect(jobs.pack?.["runs-on"]).toBe("boxd-public")

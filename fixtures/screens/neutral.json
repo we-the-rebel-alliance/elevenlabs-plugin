@@ -1,0 +1,103 @@
+{
+  "name": "neutral",
+  "brand": null,
+  "cases": [
+    {
+      "label": "review requests all seven scopes",
+      "stage": "review",
+      "account": "Work",
+      "scopes": [
+        "convai_read",
+        "convai_write",
+        "text_to_speech",
+        "speech_history_read",
+        "flows",
+        "image_video_generation",
+        "voice_generation"
+      ],
+      "expected": {
+        "stage": "review",
+        "title": "Connect ElevenLabs",
+        "body": "Check the region configured for this workspace. Sign in with the ElevenLabs account you use for agents and media generation. Some tools use credits.",
+        "accessScopes": [
+          "convai_read",
+          "convai_write",
+          "text_to_speech",
+          "speech_history_read",
+          "flows",
+          "image_video_generation",
+          "voice_generation"
+        ],
+        "accountLabel": "ElevenLabs workspace",
+        "account": "Work",
+        "brandVisible": false
+      }
+    },
+    {
+      "label": "waiting, received and verifying keep the host flow",
+      "stage": "waiting",
+      "expected": { "stage": "waiting", "title": "Waiting for approval", "accessScopes": [], "brandVisible": false }
+    },
+    {
+      "label": "received callback is still pending",
+      "stage": "received",
+      "expected": { "stage": "received", "title": "Approval received", "accessScopes": [], "brandVisible": false }
+    },
+    {
+      "label": "verifying asks for a fresh probe",
+      "stage": "verifying",
+      "expected": { "stage": "verifying", "title": "Checking the connection", "accessScopes": [], "brandVisible": false }
+    },
+    {
+      "label": "connected shows granted scopes only",
+      "stage": "connected",
+      "target": {
+        "host": "host:one",
+        "subject": "person:one",
+        "workspace": "workspace:one",
+        "provider": "elevenlabs",
+        "alias": "work",
+        "attempt": "attempt:one"
+      },
+      "observation": {
+        "target": {
+          "host": "host:one",
+          "subject": "person:one",
+          "workspace": "workspace:one",
+          "provider": "elevenlabs",
+          "alias": "work",
+          "attempt": "attempt:one"
+        },
+        "state": "ready",
+        "grantedScopes": ["convai_read", "text_to_speech"]
+      },
+      "expected": {
+        "stage": "connected",
+        "title": "Connected",
+        "body": "The selected account is ready.",
+        "accessScopes": ["convai_read", "text_to_speech"],
+        "brandVisible": false
+      }
+    },
+    {
+      "label": "failure and recovery states",
+      "stage": "cancelled",
+      "expected": { "stage": "cancelled", "title": "Connection cancelled", "accessScopes": [], "brandVisible": false }
+    },
+    {
+      "label": "expired attempt",
+      "stage": "expired",
+      "expected": { "stage": "expired", "title": "This request expired", "accessScopes": [], "brandVisible": false }
+    },
+    {
+      "label": "failed connection",
+      "stage": "failed",
+      "expected": { "stage": "failed", "title": "Connection failed", "accessScopes": [], "brandVisible": false }
+    },
+    {
+      "label": "unavailable works with no account state",
+      "stage": "unavailable",
+      "expected": { "stage": "unavailable", "title": "Connection unavailable", "accessScopes": [], "brandVisible": false }
+    }
+  ]
+}

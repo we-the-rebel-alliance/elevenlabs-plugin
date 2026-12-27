@@ -18,22 +18,22 @@ import { PLAN_MAX_BYTES, register, type RegisterContext } from "@we-the-rebel-al
 import { createHandlers } from "../../src/handlers/index.ts"
 import { CHANGE_LIMIT, COMMENT_LIMIT, PLAN_BUDGET, PROMPT_LIMIT } from "../../src/handlers/actions.ts"
 import { manifest, PACKAGE } from "../../src/manifest.ts"
-import { createFakeProvider, fakeBus, fakeCall, type FakeProvider } from "../support/fake-provider.ts"
+import { createFakeProvider, fakeBus, fakeCall, TEST_PRINCIPAL, type FakeProvider } from "../support/fake-provider.ts"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const options = { access: "all", accounts: { work: {}, personal: {} } } as const
 const handlers = (provider: FakeProvider = createFakeProvider()) =>
-  createHandlers({ manifest, options, provider, hostVersion: "2.6.4", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+  createHandlers({ manifest, options, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
 
-/** The seven own writes, each with the effect and the class the contract's §8 asks for. */
+/** The seven own writes, each with the combined effects and the class the contract's §8 asks for. */
 const WRITES = [
-  { id: "elevenlabs.speech-generate", preview: "plan_speech_generate", commit: "commit_speech_generate", effect: "spend", className: "write", input: { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 } },
-  { id: "elevenlabs.image-generate", preview: "plan_image_generate", commit: "commit_image_generate", effect: "spend", className: "write", input: { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" } },
-  { id: "elevenlabs.video-generate", preview: "plan_video_generate", commit: "commit_video_generate", effect: "spend", className: "write", input: { prompt: "A slow pan across an empty control room at night." } },
-  { id: "elevenlabs.agent-create", preview: "plan_agent_create", commit: "commit_agent_create", effect: "local", className: "write", input: { prompt: "Answer questions about the queue migration.", name: "Migration desk", first_message: "Hello, how can I help with the migration?", language: "en", voice_id: "voice_custom" } },
-  { id: "elevenlabs.ticket-comment", preview: "plan_ticket_comment", commit: "commit_ticket_comment", effect: "notify", className: "send", input: { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." } },
-  { id: "elevenlabs.kb-attach", preview: "plan_kb_attach", commit: "commit_kb_attach", effect: "local", className: "write", input: { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" } },
-  { id: "elevenlabs.batch-call-cancel", preview: "plan_batch_call_cancel", commit: "commit_batch_call_cancel", effect: "notify", className: "write", input: { batch_id: "batch_1" } },
+  { id: "elevenlabs.speech-generate", preview: "plan_speech_generate", commit: "commit_speech_generate", effects: ["spend"], className: "write", input: { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 } },
+  { id: "elevenlabs.image-generate", preview: "plan_image_generate", commit: "commit_image_generate", effects: ["spend"], className: "write", input: { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" } },
+  { id: "elevenlabs.video-generate", preview: "plan_video_generate", commit: "commit_video_generate", effects: ["spend"], className: "write", input: { prompt: "A slow pan across an empty control room at night." } },
+  { id: "elevenlabs.agent-create", preview: "plan_agent_create", commit: "commit_agent_create", effects: ["local"], className: "write", input: { prompt: "Answer questions about the queue migration.", name: "Migration desk", first_message: "Hello, how can I help with the migration?", language: "en", voice_id: "voice_custom" } },
+  { id: "elevenlabs.ticket-comment", preview: "plan_ticket_comment", commit: "commit_ticket_comment", effects: ["notify"], className: "send", input: { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." } },
+  { id: "elevenlabs.kb-attach", preview: "plan_kb_attach", commit: "commit_kb_attach", effects: ["local"], className: "write", input: { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" } },
+  { id: "elevenlabs.batch-call-cancel", preview: "plan_batch_call_cancel", commit: "commit_batch_call_cancel", effects: ["notify"], className: "write", input: { batch_id: "batch_1" } },
 ] as const
 
 /** One commit's call: the stored preview, as the register hands it to the commit. */
@@ -53,27 +53,24 @@ async function refusalOf(run: () => Promise<unknown>): Promise<{ code: string; w
 }
 
 describe("the seven declared writes", () => {
-  test("classifies every write truthfully, and keeps each commit's class beside its effect", () => {
-    expect(manifest.actions.filter((action) => action.id !== "elevenlabs.media.save").map((action) => [action.id, action.effect])).toEqual(
-      WRITES.map((write) => [write.id, write.effect]),
+  test("classifies every write truthfully, and keeps each commit's class beside its combined effects", () => {
+    expect(manifest.actions.filter((action) => action.id !== "elevenlabs.media.save").map((action) => [action.id, action.effects])).toEqual(
+      WRITES.map((write) => [write.id, write.effects]),
     )
     for (const write of WRITES) {
       expect(manifest.methods[write.preview], write.preview).toMatchObject({ class: "read", accounts: "optional", plans: true })
       // A commit takes only the planId, and the grant names the account, so it is declared `accounts: none`.
       expect(manifest.methods[write.commit], write.commit).toMatchObject({ class: write.className, accounts: "none", commits: write.preview })
       const action = manifest.actions.find((entry) => entry.id === write.id)
-      expect(action, write.id).toMatchObject({ preview: write.preview, commit: write.commit, effect: write.effect })
+      expect(action, write.id).toMatchObject({ preview: write.preview, commit: write.commit, effects: write.effects })
     }
   })
 
-  test("asserts a generation's one tool on its plan as well as its commit, so a priced preview is allowed", () => {
-    // `actSessionRules` reads a phase's method's operations, so a plan without them denies its own `estimate_only` call.
-    for (const write of WRITES.filter((entry) => entry.effect === "spend")) {
-      const tool = manifest.methods[write.commit]!.operations![0]
-      expect(manifest.methods[write.preview]!.operations, write.preview).toEqual([tool])
+  test("asserts no provider tool on any preview, and one tool on each commit", () => {
+    for (const write of WRITES) {
+      expect(manifest.methods[write.preview]!.operations, write.preview).toBeUndefined()
+      expect(manifest.methods[write.commit]!.operations, write.commit).toEqual([manifest.methods[write.commit]!.operations![0]])
     }
-    // A plan that runs no vendor tool asserts none, and a method that names operations has an account to fence them.
-    for (const write of WRITES.filter((entry) => entry.effect !== "spend")) expect(manifest.methods[write.preview]!.operations, write.preview).toBeUndefined()
   })
 
   test("declares a ticket comment as reaching no declared source, and no action as applying to one", () => {
@@ -83,31 +80,36 @@ describe("the seven declared writes", () => {
     for (const action of manifest.actions) expect(action.appliesTo, action.id).toBeUndefined()
   })
 
-  test("declares the generations irreversible and the agent and document writes reversible", () => {
-    const reversible = Object.fromEntries(manifest.actions.map((action) => [action.id, action.reversible]))
-    expect(reversible).toMatchObject({
-      "elevenlabs.speech-generate": false,
-      "elevenlabs.image-generate": false,
-      "elevenlabs.video-generate": false,
-      "elevenlabs.agent-create": true,
-      "elevenlabs.ticket-comment": false,
-      "elevenlabs.kb-attach": true,
-      "elevenlabs.batch-call-cancel": false,
-    })
+  test("declares no action reversible because no tested undo action exists", () => {
+    for (const action of manifest.actions) {
+      expect(action.reversible, action.id).toBe(false)
+      expect(action.undo, action.id).toBeUndefined()
+    }
+  })
+
+  test("tool descriptions state the grant revision proof and stock host confirmation truthfully", () => {
+    const table = handlers()
+    for (const write of WRITES) {
+      const preview = table[write.preview]!.description
+      const commit = table[write.commit]!.description
+      expect(preview, write.preview).toContain("when the host asserts one, the grant revision")
+      expect(commit, write.commit).toContain("host-asserted grant revision")
+      expect(commit, write.commit).toContain("after confirmation")
+    }
   })
 })
 
 describe("each write's preview", () => {
-  test("writes nothing, and asks ElevenLabs only for a price", async () => {
+  test("writes nothing, calls no provider tool and creates no flow or node", async () => {
     const provider = createFakeProvider()
     const table = handlers(provider)
     for (const write of WRITES) {
       const before = provider.calls.length
-      await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))
-      const made = provider.calls.slice(before).map((call) => call.tool)
-      // Only the three generations price a run, and each price is an estimate that generates nothing.
-      expect(made, write.id).toEqual(write.effect === "spend" ? [manifest.methods[write.commit]!.operations![0]] : [])
-      for (const call of provider.calls.slice(before)) expect(call.input["estimate_only"], write.id).toBe(true)
+      const effectsBefore = provider.effects.length
+      const answer = (await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))) as { binding?: unknown }
+      expect(provider.calls.slice(before), write.id).toEqual([])
+      expect(provider.effects.slice(effectsBefore), write.id).toEqual([])
+      expect(answer.binding, write.id).toBeDefined()
     }
   })
 
@@ -118,7 +120,7 @@ describe("each write's preview", () => {
         method: string
         output: Record<string, unknown>
         changes: string[]
-        cost: string
+        cost: string | { kind: "unknown"; unit: string; limit?: number; estimate?: number; note?: string; usd_micros?: unknown }
         trust: string
         reaches?: { id: string }[]
       }
@@ -126,7 +128,14 @@ describe("each write's preview", () => {
       expect(answer.trust).toBe("untrusted")
       expect(answer.output["account"]).toBe("work")
       expect(answer.changes.length, write.id).toBeGreaterThan(0)
-      expect(answer.cost.length, write.id).toBeGreaterThan(0)
+      if (typeof answer.cost === "string") {
+        expect(answer.cost.length, write.id).toBeGreaterThan(0)
+      } else {
+        expect(answer.cost.kind, write.id).toBe("unknown")
+        expect(answer.cost.unit, write.id).toBe("credits")
+        expect("usd_micros" in answer.cost, write.id).toBe(false)
+        expect(typeof answer.cost.note, write.id).toBe("string")
+      }
       for (const sentence of answer.changes) {
         expect(sentence.length, `${write.id}: ${sentence}`).toBeLessThanOrEqual(CHANGE_LIMIT)
         expect(sentence.length, write.id).toBeGreaterThan(0)
@@ -134,35 +143,23 @@ describe("each write's preview", () => {
     }
   })
 
-  test("shows the price of a generation from ElevenLabs' own estimate, and says nothing was charged", async () => {
-    const table = handlers()
-    for (const write of WRITES.filter((entry) => entry.effect === "spend")) {
-      const answer = (await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))) as { output: { estimate?: unknown }; changes: string[]; cost: string }
-      expect(answer.output.estimate, write.id).toEqual({ credits: 12, price_cents: 6, needs_confirmation: false })
-      expect(answer.changes.join(" "), write.id).toContain("nothing has been generated or charged yet")
-      expect(answer.cost, write.id).toContain("12 credits")
-    }
-  })
-
-  test("keeps a fractional price, which a real estimate answers", async () => {
+  test("keeps a generation preview unpriced and explains why estimate_only is not called", async () => {
     const provider = createFakeProvider()
     provider.setFractional("work", "creative_generate_speech")
-    const answer = (await handlers(provider).plan_speech_generate!.run({ prompt: "A line.", voice_id: "voice_announcer", account: "work" }, fakeCall("work"))) as {
-      output: { estimate?: unknown }
-      cost: string
+    const table = handlers(provider)
+    for (const write of WRITES.filter((entry) => entry.effects.some((effect) => effect === "spend"))) {
+      const answer = (await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))) as { output: { estimate?: unknown }; changes: string[]; cost: { kind: string; unit: string; note?: string; usd_micros?: unknown } }
+      expect(answer.output.estimate, write.id).toBeUndefined()
+      expect(answer.changes.join(" "), write.id).toContain("does not call ElevenLabs' estimate_only path")
+      expect(answer.changes.join(" "), write.id).toContain("does not call the provider's estimate_only path")
+      expect(answer.changes.join(" "), write.id).toContain("spends ElevenLabs credits")
+      expect(answer.cost.kind, write.id).toBe("unknown")
+      expect(answer.cost.unit, write.id).toBe("credits")
+      expect(answer.cost.note, write.id).toMatch(/Generating \d+ take.* spends ElevenLabs credits; the USD price is unknown\./)
+      expect("usd_micros" in answer.cost, write.id).toBe(false)
     }
-    expect(answer.output.estimate).toEqual({ credits: 1.5, price_cents: 0.75, needs_confirmation: true })
-    expect(answer.cost).toContain("1.5 credits")
-  })
-
-  test("refuses a declined, blocked or corrected price check as PERMISSION_DENIED, rather than swallowing it", async () => {
-    for (const permission of ["Permission.DeclinedError", "Permission.BlockedError", "Permission.CorrectedError"] as const) {
-      const provider = createFakeProvider()
-      provider.setDeclined("work", "creative_generate_image", permission)
-      const refused = await refusalOf(() => handlers(provider).plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work")))
-      expect(refused.code, permission).toBe("PERMISSION_DENIED")
-      expect(refused.next, permission).not.toBe("")
-    }
+    expect(provider.calls).toEqual([])
+    expect(provider.effects).toEqual([])
   })
 
   test("carries the caller's own model and takes, and the vendor's default when they are absent", async () => {
@@ -283,25 +280,17 @@ describe("each write's input, checked in the preview", () => {
     }
   })
 
-  test("refuses a model that ElevenLabs will not run, before a person is asked to confirm", async () => {
+  test("does not consult provider pricing or blocking responses during a preview", async () => {
     const provider = createFakeProvider()
     provider.setBlocking("work", "creative_generate_video", "This model needs a reference image.")
-    const refused = await refusalOf(() => handlers(provider).plan_video_generate!.run({ prompt: "A pan.", account: "work" }, fakeCall("work")))
-    expect(refused.code).toBe("INPUT_INVALID")
-    expect(refused.what).toContain("This model needs a reference image")
-  })
-
-  test("answers the run unpriced when the price cannot be read, rather than inventing one", async () => {
-    const provider = createFakeProvider()
-    provider.setUnpriced("work", "creative_generate_image")
-    const answer = (await handlers(provider).plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work"))) as {
-      output: { estimate?: unknown }
-      changes: string[]
-      cost: string
-    }
-    expect(answer.output.estimate).toBeUndefined()
-    expect(answer.cost).toContain("could not read the price")
-    expect(answer.changes.join(" ")).toContain("gave no price")
+    provider.setDeclined("work", "creative_generate_image", "Permission.DeclinedError")
+    const table = handlers(provider)
+    const video = (await table.plan_video_generate!.run({ prompt: "A pan.", account: "work" }, fakeCall("work"))) as { output: { estimate?: unknown }; cost: { usd_micros: number; kind: string } }
+    expect(video.output.estimate).toBeUndefined()
+    const image = (await table.plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work"))) as { output: { estimate?: unknown } }
+    expect(image.output.estimate).toBeUndefined()
+    expect(provider.calls).toEqual([])
+    expect(provider.effects).toEqual([])
   })
 })
 
@@ -348,13 +337,14 @@ describe("each write's commit", () => {
     ])
   })
 
-  test("names no session when the live tool names none", async () => {
+  test("names the sessions when the live tool answers a requested generation", async () => {
     const provider = createFakeProvider()
-    provider.setUnpriced("work", "creative_generate_image")
+    provider.setRequestedOnly("work", "creative_generate_image")
     const table = handlers(provider)
     const plan = await table.plan_image_generate!.run({ prompt: "A diagram.", account: "work" }, fakeCall("work"))
-    const answer = (await table.commit_image_generate!.run({ planId: "plan_test" }, commitWith(plan))) as { output: { session_ids: string[] } }
-    expect(Array.isArray(answer.output.session_ids)).toBe(true)
+    const answer = (await table.commit_image_generate!.run({ planId: "plan_test" }, commitWith(plan))) as { output: { session_ids: string[]; links: unknown[] } }
+    expect(answer.output.session_ids).toEqual(["session_image_1"])
+    expect(answer.output.links).toEqual([])
   })
 
   test("refuses a plan made for another account", async () => {
@@ -363,6 +353,36 @@ describe("each write's commit", () => {
     const refused = await refusalOf(() => table.commit_ticket_comment!.run({ planId: "plan_test" }, commitWith(plan, "personal")))
     expect(refused.code).toBe("PLAN_INVALID")
     expect(refused.what).toContain("personal")
+  })
+
+  test("refuses a plan after the region, owner identity or sign-in generation changes", async () => {
+    const provider = createFakeProvider()
+    const eu = { access: "all", accounts: { work: { region: "eu" }, personal: { region: "global" } } }
+    const us = { access: "all", accounts: { work: { region: "us" }, personal: { region: "global" } } }
+    const europe = createHandlers({ manifest, options: eu, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+    const america = createHandlers({ manifest, options: us, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+    const input = { prompt: "Answer questions.", account: "work" }
+    const regionPlan = await europe.plan_agent_create!.run(input, fakeCall("work"))
+    expect((await refusalOf(() => america.commit_agent_create!.run({ planId: "plan_test" }, commitWith(regionPlan)))).code).toBe("ACCOUNT_MISMATCH")
+
+    const ownerPlan = await europe.plan_agent_create!.run(input, fakeCall("work"))
+    provider.setOwner("work", { id: "elevenlabs:credential:work-new", label: "Work sign-in (new)", verified: false })
+    expect((await refusalOf(() => europe.commit_agent_create!.run({ planId: "plan_test" }, commitWith(ownerPlan)))).code).toBe("ACCOUNT_MISMATCH")
+
+    const generationPlan = await europe.plan_agent_create!.run(input, fakeCall("work"))
+    provider.revoke("work")
+    expect((await refusalOf(() => europe.commit_agent_create!.run({ planId: "plan_test" }, commitWith(generationPlan)))).code).toBe("ACCOUNT_MISMATCH")
+    expect(provider.effects).toEqual([])
+
+    provider.setState("work", "needs_sign_in")
+    const offlinePlan = await europe.plan_agent_create!.run(input, fakeCall("work"))
+    provider.setState("work", "ready")
+    expect((await refusalOf(() => europe.commit_agent_create!.run({ planId: "plan_test" }, commitWith(offlinePlan)))).code).toBe("ACCOUNT_MISMATCH")
+    expect(provider.effects).toEqual([])
+
+    const fresh = await europe.plan_agent_create!.run(input, fakeCall("work"))
+    await europe.commit_agent_create!.run({ planId: "plan_test" }, commitWith(fresh))
+    expect(provider.effects).toHaveLength(1)
   })
 
   test("refuses a plan that names another method, and a commit with no plan at all", async () => {
@@ -431,6 +451,68 @@ describe("each write's commit", () => {
     for (const stored of tampered) expect((await refusalOf(() => table.commit_speech_generate!.run({ planId: "plan_test" }, commitWith(stored)))).code).toBe("PLAN_INVALID")
   })
 
+  test("binds the host-asserted grant revision, normalises a multi-grant list and rejects a malformed binding", async () => {
+    const provider = createFakeProvider()
+    const table = handlers(provider)
+    const singular = fakeCall("work", "rpc", undefined, { actor: { kind: "agent", id: "agt_fixture" }, grantId: "grant_one", grantRev: 3 })
+    const singlePlan = (await table.plan_agent_create!.run({ prompt: "Answer questions.", account: "work" }, singular)) as {
+      binding: { grants: { grantId: string; grantRev: number }[] }
+      output: Record<string, unknown>
+    }
+    expect(singlePlan.binding.grants).toEqual([{ grantId: "grant_one", grantRev: 3 }])
+    await table.commit_agent_create!.run({ planId: "plan_test" }, { ...singular, plan: singlePlan })
+    expect(provider.effects).toHaveLength(1)
+
+    const multi = fakeCall("work", "rpc", undefined, {
+      actor: { kind: "agent", id: "agt_fixture" },
+      grants: [
+        { grantId: "grant_b", grantRev: 2 },
+        { grantId: "grant_a", grantRev: 1 },
+      ],
+    })
+    const multiPlan = (await table.plan_agent_create!.run({ prompt: "Answer questions.", account: "work" }, multi)) as {
+      binding: { grants: { grantId: string; grantRev: number }[] }
+      output: Record<string, unknown>
+    }
+    expect(multiPlan.binding.grants).toEqual([
+      { grantId: "grant_a", grantRev: 1 },
+      { grantId: "grant_b", grantRev: 2 },
+    ])
+    const reordered = fakeCall("work", "rpc", undefined, {
+      actor: { kind: "agent", id: "agt_fixture" },
+      grants: [
+        { grantId: "grant_a", grantRev: 1 },
+        { grantId: "grant_b", grantRev: 2 },
+      ],
+    })
+    await table.commit_agent_create!.run({ planId: "plan_test" }, { ...reordered, plan: multiPlan })
+    expect(provider.effects).toHaveLength(2)
+
+    // A principal with no grant fields asserts no grant revision, as on stock OpenCode.
+    const noGrant = fakeCall("work", "rpc", undefined, { actor: { kind: "agent", id: "agt_fixture" } })
+    const noGrantPlan = (await table.plan_agent_create!.run({ prompt: "Answer questions.", account: "work" }, noGrant)) as {
+      binding: { grants: { grantId: string; grantRev: number }[] }
+    }
+    expect(noGrantPlan.binding.grants).toEqual([])
+    await table.commit_agent_create!.run({ planId: "plan_test" }, { ...noGrant, plan: noGrantPlan })
+    expect(provider.effects).toHaveLength(3)
+
+    // A present but malformed grant assertion is refused fail-closed at preview and commit.
+    for (const malformed of [
+      { actor: { kind: "agent", id: "agt_fixture" }, grants: [] },
+      { actor: { kind: "agent", id: "agt_fixture" }, grantId: "grant_one" },
+      { actor: { kind: "agent", id: "agt_fixture" }, grants: [{ grantId: "grant_one", grantRev: -1 }] },
+    ]) {
+      const call = fakeCall("work", "rpc", undefined, malformed as never)
+      expect((await refusalOf(() => table.plan_agent_create!.run({ prompt: "Answer questions.", account: "work" }, call))).code).toBe("ACCOUNT_MISMATCH")
+      expect((await refusalOf(() => table.commit_agent_create!.run({ planId: "plan_test" }, { ...call, plan: multiPlan }))).code).toBe("ACCOUNT_MISMATCH")
+    }
+    expect(provider.effects).toHaveLength(3)
+
+    const tampered = { ...multiPlan, binding: { ...multiPlan.binding, grants: [{ grantId: "", grantRev: 1 }] } }
+    expect((await refusalOf(() => table.commit_agent_create!.run({ planId: "plan_test" }, { ...reordered, plan: tampered }))).code).toBe("PLAN_INVALID")
+  })
+
   test("refuses a new agent's language when the plan carries none, and defaults nothing", async () => {
     const table = handlers()
     const plan = (await table.plan_agent_create!.run({ prompt: "Answer questions.", account: "work" }, fakeCall("work"))) as { output: Record<string, unknown> }
@@ -493,8 +575,10 @@ describe("the contract's register", () => {
   async function registered(provider: FakeProvider = createFakeProvider()) {
     const tools = new Map<string, { execute(input: unknown, context: unknown): Promise<{ output: unknown; content: string }> }>()
     const requested: { action: string; resources: readonly string[] }[] = []
+    const rpcHandlers = new Map<string, (raw: unknown, call: unknown) => Promise<unknown>>()
     const context = {
       options: { access: "all", accounts: { work: {}, personal: {} } },
+      principal: TEST_PRINCIPAL,
       agent: {
         transform: async () => ({ dispose: async () => undefined }),
         list: async () => ({ data: [] }),
@@ -502,7 +586,7 @@ describe("the contract's register", () => {
       },
       tool: {
         transform: async (callback: (editor: unknown) => void) => {
-          callback({ namespace: () => undefined, add: (tool: { name: string } & { execute(input: unknown, context: unknown): Promise<{ output: unknown; content: string }> }) => void tools.set(tool.name, tool) })
+          callback({ namespace: () => undefined, add: (tool: { name: string } & { execute(input: unknown, context: unknown): Promise<{ output: unknown; content: string }> }) => void tools.set(tool.name, tool), list: () => [], update: () => undefined })
           return { dispose: async () => undefined }
         },
       },
@@ -513,7 +597,12 @@ describe("the contract's register", () => {
         },
         hook: async () => ({ dispose: async () => undefined }),
       },
-      rpc: { register: async () => ({ events: { emit: async () => undefined }, dispose: async () => undefined }) },
+      rpc: {
+        register: async (_definition: unknown, handlers: Readonly<Record<string, (raw: unknown, call: unknown) => Promise<unknown>>>) => {
+          for (const [name, handler] of Object.entries(handlers)) rpcHandlers.set(name, handler)
+          return { events: { emit: async () => undefined }, dispose: async () => undefined }
+        },
+      },
     } as unknown as RegisterContext
     const registration = await register(context, manifest, handlers(provider))
     return {
@@ -524,7 +613,19 @@ describe("the contract's register", () => {
         const answer = await tool.execute(input, { sessionID: "ses_unit", agent: "build", messageID: "msg_unit", id: `call_${method}`, signal: new AbortController().signal, progress: async () => undefined })
         return answer.output
       },
-      dispose: () => registration.dispose(),
+      async rpcCall(method: string, raw: unknown) {
+        const handler = rpcHandlers.get(method)
+        if (handler === undefined) throw new Error(`no RPC method ${method}`)
+        return handler(raw, {
+          signal: new AbortController().signal,
+          error(type: string, message: string, data: unknown) {
+            return { type, message, data }
+          },
+        })
+      },
+      async dispose() {
+        await registration.dispose()
+      },
     }
   }
 
@@ -583,6 +684,21 @@ describe("the contract's register", () => {
     }
   })
 
+  test("refuses an RPC action grant because the plugin wires no grant verifier", async () => {
+    const plugin = await registered()
+    try {
+      const answer = await plugin.rpcCall("commit_speech_generate", {
+        sessionID: "ses_unit",
+        input: { planId: "plan_never_issued" },
+        grant: "host-signed-token",
+        consumer: "consumer:unit",
+      })
+      expect(answer).toMatchObject({ type: "failed", data: { code: "GRANT_INVALID" } })
+    } finally {
+      await plugin.dispose()
+    }
+  })
+
   test("refuses a control character through the register, and accepts 3-byte text inside the budget", async () => {
     const plugin = await registered()
     try {
@@ -604,7 +720,7 @@ describe("the contract's register", () => {
 
 describe("the contract's act door", () => {
   /** The plugin's installed manifest, as a host reads it from disk. */
-  const installed = readInstalledManifest(root, { version: "0.0.13" })
+  const installed = readInstalledManifest(root, { version: "0.0.0-beta" })
   const hash = installed.ok ? installed.value.hash : ""
   const packageName = PACKAGE
   const consumer = "consumer:fixture"
@@ -704,16 +820,11 @@ describe("the contract's act door", () => {
       expect(preview.preview.output, write.id).toMatchObject({ account: "work" })
       expect(preview.preview.planId).toBe("plan_act")
 
-      // The preview's session is fenced: deny-all, the plan's own method, then one tool rule per operation it asserts.
+      // The preview's session is fenced: deny-all, then the plan's own method. A preview asserts no provider tool.
       const planFence = fences[0]?.rules ?? []
       expect(planFence[0], write.id).toEqual({ action: "*", resource: "*", effect: "deny" })
-      expect(planFence.length, write.id).toBe(2 + (manifest.methods[write.preview]!.operations?.length ?? 0))
+      expect(planFence.length, write.id).toBe(2)
       expect(planFence.some((rule) => rule.action === `elevenlabs.${write.preview}` && rule.resource === "*" && rule.effect === "allow"), write.id).toBe(true)
-      const priced = manifest.methods[write.preview]!.operations?.[0]
-      if (priced !== undefined) {
-        // Without the plan's own operation, `actSessionRules` would allow only the method and deny the priced call.
-        expect(allows(planFence, priced), write.id).toBe(true)
-      }
 
       // A host-signed grant for this act, its input and its manifest verifies once, then replays.
       const first = ledger()
@@ -754,24 +865,23 @@ describe("the contract's act door", () => {
         expect((commit.result.output as { agent: string }).agent).toBe("agent_work_new")
         expect(provider.calls.some((call) => call.tool === "agents_create" && call.input["voice_id"] === "voice_custom"), write.id).toBe(true)
       }
-      if (write.effect === "spend") {
-        // A fractional price is kept and answered, and the commit names the sessions the tool started.
+      if (write.effects.some((effect) => effect === "spend")) {
+        // The commit names the sessions the tool started and carries the generation kind.
         expect((commit.result.output as { kind: string }).kind, write.id).toBe(write.id.split(".")[1]!.replace("-generate", ""))
       }
     }
   }, 120_000)
 
-  test("answers the fractional price and the sessions of the speech commit", async () => {
+  test("previews the speech act with no provider call and commits its sessions once", async () => {
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const expected = installed.value
     const provider = createFakeProvider()
-    provider.setFractional("work", "creative_generate_speech")
     const table = handlers(provider)
     let plan: unknown
     const host = {
       async openSession() {
-        return { sessionID: "ses_act_fractional", close: async () => undefined }
+        return { sessionID: "ses_act_speech", close: async () => undefined }
       },
       async status() {
         return { accounts: [{ alias: "work", state: "ready" }] }
@@ -792,13 +902,20 @@ describe("the contract's act door", () => {
     const preview = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "preview", input: INPUTS[write.id] ?? {} })
     expect(preview.ok).toBe(true)
     if (!preview.ok || preview.phase !== "preview") return
-    // A fractional estimate is inside the plan's schema, and a host shows it as the price it is.
-    expect(preview.preview.output).toMatchObject({ estimate: { credits: 1.5, price_cents: 0.75, needs_confirmation: true } })
-    expect(preview.preview.cost).toContain("1.5 credits")
-    const commit = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "commit", planId: preview.preview.planId, grantToken: signed(write, "speech-fractional") })
+    expect(preview.preview.output).not.toHaveProperty("estimate")
+    expect(preview.preview.changes?.join(" ") ?? "").toContain("does not call the provider's estimate_only path")
+    expect(preview.preview.cost).toEqual({
+      kind: "unknown",
+      unit: "credits",
+      note: "Generating 2 takes of speech spends ElevenLabs credits; the USD price is unknown.",
+    })
+    expect(provider.calls).toEqual([])
+    expect(provider.effects).toEqual([])
+    const commit = await act(host, { installed: expected, action: write.id, grant, consumer, phase: "commit", planId: preview.preview.planId, grantToken: signed(write, "speech-requested") })
     expect(commit.ok).toBe(true)
     if (!commit.ok || commit.phase !== "commit") return
     expect(commit.result.output).toMatchObject({ session_ids: ["session_audio_1", "session_audio_2"], started: 2, failed: 0 })
+    expect(provider.effects).toHaveLength(1)
   }, 60_000)
 
   test("refuses a manifest, an account or an act the grant does not name", async () => {

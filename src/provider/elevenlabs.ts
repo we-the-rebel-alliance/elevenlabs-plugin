@@ -1,7 +1,10 @@
+import { createHash, randomUUID } from "node:crypto"
 import type { Plugin } from "@opencode/plugin"
+import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { ProviderError, reasonOf } from "../errors.ts"
+import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { saveMedia, type Saved, type SaveInput } from "./media.ts"
 
 /**
@@ -107,6 +110,16 @@ export interface AccountListEntry {
   readonly active: boolean
 }
 
+/** The alias, region, credential identity and local sign-in generation one account currently has. */
+export interface AccountBinding {
+  readonly alias: string
+  readonly server: string
+  readonly region: Region
+  readonly integrationID: string
+  readonly ownerID: string
+  readonly generation: number
+}
+
 /** One plugin instance's view of ElevenLabs. */
 export interface Provider {
   readonly media: MediaOptions
@@ -114,6 +127,8 @@ export interface Provider {
   owner(alias: string): Promise<Owner>
   signal(alias: string): Promise<AccountSignal>
   accountInfo(alias: string, profile?: AccountProfile["profile"]): Promise<AccountListEntry>
+  /** The current account binding of an alias: active credential identity, configured region and local generation. */
+  binding(alias: string, profile?: AccountProfile["profile"]): Promise<AccountBinding>
   revoke(alias: string): void
   read(alias: string, call: ToolCall): Read
   /** The tools one action may run, by name, and no others: a plan and its commit assert only these operations. */
@@ -123,6 +138,23 @@ export interface Provider {
 }
 
 const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** Deterministic JSON with sorted object keys, so key order never changes a fingerprint. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((entry) => canonical(entry)).join(",")}]`
+  if (plain(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`
+  const scalar = JSON.stringify(value)
+  return scalar === undefined ? "null" : scalar
+}
+
+/**
+ * A change detector for active connection metadata. A changed fingerprint bumps the local generation and refuses old
+ * plans; an unchanged fingerprint never proves the credential unchanged across a same-subject OAuth refresh. The
+ * authoritative proof, when the host asserts one, is the grant revision checked by the handler binding.
+ */
+function connectionFingerprint(connection: unknown): string {
+  return createHash("sha256").update(canonical(connection)).digest("hex")
+}
 
 /** The JSON an MCP result carries: its structured output, or its text parts parsed. */
 function resultData(result: ToolResult | unknown): unknown {
@@ -150,11 +182,27 @@ const STATUS_NEXT = "Read the plugin's status, and follow its next step."
 const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
 
 /**
+ * A structural host permission refusal thrown before a provider tool is dispatched. Only a `Permission.*` error tag on
+ * the error or its inner host cause proves the host refused the call itself: a vendor `Tool.Error` whose text says
+ * "Permission denied" is a failure after dispatch, never a pre-dispatch host permission.
+ */
+function permissionRefusalOf(error: unknown): string | undefined {
+  if (!plain(error)) return undefined
+  const cause = plain(error["error"]) ? error["error"] : undefined
+  const tag = typeof cause?.["_tag"] === "string" ? String(cause["_tag"]) : ""
+  const ownTag = typeof error["_tag"] === "string" ? String(error["_tag"]) : ""
+  const permissionTag = (value: string) => value.startsWith("Permission.") && value !== "Permission.NotFoundError" && value !== "Permission.AlreadyExistsError"
+  if (!permissionTag(tag) && !permissionTag(ownTag)) return undefined
+  const line = String(error["message"] ?? "").split(/\r?\n/, 1)[0] ?? ""
+  return line === "" ? "the host's permission rules refused the call" : line
+}
+
+/**
  * One run of an alias's ElevenLabs tools, by name, checked against the operations the caller declared. Every failure
  * keeps the contract's own code: a missing tool, a server that is not connected and a rate limit each name their own
  * next step, so a model knows whether to sign in, wait or read the status.
  */
-function toolRunner(plugin: string, host: ProviderHost, serverOf: (alias: string) => Promise<{ readonly status: { readonly status: string } } | undefined>, alias: string, call: ToolCall, operations: readonly string[]): Read {
+function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionAllowance | undefined, serverOf: (alias: string) => Promise<{ readonly status: { readonly status: string } } | undefined>, alias: string, call: ToolCall, operations: readonly string[]): Read {
   const server = accountName(plugin, alias)
   let listed: readonly Tool[] | undefined
   return async (name, input) => {
@@ -173,11 +221,17 @@ function toolRunner(plugin: string, host: ProviderHost, serverOf: (alias: string
         STATUS_NEXT,
       )
     }
+    const innerId = `call_${randomUUID()}`
+    const release = mcpAllowance?.dispatch(innerId, toolAction(server, name))
     let result: ToolResult
     try {
-      result = await tool.execute(input as never, { ...call, progress: async () => undefined } as never)
+      result = await tool.execute(input as never, { ...call, id: innerId, progress: async () => undefined } as never)
     } catch (error) {
       if (call.signal?.aborted === true) throw error
+      const permission = permissionRefusalOf(error)
+      if (permission !== undefined) {
+        throw new ProviderError("PERMISSION_DENIED", `ElevenLabs' ${name} was refused by the host's permission rules: ${permission}`, "Tell the person it was not done; do not work around the refusal.")
+      }
       if (!plain(error) || error["_tag"] !== "Tool.Error" || error["error"] !== undefined) throw error
       const line = String(error["message"]).split(/\r?\n/, 1)[0] ?? ""
       if (line.startsWith(`MCP server "${server}" `)) {
@@ -187,6 +241,8 @@ function toolRunner(plugin: string, host: ProviderHost, serverOf: (alias: string
         throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.")
       }
       throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT)
+    } finally {
+      release?.()
     }
     return resultData(result)
   }
@@ -197,9 +253,12 @@ function toolRunner(plugin: string, host: ProviderHost, serverOf: (alias: string
  * host's MCP and integration APIs, and runs ElevenLabs' tools through the host's own executors, so each tool's
  * permission applies as well as the plugin's.
  */
-export function createProvider(plugin: string, host: ProviderHost, media: MediaOptions): Provider {
+export function createProvider(plugin: string, host: ProviderHost, media: MediaOptions, mcpAllowance?: McpActionAllowance): Provider {
   const nameOf = (alias: string) => accountName(plugin, alias)
   const cachedOwners = new Map<string, Owner>()
+  const lastConnections = new Map<string, string>()
+  const generations = new Map<string, number>()
+  const bumpGeneration = (alias: string) => generations.set(alias, (generations.get(alias) ?? 0) + 1)
 
   const serverOf = async (alias: string) => (await host.mcp.list()).data.find((entry) => entry.name === nameOf(alias))
 
@@ -209,10 +268,16 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
       throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no sign-in to name`, SIGN_IN_NEXT)
     }
     const connection = await host.integration.connection.active(server.integrationID).catch(() => undefined)
-    if (connection?.type !== "credential" || String(connection.id ?? "").trim() === "") {
+    const active = connection as unknown as { readonly type?: string; readonly id?: unknown; readonly label?: unknown; readonly account?: unknown } | undefined
+    const credentialId = active?.type === "credential" ? active.id : active?.account
+    if (String(credentialId ?? "").trim() === "") {
       throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no active credential`, SIGN_IN_NEXT)
     }
-    const resolvedOwner = ownerOf(connection)
+    const resolvedOwner = ownerOf({ id: credentialId, label: active?.type === "credential" ? active.label : undefined })
+    const fingerprint = connectionFingerprint(connection)
+    const previous = lastConnections.get(alias)
+    if (previous !== undefined && previous !== fingerprint) bumpGeneration(alias)
+    lastConnections.set(alias, fingerprint)
     cachedOwners.set(alias, resolvedOwner)
     return resolvedOwner
   }
@@ -222,7 +287,15 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
     if (server === undefined) {
       return { state: "needs_sign_in", reason: `${nameOf(alias)} is not registered; check the plugin's options.` }
     }
-    switch (server.status.status) {
+    const status = (server as unknown as { readonly status?: { readonly status?: string; readonly error?: string } }).status
+    if (status === undefined) {
+      try {
+        return { state: "ready", owner: await owner(alias) }
+      } catch (error) {
+        return { state: "needs_sign_in", reason: reasonOf(error) }
+      }
+    }
+    switch (status.status) {
       case "connected":
         try {
           return { state: "ready", owner: await owner(alias) }
@@ -232,11 +305,13 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
       case "needs_auth":
         return { state: "needs_sign_in", reason: `${nameOf(alias)} needs a sign-in.` }
       case "failed":
-        return { state: "error", reason: server.status.error }
+        return { state: "error", reason: status.error ?? "" }
       case "disabled":
         return { state: "error", reason: `${nameOf(alias)} is disabled.` }
       case "pending":
         return { state: "needs_sign_in", reason: `${nameOf(alias)} is still connecting.` }
+      default:
+        return { state: "needs_sign_in", reason: `${nameOf(alias)} is not ready.` }
     }
   }
 
@@ -262,12 +337,35 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
     }
   }
 
-  const revoke = (alias: string): void => {
-    cachedOwners.delete(alias)
+  const binding = async (alias: string, profile?: AccountProfile["profile"]): Promise<AccountBinding> => {
+    const server = await serverOf(alias).catch(() => undefined)
+    const integrationID = typeof server?.integrationID === "string" && server.integrationID !== "" ? server.integrationID : "none"
+    let ownerID = "elevenlabs:unauthenticated"
+    if (integrationID !== "none") {
+      try {
+        const resolvedOwner = await owner(alias)
+        ownerID = resolvedOwner.id
+      } catch (error) {
+        if (!(error instanceof ProviderError) || error.code !== "NEEDS_SIGN_IN") throw error
+      }
+    }
+    return {
+      alias,
+      server: nameOf(alias),
+      region: regionOf(profile),
+      integrationID,
+      ownerID,
+      generation: generations.get(alias) ?? 0,
+    }
   }
 
-  const read = (alias: string, call: ToolCall): Read => toolRunner(plugin, host, serverOf, alias, call, OPERATIONS)
-  const tools = (alias: string, call: ToolCall, operations: readonly string[]): Read => toolRunner(plugin, host, serverOf, alias, call, operations)
+  const revoke = (alias: string): void => {
+    cachedOwners.delete(alias)
+    bumpGeneration(alias)
+  }
+
+  const read = (alias: string, call: ToolCall): Read => toolRunner(plugin, host, mcpAllowance, serverOf, alias, call, OPERATIONS)
+  const tools = (alias: string, call: ToolCall, operations: readonly string[]): Read => toolRunner(plugin, host, mcpAllowance, serverOf, alias, call, operations)
 
   const assertDirectory = async (call: ToolCall, folder: string): Promise<void> => {
     try {
@@ -289,7 +387,14 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
   }
 
   const save = (input: SaveInput, call: ToolCall): Promise<Saved> =>
-    saveMedia(input, { ...media, ...(call.signal === undefined ? {} : { signal: call.signal }) })
+    saveMedia(
+      { ...input, ...(input.overwrite === undefined ? {} : { overwrite: input.overwrite }) },
+      {
+        ...media,
+        overwrite: input.overwrite === true,
+        ...(call.signal === undefined ? {} : { signal: call.signal }),
+      },
+    )
 
-  return { media, nameOf, owner, signal, accountInfo, revoke, read, tools, assertDirectory, save }
+  return { media, nameOf, owner, signal, accountInfo, binding, revoke, read, tools, assertDirectory, save }
 }

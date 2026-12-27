@@ -1,13 +1,17 @@
 /**
  * The seven writes the plugin owns, each as a planning read and a commit (contract §8).
  *
- * A preview writes nothing and charges nothing. It checks the caller's input, and for the three generations it asks
- * ElevenLabs for a price through the tool's own `estimate_only` path, which starts no generation; when that price is
- * unavailable the plan says so rather than inventing one. It answers the plan the register stores, with the exact work
- * a person confirms.
+ * A preview writes nothing, calls no provider tool and charges nothing. It checks the caller's input and attaches a
+ * private binding of alias, region, active credential identity, local sign-in generation and the host-asserted grant
+ * binding; generations are unpriced because the vendor's `estimate_only` path can create a flow and a node. It answers
+ * the plan the register stores, with the exact work a person confirms.
  *
- * A commit reads the stored plan, checks that it names this action and this account, checks every field again as the
- * plan recorded it, and runs the one live ElevenLabs tool the plan described through the provider.
+ * A commit reads the stored plan, checks that it names this action and this account, checks the stored binding again
+ * and refuses a change with `ACCOUNT_MISMATCH`, checks every field again as the plan recorded it, and runs the one live
+ * ElevenLabs tool the plan described through the provider under a fresh inner call id. On stock OpenCode, which asserts
+ * no grant revision, the account binding alone decides; when a host asserts grants, the stored and current grant lists
+ * must match exactly or the commit refuses. Charged generation previews answer the contract's unknown-price cost shape
+ * in credits, never a zero-dollar amount, and commit after the register's forced confirmation.
  *
  * A plan carries a prompt, so its input is bounded well under the register's 64 KB plan limit: every text field
  * refuses a control character, a longer prompt is refused rather than truncated, because a truncated prompt is not the
@@ -19,6 +23,9 @@ import { COMMIT_INPUT, PLAN_OUTPUT, type HandlerTable, type MethodCall, type Met
 import { TRUST } from "@we-the-rebel-alliance/plugin-contract/events"
 import { ProviderError } from "../errors.ts"
 import type { Provider, Read } from "../provider/elevenlabs.ts"
+import { MEDIA_HOSTS } from "../provider/elevenlabs.ts"
+import { checkUrl } from "../provider/media.ts"
+import { assertPlanBinding, planBinding, type ProfileOf } from "./binding.ts"
 
 /** The most characters a prompt may take: well under the register's 64 KB plan limit. */
 export const PROMPT_LIMIT = 16_000
@@ -75,11 +82,20 @@ const GENERATE = {
 /** The kinds a generated file can be, as the live tool reports each one. */
 const FILE_KINDS = ["audio", "image", "video", "text"] as const
 
+/** The contract's unknown-price cost shape for a paid generation, in ElevenLabs credits. */
+interface UnknownCreditCost {
+  readonly kind: "unknown"
+  readonly unit: "credits"
+  readonly limit?: number
+  readonly estimate?: number
+  readonly note?: string
+}
+
 /** One action's preview: the output a person sees, and the sentences that say what it changes and who it reaches. */
 interface Preview {
   readonly output: Record<string, unknown>
   readonly changes: readonly string[]
-  readonly cost: string
+  readonly cost: string | UnknownCreditCost
   readonly reaches?: readonly { readonly id: string; readonly label: string }[]
 }
 
@@ -88,12 +104,12 @@ interface Behaviour {
   /** The live tools the action may run, and the only operations its plan and commit assert. */
   readonly operations: readonly string[]
   /** Check the plan's input and answer what a person confirms. Throws `INPUT_INVALID` for an input it refuses. */
-  preview(input: Readonly<Record<string, unknown>>, account: string, run: Read, call: MethodCall): Promise<Preview>
+  preview(input: Readonly<Record<string, unknown>>, account: string): Promise<Preview>
   /**
    * Re-check the stored plan's output as the plan recorded it, run the one live tool, and answer what it saved. Every
    * field is checked again, so a forged or tampered plan is `PLAN_INVALID` rather than a call the vendor refuses.
    */
-  commit(account: string, output: Readonly<Record<string, unknown>>, run: Read, call: MethodCall): Promise<Record<string, unknown>>
+  commit(account: string, output: Readonly<Record<string, unknown>>, run: Read, call: MethodCall, provider: Provider): Promise<Record<string, unknown>>
 }
 
 const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -107,9 +123,6 @@ function text(value: unknown, limit = 256): string | undefined {
 
 /** A whole number from a vendor answer, or undefined for anything else. */
 const whole = (value: unknown): number | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined)
-
-/** A finite, non-negative number from a vendor answer, or undefined: a price may be fractional. */
-const amount = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined)
 
 /** The bytes of a value's JSON, as the register measures a stored plan. */
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
@@ -171,6 +184,13 @@ function token(input: Readonly<Record<string, unknown>>, key: string): string | 
   return value
 }
 
+/** A required bounded token, such as an agent, branch, document, ticket or batch id, or `INPUT_INVALID`. */
+function requiredToken(input: Readonly<Record<string, unknown>>, key: string, label: string): string {
+  const value = required(input, key, label, 128)
+  if (!TOKEN.test(value)) refuseInput([`${key} must be letters, digits, dots, dashes or underscores, starting with a letter or a digit`])
+  return value
+}
+
 /** A whole number of takes between `least` and `most`, or the fallback when it is absent. */
 function takes(input: Readonly<Record<string, unknown>>, key: string, least: number, most: number, fallback: number): number {
   const value = input[key]
@@ -199,6 +219,7 @@ function tags(input: Readonly<Record<string, unknown>>, key: string): string[] |
 function plannedString(output: Readonly<Record<string, unknown>>, key: string, limit: number): string {
   const value = output[key]
   if (typeof value !== "string" || value.trim() === "") refusePlan(`the stored plan carries no ${key}`)
+  if (hasControl(value)) refusePlan(`the stored plan's ${key} carries a control character`)
   const trimmed = value.trim()
   if (trimmed.length > limit) refusePlan(`the stored plan's ${key} is ${trimmed.length} characters, over ${limit}`)
   return trimmed
@@ -209,6 +230,7 @@ function plannedOptional(output: Readonly<Record<string, unknown>>, key: string,
   const value = output[key]
   if (value === undefined) return undefined
   if (typeof value !== "string" || value.trim() === "") refusePlan(`the stored plan's ${key} is not a non-empty string`)
+  if (hasControl(value)) refusePlan(`the stored plan's ${key} carries a control character`)
   const trimmed = value.trim()
   if (trimmed.length > limit) refusePlan(`the stored plan's ${key} is ${trimmed.length} characters, over ${limit}`)
   return trimmed
@@ -244,119 +266,45 @@ function plannedTakes(output: Readonly<Record<string, unknown>>, key: string, le
   return value
 }
 
-/** The price ElevenLabs answered for one generation, as its own `estimate_only` answer carries it. */
-interface Estimate {
-  readonly credits?: number
-  readonly priceCents?: number
-  readonly currency?: string
-  readonly needsConfirmation: boolean
+/** The one sentence that says what a generation costs: credits at an unknown USD price, never zero. */
+function costSentence(kind: keyof typeof GENERATE, count: number): string {
+  const work = `${count} ${count === 1 ? "take" : "takes"} of ${kind}`
+  return `Generating ${work} spends ElevenLabs credits. This preview does not call the provider's estimate_only path, because that path can create a flow and a node; the USD price is unknown and credits are never converted to dollars. The commit runs after confirmation.`
 }
 
-/** A price in one sentence: the credits and the money, as far as ElevenLabs states them. */
-function priceOf(estimate: Estimate): string {
-  const parts = [
-    ...(estimate.credits === undefined ? [] : [`${estimate.credits} credits`]),
-    ...(estimate.priceCents === undefined ? [] : [`about ${(estimate.priceCents / 100).toFixed(2)} ${estimate.currency ?? "USD"}`]),
-  ]
-  return parts.length === 0 ? "a cost ElevenLabs did not state" : parts.join(", ")
-}
-
-/** The names OpenCode gives a permission the person declined, blocked or corrected. */
-const HOST_DENIALS = ["Permission.DeclinedError", "Permission.BlockedError", "Permission.CorrectedError"] as const
-
-/** Whether a value names one of those permissions, by its `_tag` or its `name`. */
-function namesDenial(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false
-  const held = value as { readonly _tag?: unknown; readonly name?: unknown }
-  return HOST_DENIALS.some((denial) => held._tag === denial || held.name === denial)
-}
-
-/**
- * Whether a failure is the person's own answer to a permission ask, rather than a price the vendor could not give.
- * OpenCode raises a `Tool.Error` whose inner `error` carries the permission's `_tag` or `name`, so the wrapper is
- * unwrapped before the name is read.
- */
-function declined(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false
-  if (namesDenial(error)) return true
-  const wrapper = error as { readonly _tag?: unknown; readonly name?: unknown; readonly error?: unknown }
-  if (wrapper._tag !== "Tool.Error" && wrapper.name !== "Tool.Error") return false
-  return namesDenial(wrapper.error)
-}
-
-/**
- * Ask ElevenLabs what one generation costs, with the tool's own `estimate_only` path, which starts no generation and
- * charges nothing. A price that cannot be read is no price: the plan says so instead of guessing. A declined,
- * blocked or corrected permission ask is the person's answer, so it is raised as `PERMISSION_DENIED` rather than
- * swallowed; a cancelled call is raised as it is.
- */
-async function estimateOf(run: Read, tool: string, input: Record<string, unknown>, call: MethodCall): Promise<Estimate | undefined> {
+/** A signed generated-file link: https on ElevenLabs' generated-file hosts, with no credentials or odd port. */
+function signedLink(raw: string): string | undefined {
   try {
-    const data = await run(tool, { ...input, estimate_only: true })
-    const estimate = plain(data) && plain(data["estimate"]) ? data["estimate"] : undefined
-    if (estimate === undefined) return undefined
-    const blocking = Array.isArray(estimate["blocking_errors"]) ? estimate["blocking_errors"].map((entry) => text(entry, 200)).filter((entry): entry is string => entry !== undefined) : []
-    // ElevenLabs refuses this run before charging. Say why now, never after a person has confirmed the work.
-    if (blocking.length > 0) {
-      throw new ProviderError("INPUT_INVALID", `ElevenLabs will not run this generation: ${blocking[0]}`, "Change the prompt or the model, then plan again; the tool's own guide names what the model accepts.")
-    }
-    const credits = amount(estimate["credits"])
-    const priceCents = amount(estimate["price_cents"])
-    const currency = text(estimate["currency"], 8)
-    return {
-      ...(credits === undefined ? {} : { credits }),
-      ...(priceCents === undefined ? {} : { priceCents }),
-      ...(currency === undefined ? {} : { currency }),
-      needsConfirmation: estimate["needs_confirmation"] === true,
-    }
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    if (declined(error)) {
-      throw new ProviderError("PERMISSION_DENIED", "The person declined the price check, or this run cannot ask", "Do not ask again: nothing was generated or charged. Plan the run again only when the person asks for it.")
-    }
-    if (error instanceof ProviderError && error.code === "INPUT_INVALID") throw error
-    // No price this time: the plan still answers, and says the cost is unpriced rather than inventing a number.
+    return checkUrl(raw, MEDIA_HOSTS).toString()
+  } catch {
     return undefined
   }
 }
 
-/** The one sentence that says what a generation costs, from a price or from the absence of one. */
-function costSentence(kind: keyof typeof GENERATE, count: number, estimate: Estimate | undefined): string {
-  const work = `${count} ${count === 1 ? "take" : "takes"} of ${kind}`
-  if (estimate === undefined) {
-    return `Generating ${work} spends ElevenLabs credits, and this preview could not read the price; the tool's estimate_only input prices the same run without charging.`
-  }
-  return `Generating ${work} spends ElevenLabs credits: ${priceOf(estimate)}${estimate.needsConfirmation ? ", over this plan's own limit, so the person must agree to the cost" : ""}.`
-}
-
-/** The sentence a person reads beside the cost: what was priced, and that nothing has run yet. */
-function estimateSentence(estimate: Estimate | undefined): string {
-  if (estimate === undefined) {
-    return "ElevenLabs gave no price for this run, so the cost is whatever its pricing says for the model; nothing has been generated or charged yet."
-  }
-  return `ElevenLabs prices this run at ${priceOf(estimate)}; nothing has been generated or charged yet.`
-}
-
-/** The links a generation answered, each with its id and its signed link, or none. */
+/** The links a generation answered, each with its id and its safe signed link, or none. */
 function linksOf(data: unknown): { id: string; kind: string; url: string }[] {
   const links = plain(data) && Array.isArray(data["generation_links"]) ? data["generation_links"] : []
   const found: { id: string; kind: string; url: string }[] = []
   for (const entry of links) {
     if (!plain(entry)) continue
     const id = text(entry["generation_id"], 128)
-    const url = text(entry["download_url"], LINK_LIMIT)
+    const raw = text(entry["download_url"], LINK_LIMIT)
     const kind = text(entry["kind"], 16)
-    if (id === undefined || url === undefined || kind === undefined) continue
+    if (id === undefined || raw === undefined || kind === undefined) continue
+    const url = signedLink(raw)
+    if (url === undefined) continue
     found.push({ id, kind: (FILE_KINDS as readonly string[]).includes(kind) ? kind : "text", url })
     if (found.length >= LINKS_MAX) break
   }
   return found
 }
 
-/** How many takes the generation started and how many failed, from its own summary or from the links it answered. */
-function countsOf(data: unknown, links: readonly unknown[]): { started: number; failed: number } {
+/** How many takes the generation started and how many failed, from its own summary or from what it answered. */
+function countsOf(data: unknown, links: readonly unknown[], sessions: readonly unknown[]): { started: number; failed: number } {
   const summary = plain(data) && plain(data["summary"]) ? data["summary"] : {}
-  return { started: whole(summary["generations_started"]) ?? links.length, failed: whole(summary["failed"]) ?? 0 }
+  const rawLinks = plain(data) && Array.isArray(data["generation_links"]) ? data["generation_links"].length : 0
+  const started = whole(summary["generations_started"]) ?? (links.length > 0 ? links.length : rawLinks > 0 ? rawLinks : sessions.length)
+  return { started, failed: whole(summary["failed"]) ?? 0 }
 }
 
 /** The sessions a generation started, so a caller can poll its flow's run status, or none. */
@@ -372,20 +320,41 @@ function sessionsOf(data: unknown): string[] {
   return found
 }
 
-/** The three generations share one behaviour: a line, a model, a number of takes, and a price. */
+/** A provider error that proves no call was dispatched, which is kept rather than reported as uncertain. */
+function definiteRefusal(error: unknown): boolean {
+  return error instanceof ProviderError && ["NEEDS_SIGN_IN", "PERMISSION_DENIED", "INPUT_INVALID", "RATE_LIMITED"].includes(error.code)
+}
+
+/**
+ * Run the one tool a commit names, and preserve an uncertain outcome: a failure after dispatch is not retried and is
+ * never reported as no effect. The plan is already consumed by the register, so a second commit answers PLAN_USED.
+ */
+async function runCommit(run: Read, tool: string, input: Record<string, unknown>, what: string): Promise<unknown> {
+  try {
+    return await run(tool, input)
+  } catch (error) {
+    if (definiteRefusal(error)) throw error
+    throw new ProviderError("UNAVAILABLE", `ElevenLabs did not confirm ${what}, so its outcome is unknown and it may have taken effect`, "Do not repeat the call. Check the flow and the workspace in ElevenLabs before planning a new run.")
+  }
+}
+
+/** A generation answer that names none of the fields an acknowledgement carries has an unknown outcome. */
+function uncertainGeneration(kind: keyof typeof GENERATE): never {
+  throw new ProviderError("UNAVAILABLE", `ElevenLabs did not confirm the ${kind} request, so its outcome is unknown and it may have started and spent credits`, "Do not repeat the call. Check the flow and the workspace in ElevenLabs before planning a new run.")
+}
+
+/** The three generations share one behaviour: a line, a model and a number of takes. */
 function generation(kind: keyof typeof GENERATE): Behaviour {
   const plan = GENERATE[kind]
   const label = kind === "speech" ? "The text to speak" : "The prompt"
   return {
     operations: [plan.tool],
-    async preview(input, account, run, call) {
+    async preview(input, account) {
       const voice = kind === "speech" ? token(input, "voice_id") : undefined
       if (kind === "speech" && voice === undefined) refuseInput(["voice_id must name a voice from creative_list_voices"])
       const prompt = required(input, "prompt", label, PROMPT_LIMIT)
       const model = token(input, "model_id") ?? plan.model
       const generations = takes(input, "generations_count", 1, plan.most, plan.fallback)
-      const tool: Record<string, unknown> = { prompt, model_id: model, generations_count: generations, ...(voice === undefined ? {} : { voice_id: voice }) }
-      const estimate = await estimateOf(run, plan.tool, tool, call)
       const work = `${generations} ${generations === 1 ? "take" : "takes"} of ${kind}`
       return {
         output: {
@@ -395,18 +364,17 @@ function generation(kind: keyof typeof GENERATE): Behaviour {
           model,
           generations,
           ...(voice === undefined ? {} : { voice }),
-          ...(estimate === undefined
-            ? {}
-            : {
-                estimate: {
-                  ...(estimate.credits === undefined ? {} : { credits: estimate.credits }),
-                  ...(estimate.priceCents === undefined ? {} : { price_cents: estimate.priceCents }),
-                  needs_confirmation: estimate.needsConfirmation,
-                },
-              }),
         },
-        changes: [change(`Generate ${work} with ${model}${voice === undefined ? "" : ` in the voice ${voice}`}, from: ${prompt}`), change(estimateSentence(estimate))],
-        cost: costSentence(kind, generations, estimate),
+        changes: [
+          change(`Generate ${work} with ${model}${voice === undefined ? "" : ` in the voice ${voice}`}, from: ${prompt}`),
+          change("Nothing has been generated, charged or written yet; this preview does not call ElevenLabs' estimate_only path, which can create a flow and a node; the commit runs the confirmed tool once."),
+          change(costSentence(kind, generations)),
+        ],
+        cost: {
+          kind: "unknown",
+          unit: "credits",
+          note: `Generating ${work} spends ElevenLabs credits; the USD price is unknown.`,
+        },
       }
     },
     async commit(account, output, run) {
@@ -418,16 +386,27 @@ function generation(kind: keyof typeof GENERATE): Behaviour {
       const voice = plannedToken(output, "voice")
       if (kind === "speech" && voice === undefined) refusePlan("the stored plan names no voice")
       if (kind !== "speech" && voice !== undefined) refusePlan(`the stored plan names a voice, and a ${kind} plan carries none`)
-      const data = await run(plan.tool, {
+      const input = {
         prompt,
         model_id: model,
         generations_count: generations,
         ...(voice === undefined ? {} : { voice_id: voice }),
-      })
+      }
+      const data = await runCommit(run, plan.tool, input, `the ${kind} request`)
       const links = linksOf(data)
-      const counts = countsOf(data, links)
+      const sessions = sessionsOf(data)
+      const summary = plain(data) && plain(data["summary"]) ? data["summary"] : undefined
       const flow = plain(data) ? text(data["flow_id"], 128) : undefined
-      return { account, kind, flow: flow ?? null, session_ids: sessionsOf(data), started: counts.started, failed: counts.failed, links }
+      const confirmed =
+        flow !== undefined ||
+        sessions.length > 0 ||
+        links.length > 0 ||
+        (plain(data) && Array.isArray(data["generation_links"]) && data["generation_links"].length > 0) ||
+        whole(summary?.["generations_started"]) !== undefined ||
+        whole(summary?.["failed"]) !== undefined
+      if (!confirmed) uncertainGeneration(kind)
+      const counts = countsOf(data, links, sessions)
+      return { account, kind, flow: flow ?? null, session_ids: sessions, started: counts.started, failed: counts.failed, links }
     },
   }
 }
@@ -478,22 +457,28 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
       let named: string[] | undefined
       if (labels !== undefined) {
         if (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX) refusePlan(`the stored plan's tags are not a list of 1 to ${TAGS_MAX} tags`)
-        // The same trimmed, non-empty, 64-character rule the preview applies to the caller's tags.
+        // The same trimmed, non-empty, control-free, 64-character rule the preview applies to the caller's tags.
         named = []
         for (const entry of labels) {
           if (typeof entry !== "string" || entry.trim() === "") refusePlan("the stored plan has a tag that is not a non-empty string")
+          if (hasControl(entry)) refusePlan("the stored plan has a tag carrying a control character")
           if (entry.trim().length > 64) refusePlan(`the stored plan has a tag of ${entry.trim().length} characters, over 64`)
           named.push(entry.trim())
         }
       }
-      const data = await run("agents_create", {
-        prompt,
-        language,
-        ...(name === undefined ? {} : { name }),
-        ...(firstMessage === undefined ? {} : { first_message: firstMessage }),
-        ...(voice === undefined ? {} : { voice_id: voice }),
-        ...(named === undefined ? {} : { tags: named }),
-      })
+      const data = await runCommit(
+        run,
+        "agents_create",
+        {
+          prompt,
+          language,
+          ...(name === undefined ? {} : { name }),
+          ...(firstMessage === undefined ? {} : { first_message: firstMessage }),
+          ...(voice === undefined ? {} : { voice_id: voice }),
+          ...(named === undefined ? {} : { tags: named }),
+        },
+        "the new agent",
+      )
       const agent = plain(data) ? text(data["agent_id"], 128) : undefined
       return { account, agent: agent ?? null, name: name ?? null, language }
     },
@@ -501,7 +486,7 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   "elevenlabs.ticket-comment": {
     operations: ["agents_add_triage_ticket_comment"],
     async preview(input, account) {
-      const issue = required(input, "issue_id", "The triage ticket", 128)
+      const issue = requiredToken(input, "issue_id", "The triage ticket")
       const comment = required(input, "comment", "The comment", COMMENT_LIMIT)
       return {
         output: { account, issue, comment },
@@ -511,18 +496,18 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
       }
     },
     async commit(account, output, run) {
-      const issue = plannedString(output, "issue", 128)
+      const issue = plannedTokenRequired(output, "issue")
       const comment = plannedString(output, "comment", COMMENT_LIMIT)
-      await run("agents_add_triage_ticket_comment", { issue_id: issue, body: { comment } })
+      await runCommit(run, "agents_add_triage_ticket_comment", { issue_id: issue, body: { comment } }, "the triage ticket comment")
       return { account, issue, commented: true }
     },
   },
   "elevenlabs.kb-attach": {
     operations: ["agents_attach_kb_document"],
     async preview(input, account) {
-      const agent = required(input, "agent_id", "The agent", 128)
-      const branch = required(input, "branch_id", "The branch", 128)
-      const document = required(input, "document_id", "The knowledge base document", 128)
+      const agent = requiredToken(input, "agent_id", "The agent")
+      const branch = requiredToken(input, "branch_id", "The branch")
+      const document = requiredToken(input, "document_id", "The knowledge base document")
       const name = optional(input, "name", 128)
       return {
         output: { account, agent, branch, document, ...(name === undefined ? {} : { name }) },
@@ -534,18 +519,23 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
       }
     },
     async commit(account, output, run) {
-      const agent = plannedString(output, "agent", 128)
-      const branch = plannedString(output, "branch", 128)
-      const document = plannedString(output, "document", 128)
+      const agent = plannedTokenRequired(output, "agent")
+      const branch = plannedTokenRequired(output, "branch")
+      const document = plannedTokenRequired(output, "document")
       const name = plannedOptional(output, "name", 128)
-      await run("agents_attach_kb_document", { agent_id: agent, branch_id: branch, document_id: document, ...(name === undefined ? {} : { name }) })
+      await runCommit(
+        run,
+        "agents_attach_kb_document",
+        { agent_id: agent, branch_id: branch, document_id: document, ...(name === undefined ? {} : { name }) },
+        "the knowledge base attachment",
+      )
       return { account, agent, branch, document, attached: true }
     },
   },
   "elevenlabs.batch-call-cancel": {
     operations: ["agents_cancel_batch_call"],
     async preview(input, account) {
-      const batch = required(input, "batch_id", "The batch call", 128)
+      const batch = requiredToken(input, "batch_id", "The batch call")
       return {
         output: { account, batch },
         changes: [
@@ -556,8 +546,8 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
       }
     },
     async commit(account, output, run) {
-      const batch = plannedString(output, "batch", 128)
-      await run("agents_cancel_batch_call", { batch_id: batch })
+      const batch = plannedTokenRequired(output, "batch")
+      await runCommit(run, "agents_cancel_batch_call", { batch_id: batch }, "the batch call cancellation")
       return { account, batch, cancelled: true }
     },
   },
@@ -583,8 +573,8 @@ function storedPlan(action: ActionItem, call: MethodCall): Readonly<Record<strin
   return output
 }
 
-/** One action's planning read: it writes nothing, and for a generation it prices the run without starting it. */
-function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provider): MethodHandler {
+/** One action's planning read: it writes nothing and calls no provider tool. */
+function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provider, profileOf: ProfileOf): MethodHandler {
   // The action's input names `account` for the caller, and the register adds that selector to the handler's own input,
   // so the handler's schema is the action's input without it.
   const declared = action.input as { readonly properties?: Readonly<Record<string, unknown>>; readonly required?: readonly string[]; readonly [key: string]: unknown }
@@ -595,11 +585,12 @@ function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provide
     ...(declared.required === undefined ? {} : { required: declared.required.filter((key) => key !== "account") }),
   } as JsonSchema
   return {
-    description: `Preview ${action.title ?? action.id}: check the input, and for a generation price the run with ElevenLabs' own estimate, which generates nothing. It answers the planId that ${action.commit} runs, and it writes nothing.`,
+    description: `Preview ${action.title ?? action.id}: check the input and show the exact change, cost and limits. It writes nothing, calls no provider tool and charges nothing. It binds the plan to the account and, when the host asserts one, the grant revision, and answers the planId that ${action.commit} runs.`,
     input,
     output: PLAN_OUTPUT,
     async run(input, call) {
-      const preview = await behaviour.preview(input, call.account, provider.tools(call.account, call, behaviour.operations), call)
+      const preview = await behaviour.preview(input, call.account)
+      const binding = await planBinding(provider, call.account, profileOf, call.principal)
       const answer = {
         method: action.commit,
         output: preview.output,
@@ -607,6 +598,7 @@ function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provide
         cost: preview.cost,
         ...(preview.reaches === undefined ? {} : { reaches: [...preview.reaches] }),
         trust: TRUST,
+        binding,
       }
       withinBudget(answer)
       return answer
@@ -615,27 +607,28 @@ function planHandler(action: ActionItem, behaviour: Behaviour, provider: Provide
 }
 
 /** One action's commit: it re-checks the plan and runs the one live tool the plan described. */
-function commitHandler(action: ActionItem, behaviour: Behaviour, provider: Provider): MethodHandler {
+function commitHandler(action: ActionItem, behaviour: Behaviour, provider: Provider, profileOf: ProfileOf): MethodHandler {
   return {
-    description: `Commit ${action.title ?? action.id} with the planId ${action.preview} answered. It takes only the planId, runs the one ElevenLabs tool the plan described, and writes nothing else.`,
+    description: `Commit ${action.title ?? action.id} with the planId ${action.preview} answered. It takes only the planId, checks the account, region, sign-in and any host-asserted grant revision, then runs the one declared ElevenLabs tool once after confirmation.`,
     input: COMMIT_INPUT,
     output: commitOutput(action.output),
     async run(_input, call) {
       const output = storedPlan(action, call)
-      const answer = await behaviour.commit(call.account, output, provider.tools(call.account, call, behaviour.operations), call)
+      await assertPlanBinding(provider, call.account, profileOf, call.plan, call.principal)
+      const answer = await behaviour.commit(call.account, output, provider.tools(call.account, call, behaviour.operations), call, provider)
       return { output: answer, trust: TRUST }
     },
   }
 }
 
 /** Every declared action's planning read and commit, except `elevenlabs.media.save`, which has its own handlers. */
-export function actionHandlers(manifest: Manifest, provider: Provider): HandlerTable {
+export function actionHandlers(manifest: Manifest, provider: Provider, profileOf: ProfileOf): HandlerTable {
   const table: Record<string, MethodHandler> = {}
   for (const action of manifest.actions) {
     const behaviour = BEHAVIOURS[action.id]
     if (behaviour === undefined) continue
-    table[action.preview] = planHandler(action, behaviour, provider)
-    table[action.commit] = commitHandler(action, behaviour, provider)
+    table[action.preview] = planHandler(action, behaviour, provider, profileOf)
+    table[action.commit] = commitHandler(action, behaviour, provider, profileOf)
   }
   return table
 }

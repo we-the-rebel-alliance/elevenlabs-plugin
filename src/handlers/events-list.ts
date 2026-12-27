@@ -23,7 +23,7 @@ export function eventsListHandler(provider: Provider, now: () => number): Method
       const list = checkList(input, call.door)
       const rest = { ...input }
       delete rest["list"]
-      if (list === "conversations") return conversationList(provider, call.account, call, now())
+      if (list === "conversations") return conversationList(provider, call.account, call, rest, now())
       return listEvents(provider, call.account, call, rest, now())
     },
   }

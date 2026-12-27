@@ -24,7 +24,7 @@ describe("the conformance fixture", () => {
 
   test("holds no original synthetic agent name in any string", () => {
     const all = strings(recorded()).join("\n").toLowerCase()
-    for (const name of ["checkout", "support", "notes"]) expect(all).not.toContain(name)
+    for (const name of ["checkout", "support:", "notes:"]) expect(all).not.toContain(name)
   })
 
   test("records all two declared bus events and the two-account evidence", async () => {

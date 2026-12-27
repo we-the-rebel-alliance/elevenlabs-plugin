@@ -1,10 +1,13 @@
 import { Plugin } from "@opencode/plugin"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { assertHost, createMcpActionAllowance, register, type HostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { registerFor, watchAccounts } from "./accounts.ts"
 import { ProviderError } from "./errors.ts"
 import { createHandlers } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
 import { createProvider, DEFAULT_MEDIA_BYTES, DEFAULT_MEDIA_ROOT, MEDIA_HOSTS, type MediaOptions } from "./provider/elevenlabs.ts"
+import { MCP_ROUTES } from "./mcp-routes.ts"
+import { classifyMcpCall } from "./mcp-classify.ts"
 import { registerSkills } from "./skills.ts"
 
 /** The media options, checked; a bad value is the contract's `OPTIONS_INVALID`, never a quiet fallback. */
@@ -27,10 +30,13 @@ function mediaOptions(options: Readonly<Record<string, unknown>>): MediaOptions 
  */
 export default Plugin.define({
   id: manifest.plugin.name,
-  async setup(ctx) {
+  async setup(ctx, hostRegister?: HostRegistration["register"]) {
     assertHost(ctx, manifest)
     const options = (ctx.options ?? {}) as Readonly<Record<string, unknown>>
-    const provider = createProvider(manifest.plugin.name, ctx, mediaOptions(options))
+    const accountPlan = accountsOf(manifest, options)
+    const aliases = accountPlan.ok ? accountPlan.value.accounts.map((account) => account.alias) : []
+    const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: MCP_ROUTES })
+    const provider = createProvider(manifest.plugin.name, ctx, mediaOptions(options), mcpAllowance)
 
     const accounts = await registerFor(ctx, manifest, options, { onRevoke: (alias) => provider.revoke(alias) })
     const handlers = createHandlers({
@@ -40,20 +46,25 @@ export default Plugin.define({
       hostVersion: ctx.app.version,
       accountProblems: accounts.problems,
     })
-    const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
-    const skills = await registerSkills(ctx)
-
-    const watcher = watchAccounts(ctx, {
-      manifest,
-      options,
-      provider,
-      problems: accounts.problems,
-      bus: registration.bus,
-    })
-    return async () => {
-      await watcher.stop()
-      await skills.dispose().catch(() => undefined)
-      await registration.dispose()
+    let registration: Awaited<ReturnType<typeof register>> | undefined
+    try {
+      registration = await (hostRegister ?? register)(ctx, manifest, handlers, { telemetry: { version }, mcpGuard: { actions: mcpAllowance, classifyMcpCall } })
+      const skills = await registerSkills(ctx)
+      const watcher = watchAccounts(ctx, {
+        manifest,
+        options,
+        provider,
+        problems: accounts.problems,
+        bus: registration.bus,
+      })
+      return async () => {
+        await watcher.stop()
+        await skills.dispose().catch(() => undefined)
+        await registration?.dispose()
+      }
+    } catch (error) {
+      await registration?.dispose().catch(() => undefined)
+      throw error
     }
   },
 })

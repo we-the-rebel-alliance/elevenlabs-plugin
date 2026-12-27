@@ -1,0 +1,96 @@
+{
+  "name": "wrong-account",
+  "brand": null,
+  "cases": [
+    {
+      "label": "observation for another alias fails",
+      "stage": "connected",
+      "target": {
+        "host": "host:one",
+        "subject": "person:one",
+        "workspace": "workspace:one",
+        "provider": "elevenlabs",
+        "alias": "work",
+        "attempt": "attempt:one"
+      },
+      "observation": {
+        "target": {
+          "host": "host:one",
+          "subject": "person:one",
+          "workspace": "workspace:one",
+          "provider": "elevenlabs",
+          "alias": "personal",
+          "attempt": "attempt:one"
+        },
+        "state": "ready",
+        "grantedScopes": ["convai_read", "text_to_speech"]
+      },
+      "expected": {
+        "stage": "failed",
+        "title": "Connection failed",
+        "accessScopes": [],
+        "brandVisible": false
+      }
+    },
+    {
+      "label": "observation for another subject fails",
+      "stage": "connected",
+      "target": {
+        "host": "host:one",
+        "subject": "person:one",
+        "workspace": "workspace:one",
+        "provider": "elevenlabs",
+        "alias": "work",
+        "attempt": "attempt:one"
+      },
+      "observation": {
+        "target": {
+          "host": "host:one",
+          "subject": "person:other",
+          "workspace": "workspace:one",
+          "provider": "elevenlabs",
+          "alias": "work",
+          "attempt": "attempt:one"
+        },
+        "state": "ready",
+        "grantedScopes": ["convai_read"]
+      },
+      "expected": {
+        "stage": "failed",
+        "title": "Connection failed",
+        "accessScopes": [],
+        "brandVisible": false
+      }
+    },
+    {
+      "label": "observation for another workspace fails",
+      "stage": "connected",
+      "target": {
+        "host": "host:one",
+        "subject": "person:one",
+        "workspace": "workspace:one",
+        "provider": "elevenlabs",
+        "alias": "work",
+        "attempt": "attempt:one"
+      },
+      "observation": {
+        "target": {
+          "host": "host:one",
+          "subject": "person:one",
+          "workspace": "workspace:other",
+          "provider": "elevenlabs",
+          "alias": "work",
+          "attempt": "attempt:one"
+        },
+        "state": "ready",
+        "grantedScopes": ["convai_read"]
+      },
+      "expected": {
+        "stage": "failed",
+        "title": "Connection failed",
+        "accessScopes": [],
+        "brandVisible": false
+      }
+    }
+  ]
+}

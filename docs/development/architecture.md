@@ -25,18 +25,39 @@ a source change and commit the result. `tsc` typechecks; vitest runs the tests.
 
 ## Setup
 
-1. `assertHost(ctx, manifest)` reads `ctx.app.version`; an untested host is refused with `HOST_UNTESTED` unless
-   `allowUntestedHost` is true.
+1. `assertHost(ctx, manifest)` checks the required host APIs and starts on any OpenCode version. A release other than
+   `2.6.7` is reported as untested in `status`; only a missing host function refuses, and names it. `allowUntestedHost`
+   is accepted and has no effect.
 2. `createProvider` validates `mediaRoot` and `maxMediaBytes` and builds the vendor client.
 3. `registerFor` registers one vendor MCP server per alias through the contract's `accounts` module. The profile's
-   `region` chooses the endpoint; each server carries the seven-scope OAuth pin.
+   `region` chooses the endpoint; each server carries the seven-scope OAuth pin. `probe` reports the owner only and
+   never presents those requested scopes as granted.
 4. `register(ctx, manifest, handlers)` applies the `access` rules through the contract's `access` module, registers one
-   tool and one RPC method per own method, builds the bus, and returns the registration.
-5. `registerSkills(ctx)` reads every `skills/*/SKILL.md` from the package root, parses its YAML frontmatter (block
+   tool and one RPC method per own method, builds the bus, and returns the registration. Every own commit carries
+   `effect: ask`. The seven action-backed raw vendor tools ask every time through the shared action allowance (the
+   action shows more before the person decides), while a commit's fresh inner call id runs without a second question.
+   Send, delete and export
+   calls ask every time by class, and `src/mcp-classify.ts` forces a fresh question for the nineteen billing tools,
+   including the charged outbound call, batch submit, batch retry and RAG tools, so an allow rule cannot run one
+   silently. Ordinary non-spending writes follow the person's rules and the access level. The plugin wires no
+   action-grant verifier, so an RPC grant token fails `GRANT_INVALID`; no permission exemption or raw bypass is added.
+5. Every preview records a private binding of alias, region, active credential identity, local sign-in generation and,
+   when the host supplies one, the host-asserted grant binding (grant ids and revisions from `ctx.principal`). On stock
+   OpenCode 2.6.7, which asserts no grant revision, the account binding alone decides and all eight commits run after
+   the forced confirmation. When a host asserts grants, a commit requires the same non-empty host-asserted grant revision
+   and refuses an absent, changed or unproven binding with `ACCOUNT_MISMATCH` before any effect. A known connection
+   metadata change bumps the local generation as a change detector; unchanged metadata never proves a credential
+   unchanged across a same-subject OAuth refresh. `save_media` passes the reviewed `overwrite` flag through the provider,
+   so an unreviewed overwrite cannot happen. A definite refusal before dispatch keeps its own code
+   (`ACCOUNT_MISMATCH`, `PERMISSION_DENIED`, ...); a vendor `Tool.Error` whose text says permission denied after dispatch
+   is uncertain (`UNAVAILABLE`) and never retried automatically.
+6. `registerSkills(ctx)` reads every `skills/*/SKILL.md` from the package root, parses its YAML frontmatter (block
    scalars `>`/`|` and their chomping variants keep their real text), checks the name, description and body, and adds
    it through the host transform; its registration is disposed at cleanup.
-6. `watchAccounts` subscribes to `integration.updated`, `mcp.status.changed`, `credential.updated` and
-   `credential.switched`; a change in an alias's state emits `account`, and a change in the overall state emits `status`.
+7. `watchAccounts` subscribes to `integration.updated`, `mcp.status.changed`, `credential.updated` and
+   `credential.switched` as nudges to re-read the host's current state. Credential event payloads are not treated as
+   proof of a renewal or a rotation. A change in an alias's state or credential identity emits `account`, revokes that
+   alias's cached provider state and increments its local generation; a change in the overall state emits `status`.
    `registration.dispose()` and the watcher's stop are the one cleanup.
 
 ## What is cached
@@ -46,7 +67,7 @@ ElevenLabs through the host's tool executors. The cursor is the app's, not the p
 
 ## OpenCode APIs
 
-Only the public `@opencode/plugin` 2.6.4 context, and only the calls this plugin needs. Two groups: the calls its own
+Only the public `@opencode/plugin` 2.6.7 context, and only the calls this plugin needs. Two groups: the calls its own
 code makes, and the calls the contract makes for it.
 
 Its own code reads `ctx.app.version` and `ctx.options`; registers one MCP server per alias through `ctx.mcp.transform`
