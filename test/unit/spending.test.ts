@@ -255,6 +255,21 @@ describe("charged calls and the production host", () => {
     for (const tool of ["agents_update", "creative_create_flow", "creative_save_designed_voice"]) expect(classifyMcpCall(tool), tool).toBeUndefined()
   })
 
+  test("strips default, named, and opaque account prefixes matching accountName format", () => {
+    for (const prefixed of [
+      "elevenlabs_creative_generate_speech",
+      "elevenlabs-work_creative_generate_speech",
+      "elevenlabs-personal_creative_generate_speech",
+      "elevenlabs-a0123456789ab_creative_generate_speech",
+    ]) {
+      expect(classifyMcpCall(prefixed), prefixed).toEqual({ class: "write", forced: true })
+    }
+    expect(classifyMcpCall("elevenlabs-personal_agents_create_deployment")).toEqual({ class: "share", forced: true })
+    expect(classifyMcpCall("elevenlabs-a0123456789ab_agents_create_code_tool")).toEqual({ class: "write", forced: true })
+    expect(classifyMcpCall("elevenlabs-personal_agents_update")).toBeUndefined()
+    expect(classifyMcpCall("other-work_creative_generate_speech")).toBeUndefined()
+  })
+
   test("code tool, MCP server, secret, KB URL and KB crawl ask every time under an allow-all rule and make no call when declined", async () => {
     const forced = [
       "agents_create_code_tool",

@@ -251,6 +251,7 @@ describe("live effect approval, decline, replay and uncertainty", () => {
     const plugin = await registered(provider)
     try {
       const inputs: Record<string, Record<string, unknown>> = {
+        plan_save_media: { url: "https://elevenlabsusercontent.com/file.mp3" },
         plan_speech_generate: { prompt: "A line.", voice_id: "voice_announcer" },
         plan_image_generate: { prompt: "A diagram." },
         plan_video_generate: { prompt: "A pan." },

@@ -5,11 +5,13 @@ import { manifest } from "../../src/manifest.ts"
 const entries = Object.entries(manifest.methods)
 
 describe("the capabilities manifest", () => {
-  test("declares the inventory's 265 rows: 245 pass-through tools and twenty own methods", () => {
-    expect(entries).toHaveLength(265)
+  test("declares the inventory's 267 rows: 245 pass-through tools and twenty-two own methods", () => {
+    expect(entries).toHaveLength(267)
     expect(entries.filter(([method]) => method.startsWith("mcp:"))).toHaveLength(245)
     expect(entries.filter(([method]) => !method.startsWith("mcp:")).map(([method]) => method).sort()).toEqual([
+      "accounts_add",
       "accounts_list",
+      "accounts_remove",
       "commit_agent_create",
       "commit_batch_call_cancel",
       "commit_image_generate",
@@ -184,6 +186,8 @@ describe("the capabilities manifest", () => {
     expect(manifest.methods["probe"]).toMatchObject({ class: "read", accounts: "optional" })
     expect(manifest.methods["status"]).toMatchObject({ class: "read", accounts: "none" })
     expect(manifest.methods["accounts_list"]).toMatchObject({ class: "read", accounts: "none" })
+    expect(manifest.methods["accounts_add"]).toMatchObject({ class: "admin", accounts: "none", effect: "ask" })
+    expect(manifest.methods["accounts_remove"]).toMatchObject({ class: "admin", accounts: "none", effect: "ask" })
     expect(manifest.methods["save_media"]).toMatchObject({ class: "export", accounts: "none", commits: "plan_save_media", effect: "ask" })
   })
 

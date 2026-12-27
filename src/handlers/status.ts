@@ -1,4 +1,13 @@
-import { accountStatuses, accountsOf, createAccountTelemetry, statusAnswer, STATUS_SCHEMA, type AccountTelemetryWiring } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  accountStatuses,
+  accountsOf,
+  createAccountTelemetry,
+  statusAnswer,
+  STATUS_SCHEMA,
+  type AccountProfile,
+  type AccountStatus,
+  type AccountTelemetryWiring,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { version } from "../manifest.ts"
@@ -9,6 +18,8 @@ import { EMPTY_INPUT } from "./schemas.ts"
 interface StatusInput {
   readonly hostVersion: string
   readonly accountProblems: readonly string[]
+  readonly getAccounts?: (() => readonly AccountProfile[]) | undefined
+  readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
 
 /**
@@ -25,11 +36,12 @@ export function statusHandler(manifest: Manifest, options: Readonly<Record<strin
     output: STATUS_SCHEMA,
     async run(_input, call) {
       const plan = accountsOf(manifest, options)
-      const profiles = plan.ok ? plan.value.accounts : []
+      const profiles = input.getAccounts !== undefined ? input.getAccounts() : plan.ok ? plan.value.accounts : []
       const signals = Object.fromEntries(
         await Promise.all(profiles.map(async (account) => [account.alias, await provider.signal(account.alias)] as const)),
       )
       const accounts = accountStatuses(profiles, signals)
+      await input.onStatuses?.(accounts)
       events.record(
         accounts.filter((account) => account.reason !== "the server is still connecting"),
         {

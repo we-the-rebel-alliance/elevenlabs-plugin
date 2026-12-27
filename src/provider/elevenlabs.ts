@@ -57,8 +57,8 @@ export const DEFAULT_MEDIA_ROOT = "~/Downloads/elevenlabs"
 export const DEFAULT_MEDIA_BYTES = 200 * 1024 * 1024
 
 /** The MCP server config for one alias's profile, named by the accounts module. */
-export function serverConfig(profile: AccountProfile["profile"]) {
-  return { type: "remote" as const, url: endpointFor(profile), oauth: { scope: OAUTH_SCOPES } }
+export function serverConfig(profile: AccountProfile["profile"], oauth: Readonly<Record<string, unknown>> = {}) {
+  return { type: "remote" as const, url: endpointFor(profile), oauth: { scope: OAUTH_SCOPES, ...oauth } }
 }
 
 /** The contract's owner for a sign-in ElevenLabs itself never names: scheme, the credential's id, `verified: false`. */
@@ -187,6 +187,16 @@ const AUTH_ERROR =
 const RATE_LIMIT_ERROR =
   /\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[ _-]?code)?|code)(?:[ \t]*[:=][ \t]*|[ \t]+)429(?![0-9A-Za-z_-]|:\d)|(?:^|[\s([{"'])429(?:[ \t]*:(?!\d)|$|[)\]}"';!?]|[.,](?!\d)|[ \t]+(?:too[ \t]+many|rate[ _-]?limit|slow[ \t]+down|retry|quota|throttl|error))|\brate[ _-]?limit|\btoo[ \t]+many[ \t]+requests\b/i
 
+/** Parse a non-negative `retryAfterSec` hint from a provider error object or its message line. */
+function retryAfterSecOf(error: Record<string, unknown>, rawLine: string): number | undefined {
+  const direct = error["retryAfterSec"]
+  if (typeof direct === "number" && Number.isFinite(direct) && direct >= 0) return direct
+  const match = /\bretry[-_ ]after\s*[:=]\s*(\d+(?:\.\d+)?)\s*(?:s|sec(?:ond)?s?)?\b/i.exec(rawLine)
+  if (match === null) return undefined
+  const parsed = Number(match[1])
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+}
+
 /** The tools `events_list` may run, and no others. */
 const OPERATIONS: readonly string[] = ["agents_list_conversations", "agents_list", "agents_get"]
 
@@ -211,7 +221,7 @@ function permissionRefusalOf(error: unknown): string | undefined {
  * keeps the contract's own code: a missing tool, a server that is not connected and a rate limit each name their own
  * next step, so a model knows whether to sign in, wait or read the status.
  */
-function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionAllowance | undefined, serverOf: (alias: string) => Promise<{ readonly status: { readonly status: string } } | undefined>, alias: string, call: ToolCall, operations: readonly string[]): Read {
+function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionAllowance | undefined, serverOf: (alias: string) => Promise<{ readonly status?: { readonly status?: string } } | undefined>, alias: string, call: ToolCall, operations: readonly string[]): Read {
   const server = accountName(plugin, alias)
   let listed: readonly Tool[] | undefined
   return async (name, input) => {
@@ -220,7 +230,7 @@ function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionA
     listed ??= await host.tool.list()
     const tool = listed.find((entry) => entry.id === `${server}_${name}`)
     if (tool === undefined) {
-      const state = (await serverOf(alias))?.status.status
+      const state = (await serverOf(alias))?.status?.status
       if (state === "needs_auth") {
         throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, signInNext(server))
       }
@@ -254,7 +264,8 @@ function toolRunner(plugin: string, host: ProviderHost, mcpAllowance: McpActionA
         throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in: ${line}`, signInNext(server))
       }
       if (RATE_LIMIT_ERROR.test(rawLine)) {
-        throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.")
+        const retryAfterSec = retryAfterSecOf(error, rawLine)
+        throw new ProviderError("RATE_LIMITED", `ElevenLabs' ${name} was rate limited: ${line}`, "Wait a minute, then run the tool again.", retryAfterSec)
       }
       throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} failed: ${line}`, STATUS_NEXT)
     } finally {
@@ -341,7 +352,7 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
     const rawLabel = credentialID !== undefined && typeof credential?.label === "string" ? credential.label.replace(/\p{Cc}+/gu, " ").trim() : ""
     const cached = cachedOwners.get(alias)
     const label = rawLabel !== "" ? rawLabel : cached?.label
-    const active = server?.status.status === "connected" && credentialID !== undefined
+    const active = server?.status?.status === "connected" && credentialID !== undefined
     return {
       account: alias,
       server: nameOf(alias),
@@ -377,6 +388,7 @@ export function createProvider(plugin: string, host: ProviderHost, media: MediaO
 
   const revoke = (alias: string): void => {
     cachedOwners.delete(alias)
+    lastConnections.delete(alias)
     bumpGeneration(alias)
   }
 

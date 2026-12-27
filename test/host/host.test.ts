@@ -234,13 +234,47 @@ describe("the built bundle on OpenCode 2.6.7", () => {
     }
   }, 180_000)
 
-  test("registers every skills/*/SKILL.md with its YAML description on the real 2.6.7 host", async () => {
+  test("registers every skills/*/SKILL.md with its YAML description when connected, and stays quiet while disconnected", async () => {
     const built = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
+    const ids = skillIds()
+    expect(ids).toEqual(["elevenlabs", "elevenlabs-calls", "elevenlabs-creative"])
     const work = mkdtempSync(join(tmpdir(), "elevenlabs-skills-"))
     const config = join(work, "config")
     mkdirSync(config, { recursive: true })
-    const client = await OpenCode.create({
+    const quietClient = await OpenCode.create({
       plugins: [built.default],
+      app: { version: "2.6.7" },
+      config: { content: JSON.stringify({ providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } } }), directory: config, project: false, claude: false },
+      database: { path: join(work, "opencode-quiet.db") },
+      models: { fetch: false },
+      fs: { filewatcher: false },
+      log: { level: "error" },
+    })
+    try {
+      const location = { directory: work }
+      const session = await quietClient.sessions.create({ agent: "build", location })
+      await quietClient.sessions.prompt({ sessionID: session.id, text: "activate the quiet skills test", delivery: "queue" }).catch(() => undefined)
+      await waitForActivation({
+        isActive: async () => {
+          const { data } = (await quietClient.plugin.list({ location })) as { data: { id?: string; state?: { status: string; error?: string } }[] }
+          const state = data.find((plugin) => plugin.id === "elevenlabs")?.state
+          if (state?.status === "failed") throw new Error(state.error ?? "the plugin failed to load")
+          return state?.status === "active"
+        },
+        timeoutMs: 30_000,
+      })
+      const quietSkills = (await quietClient.skill.list({ location })) as { data: { id: string }[] }
+      expect(quietSkills.data.filter((skill) => ids.includes(skill.id))).toEqual([])
+    } finally {
+      await quietClient.close().catch(() => undefined)
+    }
+
+    const connectedPlugin = Plugin.define({
+      id: built.default.id,
+      setup: (context) => built.default.setup(rpcVendorProxy(context, Date.now())),
+    })
+    const client = await OpenCode.create({
+      plugins: [connectedPlugin],
       app: { version: "2.6.7" },
       config: { content: JSON.stringify({ providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } } }), directory: config, project: false, claude: false },
       database: { path: join(work, "opencode.db") },
@@ -261,8 +295,6 @@ describe("the built bundle on OpenCode 2.6.7", () => {
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
       expect(state?.status).toBe("active")
-      const ids = skillIds()
-      expect(ids).toEqual(["elevenlabs", "elevenlabs-calls", "elevenlabs-creative"])
       const { data } = (await client.skill.list({ location })) as { data: { id: string; name: string; path: string; description?: string; content?: string }[] }
       const found = data
         .filter((skill) => ids.includes(skill.id))

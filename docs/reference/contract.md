@@ -22,20 +22,20 @@ repository holds no host code, no app code and no vendor code.
 
 ## Publishes
 
-`v0.0.0-beta.4` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.5` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`. The release carries:
 
 | Artefact | What it is, with its version |
 | --- | --- |
-| `we-the-rebel-alliance-elevenlabs-plugin-0.0.0-beta.4.tgz` | the npm package at version `0.0.0-beta.4`, with the `capabilities` manifest at version `2` and the OpenCode host `2.6.7` (`tested` empty pending stock binary evidence) |
-| `conformance.json` | the plugin-kit conformance report against OpenCode 2.6.7 and `plugin-contract` `v0.0.0-beta.3` |
+| `we-the-rebel-alliance-elevenlabs-plugin-0.0.0-beta.5.tgz` | the npm package at version `0.0.0-beta.5`, with the `capabilities` manifest at version `2` and the OpenCode host `2.6.7` (`tested` empty pending stock binary evidence) |
+| `conformance.json` | the plugin-kit conformance report against OpenCode 2.6.7 and `plugin-contract` `v0.0.0-beta.4` |
 | `SHA256SUMS` | the SHA-256 digest of each file above |
 
 Nothing is published to npm. A beta tag is immutable and never reused.
 
 ## Consumes
 
-- **`plugin-contract` `v0.0.0-beta.3`**, commit `adf52f959f68bab604d8a28c457f7d60a1517986`, as a devDependency and bundled
+- **`plugin-contract` `v0.0.0-beta.4`**, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`, as a devDependency and bundled
   into `dist/index.js` with its own dependencies, so the package has no runtime dependency.
 - **`@opencode/plugin` and `@opencode/sdk` `2.6.7`**, pinned as devDependencies. The host supplies `@opencode/plugin`
   at runtime, and the bundle leaves it external.

@@ -54,8 +54,8 @@ used, `plugin-kit record` redacts credentials, emails, phone numbers and home di
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3`, and
-`package-lock.json` resolves it to `adf52f959f68bab604d8a28c457f7d60a1517986`. Move the pin to the contract's next
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4`, and
+`package-lock.json` resolves it to `df67af905f984eb7d88ec2eae63bedfa25e61bc2`. Move the pin to the contract's next
 release tag; never follow a branch, and never copy a contract module into this repository.
 
 The lock records the contract's repository over `git+https`, so CI and a person's `npm ci` both reach it without an SSH

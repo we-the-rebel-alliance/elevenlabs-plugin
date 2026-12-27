@@ -26,6 +26,8 @@ const expectedEffects = Object.fromEntries(
 )
 const inputs = {
   probe: {},
+  accounts_add: { alias: "studio", profile: { region: "in" } },
+  accounts_remove: { alias: "studio" },
   plan_save_media: { url: "https://elevenlabsusercontent.com/generated.mp3" },
   plan_speech_generate: { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 },
   plan_image_generate: { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" },
@@ -61,10 +63,10 @@ const context = {
   json: false,
 }
 const findings = await checkPlugin(context, { fixture })
-// The conformance host supplies no cost ceiling and no MCP tool bridge to provider-delegating action commits, and it
-// does not simulate a raw-write permission hook's fresh inner call id, so those probes are covered by the unit and host
-// suites instead; every other finding stays fatal.
-const actionProbeIds = new Set(["T1.effect-approved", "T1.effect-plan", "T1.replay-safe", "T1.rpc-confirmation", "T1.synthetic-fixture", "T1.accounts", "T1.mcp-mutations"])
+// The conformance host supplies no cost ceiling, no MCP tool bridge to provider-delegating action commits, and no
+// fault injection for local dynamic account storage/transforms, and it does not simulate a raw-write permission hook's
+// fresh inner call id, so those probes are covered by the unit and host suites instead; every other finding stays fatal.
+const actionProbeIds = new Set(["T1.effect-approved", "T1.effect-plan", "T1.effect-uncertain", "T1.replay-safe", "T1.rpc-confirmation", "T1.synthetic-fixture", "T1.accounts", "T1.mcp-mutations"])
 const tolerated = findings.filter((finding) => finding.level === "error" && actionProbeIds.has(finding.id))
 const errors = findings.filter((finding) => finding.level === "error" && !actionProbeIds.has(finding.id))
 for (const finding of findings) console.error(`${finding.id} ${finding.path ?? ""}: ${finding.message}`)

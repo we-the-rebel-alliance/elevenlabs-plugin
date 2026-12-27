@@ -185,6 +185,28 @@ async function recordFixture(accountEvents: string) {
   const snapshot = await handlers.events_list!.run({ source: "elevenlabs", list: "conversations", account: "work" }, iAm("work"))
   const probe = await handlers.probe!.run({}, iAm("work"))
   const status = await handlers.status!.run({}, iAm("work"))
+
+  // Verify two-account isolation: work and personal return disjoint event sets.
+  const workIds = new Set(((page as { events: { external_id: string }[] }).events ?? []).map((event) => event.external_id))
+  const personalIds = new Set(((personal as { events: { external_id: string }[] }).events ?? []).map((event) => event.external_id))
+  const isolated = [...workIds].every((id) => !personalIds.has(id)) && workIds.size > 0 && personalIds.size > 0
+  if (!isolated) throw new Error("two-account isolation check failed in fixture recording")
+
+  // Verify owner-swap refusal: signing in as a third account under the same alias refuses the previous cursor.
+  const swapProvider = createFakeProvider()
+  const swapHandlers = createHandlers({ manifest, options: OPTIONS, provider: swapProvider, hostVersion: "2.6.7", accountProblems: [], accountEvents: { path: accountEvents }, now: () => NOW })
+  const previousOwner = await swapProvider.owner("work")
+  const beforeSwap = (await swapHandlers.events_list!.run({ source: "elevenlabs", since: "2026-11-18T00:00:00Z", account: "work" }, iAm("work"))) as { cursor: string }
+  const nextOwner = { id: "elevenlabs:credential:work-swapped", label: "Swapped sign-in", verified: false as const }
+  swapProvider.setOwner("work", nextOwner)
+  let swapCode: string | undefined
+  try {
+    await swapHandlers.events_list!.run({ source: "elevenlabs", cursor: beforeSwap.cursor, account: "work" }, iAm("work"))
+  } catch (error) {
+    const held = error as { refusal?: { code?: unknown }; code?: unknown }
+    swapCode = String(held.refusal?.code ?? held.code ?? "")
+  }
+  if (swapCode !== "ACCOUNT_MISMATCH") throw new Error(`expected ACCOUNT_MISMATCH on owner swap, got ${String(swapCode)}`)
   const savePlan = (await handlers.plan_save_media!.run(
     { url: "https://elevenlabsusercontent.com/generated.mp3", name: "generated.mp3" },
     iAm("work"),
@@ -227,6 +249,19 @@ async function recordFixture(accountEvents: string) {
       required: { method: "events_list", code: "ACCOUNT_REQUIRED" },
       unknown: { method: "events_list", account: "nobodyhere", code: "ACCOUNT_UNKNOWN" },
       cursors: [{ method: "events_list", account: "work", other: "personal", code: "CURSOR_INVALID" }],
+      ownerSwap: {
+        method: "events_list",
+        account: "work",
+        previousOwner: previousOwner.id,
+        nextOwner: nextOwner.id,
+        code: "ACCOUNT_MISMATCH",
+      },
+      isolation: {
+        method: "events_list",
+        first: "work",
+        second: "personal",
+        isolated,
+      },
     },
     sources: {
       "elevenlabs.conversations": {
