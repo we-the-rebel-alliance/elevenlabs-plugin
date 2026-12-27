@@ -212,8 +212,8 @@ describe("the release version", () => {
 
   test("package.json, package-lock.json and the CHANGELOG name one version, which is the CHANGELOG's newest", () => {
     const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> }
-    expect(version).toBe("0.0.0-beta.2")
-    expect(tag).toBe("v0.0.0-beta.2")
+    expect(version).toBe("0.0.0-beta.3")
+    expect(tag).toBe("v0.0.0-beta.3")
     expect(lock.version).toBe(version)
     expect(lock.packages[""]?.version).toBe(version)
     const changelog = read("CHANGELOG.md")
@@ -240,7 +240,7 @@ describe("the CI workflows", () => {
   // workflow pins one commit, because a release is cut from exactly the workflow that was reviewed.
   const reusable = (name: string): string =>
     `we-the-rebel-alliance/.github/.github/workflows/${name}@master`
-  const RELEASE = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+  const RELEASE = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 
   test("the required ci check runs always and fails unless every job succeeded", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")

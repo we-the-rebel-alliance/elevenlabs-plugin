@@ -48,7 +48,7 @@ Charged outbound and batch calls place real phone calls and spend credits. `agen
 
 - `agents_publish_draft`, `agents_update_whatsapp_account` and `agents_request_merge_proposal_review` reach people; state the recipients and effect, get a yes, then make one call.
 - `agents_get_signed_url` is an export and asks first; give the link to the person only when they asked for it.
-- `agents_create_phone_number` and `agents_update_secret` ask every time; `agents_create_secret` is an ordinary write that follows the person's rules. Never repeat or log a secret if the person shares one.
+- `agents_create_phone_number`, `agents_create_secret` and `agents_update_secret` ask every time. Never repeat or log a secret if the person shares one.
 
 `agents_run_tests`, `agents_run_attached_tests`, `agents_generate`, `agents_generate_test_from_conversation`, `agents_compute_kb_rag_index` and `agents_query_knowledge_base_rag` are paid raw routes and ask every time through the per-call classifier; prefer the protected actions where one exists and never retry a charged call. `agents_calculate_llm_usage` is a free read.
 
