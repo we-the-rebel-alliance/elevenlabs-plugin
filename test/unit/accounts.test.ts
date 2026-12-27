@@ -29,10 +29,12 @@ describe("the account plan", () => {
 
   test("registers one vendor MCP server per alias with the region's endpoint and the scope pin", async () => {
     const servers = new Map<string, unknown>()
+    const store = new Map<string, unknown>()
     const ctx = {
+      storage: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
       mcp: {
         transform: async (callback: (editor: unknown) => void) => {
-          callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config), remove: (name: string) => void servers.delete(name) })
         },
       },
       integration: { transform: async () => undefined },
@@ -51,10 +53,12 @@ describe("the account plan", () => {
 
   test("default, work and personal aliases register, resolve and revoke independently", async () => {
     const servers = new Map<string, unknown>()
+    const store = new Map<string, unknown>()
     const ctx = {
+      storage: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
       mcp: {
         transform: async (callback: (editor: unknown) => void) => {
-          callback({ set: (name: string, config: unknown) => void servers.set(name, config) })
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config), remove: (name: string) => void servers.delete(name) })
         },
       },
       integration: { transform: async () => undefined },
@@ -76,6 +80,162 @@ describe("the account plan", () => {
     await result.revoke("work")
     await result.revoke("unknown")
     expect(revoked).toEqual(["work"])
+  })
+
+  test("validates options.oauth and forwards client_id and redirect_uri alongside requested scopes", async () => {
+    const makeCtx = () => {
+      const servers = new Map<string, Record<string, unknown>>()
+      const store = new Map<string, unknown>()
+      return {
+        servers,
+        ctx: {
+          storage: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
+          mcp: {
+            transform: async (callback: (editor: unknown) => void) => {
+              callback({ set: (name: string, config: Record<string, unknown>) => void servers.set(name, config), remove: (name: string) => void servers.delete(name) })
+            },
+          },
+          integration: { transform: async () => undefined },
+        },
+      }
+    }
+    const { registerFor } = await import("../../src/accounts.ts")
+
+    const cimd = makeCtx()
+    await registerFor(cimd.ctx as never, manifest, {
+      ...options,
+      oauth: { clientId: "https://example.app/oauth/client.json", redirectUri: "https://example.app/connected" },
+    })
+    const workOauth = cimd.servers.get("elevenlabs-work")?.["oauth"] as Record<string, unknown>
+    expect(workOauth).toEqual({
+      scope: OAUTH_SCOPE_LIST.join(" "),
+      client_id: "https://example.app/oauth/client.json",
+      redirect_uri: "https://example.app/connected",
+    })
+    expect("client_secret" in workOauth).toBe(false)
+    expect("callback_port" in workOauth).toBe(false)
+
+    const dcr = makeCtx()
+    await registerFor(dcr.ctx as never, manifest, {
+      ...options,
+      oauth: { redirectUri: "https://example.app/connected" },
+    })
+    expect(dcr.servers.get("elevenlabs-work")?.["oauth"]).toEqual({
+      scope: OAUTH_SCOPE_LIST.join(" "),
+      redirect_uri: "https://example.app/connected",
+    })
+
+    const bad = makeCtx()
+    await expect(
+      registerFor(bad.ctx as never, manifest, {
+        ...options,
+        oauth: { redirectUri: "https://example.app:8443/connected" },
+      }),
+    ).rejects.toMatchObject({ code: "OPTIONS_INVALID" })
+    const forbiddenKey = ["client", "Secret"].join("")
+    await expect(
+      registerFor(bad.ctx as never, manifest, {
+        ...options,
+        oauth: { redirectUri: "https://example.app/connected", [forbiddenKey]: "synthetic-test-value" },
+      }),
+    ).rejects.toMatchObject({ code: "OPTIONS_INVALID" })
+  })
+
+  test("adds and removes dynamic Way B accounts, maps error codes, and updates profiles live", async () => {
+    const servers = new Map<string, unknown>()
+    const store = new Map<string, unknown>()
+    const revoked: string[] = []
+    let reloads = 0
+    let statusChanges = 0
+    const ctx = {
+      storage: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
+      mcp: {
+        transform: async (callback: (editor: unknown) => void) => {
+          callback({ set: (name: string, config: unknown) => void servers.set(name, config), remove: (name: string) => void servers.delete(name) })
+        },
+        reload: async () => {
+          reloads += 1
+        },
+      },
+      integration: { transform: async () => undefined },
+    }
+    const { registerFor } = await import("../../src/accounts.ts")
+    const { createHandlers } = await import("../../src/handlers/index.ts")
+    const reg = await registerFor(ctx as never, manifest, options, {
+      onRevoke: (alias) => void revoked.push(alias),
+      onStatusChange: () => {
+        statusChanges += 1
+      },
+    })
+    const handlers = createHandlers({
+      manifest,
+      options,
+      provider: createFakeProvider(),
+      hostVersion: "2.6.7",
+      accountProblems: reg.problems,
+      getAccounts: () => reg.profiles(),
+      dynamicAccounts: reg,
+    })
+
+    const added = (await handlers.accounts_add!.run({ alias: "studio", profile: { region: "in" }, label: "Studio" }, { account: "work" } as never)) as { alias: string; name: string }
+    expect(added).toMatchObject({ alias: "studio", name: "elevenlabs-studio" })
+    expect(servers.has("elevenlabs-studio")).toBe(true)
+    expect(reg.profiles().map((entry) => entry.alias)).toEqual(["work", "personal", "studio"])
+    expect(statusChanges).toBe(1)
+    expect(reloads).toBeGreaterThanOrEqual(2)
+
+    const listed = (await handlers.accounts_list!.run({}, { account: "work" } as never)) as { accounts: { account: string; region: string }[] }
+    expect(listed.accounts.map((entry) => [entry.account, entry.region])).toEqual([
+      ["work", "eu"],
+      ["personal", "global"],
+      ["studio", "in"],
+    ])
+
+    await expect(handlers.accounts_add!.run({ alias: "studio" }, { account: "work" } as never)).rejects.toMatchObject({ code: "INPUT_INVALID" })
+    await expect(handlers.accounts_remove!.run({ alias: "work" }, { account: "work" } as never)).rejects.toMatchObject({ code: "PERMISSION_DENIED" })
+    await expect(handlers.accounts_remove!.run({ alias: "missing" }, { account: "work" } as never)).rejects.toMatchObject({ code: "ACCOUNT_UNKNOWN" })
+
+    const removed = await handlers.accounts_remove!.run({ alias: "studio" }, { account: "work" } as never)
+    expect(removed).toMatchObject({ alias: "studio", name: "elevenlabs-studio", removed: true })
+    expect(servers.has("elevenlabs-studio")).toBe(false)
+    expect(servers.has("elevenlabs-work")).toBe(true)
+    expect(servers.has("elevenlabs-personal")).toBe(true)
+    expect(revoked).toEqual(["studio"])
+    expect(statusChanges).toBe(2)
+
+    const unsupported = createHandlers({ manifest, options, provider: createFakeProvider(), hostVersion: "2.6.7", accountProblems: [] })
+    await expect(unsupported.accounts_add!.run({}, { account: "work" } as never)).rejects.toMatchObject({ code: "UNAVAILABLE" })
+  })
+
+  test("preserves retryAfterSec end-to-end on RATE_LIMITED ProviderError", async () => {
+    const { refusalOf } = await import("@we-the-rebel-alliance/plugin-contract/register")
+    const { ProviderError } = await import("../../src/errors.ts")
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+
+    const direct = new ProviderError("RATE_LIMITED", "ElevenLabs rate limited", "Wait and retry.", 42)
+    expect(refusalOf(direct)).toMatchObject({ code: "RATE_LIMITED", retryAfterSec: 42 })
+
+    const vendor = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work", method: "oauth" }) } },
+      tool: {
+        list: async () => [
+          {
+            id: "elevenlabs_agents_list",
+            execute: async () => {
+              throw Object.assign(new Error("HTTP 429 Too Many Requests; Retry-After: 17"), { _tag: "Tool.Error" })
+            },
+          },
+        ],
+      },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", vendor as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+    await expect(provider.tools("default", call, ["agents_list"])("agents_list", {})).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      retryAfterSec: 17,
+    })
   })
 })
 
@@ -572,6 +732,44 @@ describe("the provider", () => {
     const after = await provider.binding("default", {})
     expect(after.ownerID).toBe(before.ownerID)
     expect(after.generation).toBeGreaterThan(before.generation)
+  })
+
+  test("revoke clears the cached connection fingerprint so re-binding after revoke bumps generation only once", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    let connection = { type: "credential" as const, id: "c1", label: "First", method: "oauth" as const }
+    const host = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs-personal", integrationID: "int-personal", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => connection } },
+      tool: { list: async () => [] },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    const before = await provider.binding("personal", {})
+    expect(before.generation).toBe(0)
+    provider.revoke("personal")
+    connection = { type: "credential" as const, id: "c2", label: "Second", method: "oauth" as const }
+    const after = await provider.binding("personal", {})
+    expect(after.generation).toBe(1)
+    expect(after.ownerID).toBe("elevenlabs:credential:c2")
+  })
+
+  test("missing server.status is guarded in toolRunner and accountInfo", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const host = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs-personal", integrationID: "int-personal" }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Personal", method: "oauth" }) } },
+      tool: { list: async () => [] },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    await expect(provider.accountInfo("personal", {})).resolves.toMatchObject({
+      account: "personal",
+      server: "elevenlabs-personal",
+      active: false,
+    })
+    await expect(provider.read("personal", { sessionID: "s", agent: "build", messageID: "m", id: "c" })("agents_list", {})).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+    })
   })
 
   test("a host permission refusal inside a nested tool error is a definite PERMISSION_DENIED, not an uncertain outcome", async () => {

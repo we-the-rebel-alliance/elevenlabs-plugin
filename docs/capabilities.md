@@ -256,6 +256,8 @@ Every method, source, action and bus event the manifest declares.
 | `probe` | read | optional | none |
 | `status` | read | none | none |
 | `accounts_list` | read | none | none |
+| `accounts_add` | admin | none | none |
+| `accounts_remove` | admin | none | none |
 | `save_media` | export | none | none |
 | `plan_save_media` | read | optional | none |
 | `plan_speech_generate` | read | optional | none |

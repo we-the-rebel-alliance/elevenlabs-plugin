@@ -30,12 +30,36 @@ describe("the conformance fixture", () => {
   test("records all two declared bus events and the two-account evidence", async () => {
     const fixture = recorded() as {
       events: { emitted: string[]; status: { accounts: { alias: string }[] } }
-      accounts: { aliases: string[]; required: { code: string }; unknown: { code: string }; cursors: { code: string }[] }
+      accounts: {
+        aliases: string[]
+        required: { code: string }
+        unknown: { code: string }
+        cursors: { code: string }[]
+        ownerSwap: { method: string; account: string; previousOwner: string; nextOwner: string; code: string }
+        isolation: { method: string; first: string; second: string; isolated: boolean }
+      }
     }
     // No action applies to a declared source, so the plugin emits only the two sign-in nudges.
     expect(fixture.events.emitted.sort()).toEqual(["account", "status"])
     expect(fixture.events.status.accounts.map((account) => account.alias)).toEqual(["work", "personal"])
-    expect(fixture.accounts).toMatchObject({ aliases: ["work", "personal"], required: { code: "ACCOUNT_REQUIRED" }, unknown: { code: "ACCOUNT_UNKNOWN" } })
+    expect(fixture.accounts).toMatchObject({
+      aliases: ["work", "personal"],
+      required: { code: "ACCOUNT_REQUIRED" },
+      unknown: { code: "ACCOUNT_UNKNOWN" },
+      ownerSwap: {
+        method: "events_list",
+        account: "work",
+        previousOwner: "elevenlabs:credential:work",
+        nextOwner: "elevenlabs:credential:work-swapped",
+        code: "ACCOUNT_MISMATCH",
+      },
+      isolation: {
+        method: "events_list",
+        first: "work",
+        second: "personal",
+        isolated: true,
+      },
+    })
     expect(fixture.accounts.cursors[0]?.code).toBe("CURSOR_INVALID")
   })
 

@@ -43,11 +43,13 @@ const FORCED_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "agents_create_kb_crawl",
 ])
 
+/** Matches `accountName("elevenlabs", alias)_` for `default` (`elevenlabs_`) and any valid alias (`[a-z][a-z0-9]{0,31}`). */
+const SERVER_PREFIX = /^elevenlabs(?:-[a-z][a-z0-9]{0,31})?_/
+
 /** The tool suffix without a configured server prefix, so both guard forms of the name match. */
 function bareName(toolName: string): string {
   if (SPENDING_CLASSES[toolName] !== undefined || FORCED_WRITE_TOOLS.has(toolName)) return toolName
-  const marker = toolName.includes("-work_") ? toolName.slice(toolName.lastIndexOf("-work_") + 6) : toolName.startsWith("elevenlabs_") ? toolName.slice("elevenlabs_".length) : toolName
-  return marker
+  return toolName.replace(SERVER_PREFIX, "")
 }
 
 /** Classify one forced raw tool, so a rule alone never runs it silently. */

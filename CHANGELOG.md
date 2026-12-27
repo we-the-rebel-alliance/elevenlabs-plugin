@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` `v0.0.0-beta.4`, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
+- **Multi-account MCP prefix handling:** strips the configured server prefix across `default` and any valid account alias
+  when classifying pass-through MCP tool calls.
+- **Optional MCP status handling:** handles missing MCP server status fields without throwing during tool dispatch and
+  account listing.
+- **Revoke state cleanup:** clears cached connection metadata alongside cached owner identity when revoking an alias.
+- **OAuth client options:** validates `options.oauth` strictly and forwards `clientId` and `redirectUri` alongside
+  ElevenLabs' requested OAuth scopes.
+- **Quiet skills:** defers skill registration until at least one account is connected and updates registration as
+  account status changes.
+- **Dynamic accounts:** adds `accounts_add` and `accounts_remove` (`class: "admin"`, `effect: "ask"`,
+  `accounts: "none"`) backed by the contract's dynamic accounts manager so aliases can be added and removed at runtime.
+- **Rate-limit retry hints:** preserves non-negative `retryAfterSec` values on `RATE_LIMITED` errors.
+- **Conformance:** records `ownerSwap` and `isolation` multi-account evidence in `fixtures/conformance.json`.
+
 ## 0.0.0-beta.4 (2026-12-27)
 
 - Provider authentication failures (`401`, unauthorized, unauthenticated, `invalid_token`, and sign-in-required errors)

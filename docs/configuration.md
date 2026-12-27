@@ -10,6 +10,7 @@ The options and their defaults, generated from `capabilities.options`.
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on any OpenCode version; status reports versions other than 2.6.7 as untested. |
 | `mediaRoot` | string | `"~/Downloads/elevenlabs"` | The folder save_media writes under; ~ is your home folder. |
 | `maxMediaBytes` | integer | `209715200` | The largest file save_media writes, in bytes. |
+| `oauth` | object | none |  |
 <!-- /generated:configuration -->
 
 ## Example
@@ -18,7 +19,7 @@ The options and their defaults, generated from `capabilities.options`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.5",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } },
