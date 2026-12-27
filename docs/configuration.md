@@ -19,7 +19,7 @@ The options and their defaults, generated from `capabilities.options`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.6",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } },
