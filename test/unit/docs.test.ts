@@ -207,17 +207,17 @@ describe("the release version", () => {
   const tag = `v${version}`
 
   /** Every way a page names this repository's release: the install pin and the tarball. */
-  const INSTALL = /github:we-the-rebel-alliance\/elevenlabs-plugin#((?:beta-)?v\d+\.\d+\.\d+(?:-beta)?)/g
-  const REFERENCES = [/elevenlabs-plugin-(\d+\.\d+\.\d+(?:-beta)?)\.tgz/g]
+  const INSTALL = /github:we-the-rebel-alliance\/elevenlabs-plugin#((?:beta-)?v\d+\.\d+\.\d+(?:-beta(?:\.\d+)?)?)/g
+  const REFERENCES = [/elevenlabs-plugin-(\d+\.\d+\.\d+(?:-beta(?:\.\d+)?)?)\.tgz/g]
 
   test("package.json, package-lock.json and the CHANGELOG name one version, which is the CHANGELOG's newest", () => {
     const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> }
-    expect(version).toBe("0.0.0-beta")
-    expect(tag).toBe("v0.0.0-beta")
+    expect(version).toBe("0.0.0-beta.1")
+    expect(tag).toBe("v0.0.0-beta.1")
     expect(lock.version).toBe(version)
     expect(lock.packages[""]?.version).toBe(version)
     const changelog = read("CHANGELOG.md")
-    expect(capture(changelog, /^## \[?(\d+\.\d+\.\d+(?:-beta)?)\]? /gm)[0]).toBe(version)
+    expect(capture(changelog, /^## \[?(\d+\.\d+\.\d+(?:-beta(?:\.\d+)?)?)\]? /gm)[0]).toBe(version)
   })
 
   test("every page installs and names the release tag and version, and at least one page installs it", () => {
