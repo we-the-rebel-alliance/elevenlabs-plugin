@@ -64,8 +64,8 @@ writes follow the person's rules and the access level.
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
 - **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
   the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
-- **Publishes:** `v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. Its bundle is `dist/index.js`; the package version is
-  `0.0.0-beta.1`, the `capabilities` manifest is version `2`, and `tested` stays empty pending stock binary evidence.
+- **Publishes:** `v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. Its bundle is `dist/index.js`; the package version is
+  `0.0.0-beta.2`, the `capabilities` manifest is version `2`, and `tested` stays empty pending stock binary evidence.
   Nothing is published to npm.
 - **Consumes:** `plugin-contract` at `v0.0.0-beta.2`, pinned by tag in `package.json` and bundled into `dist/index.js`;
   `@opencode/plugin` and `@opencode/sdk` from the host and devDependencies; and ElevenLabs' hosted MCP server at its
@@ -113,8 +113,8 @@ Show only the scopes the current connection requests, then the scopes the provid
   allow rule can run them without a prompt. `read-only` denies every non-read call.
 - **A metadata-only conversations feed.** No caller, transcript, summary, score or feedback, so an automation can hold
   the feed without holding a person's words.
-- **One account per alias.** `elevenlabs` for the default, `elevenlabs-<alias>` for the others, each signed in with
-  `/connect` and each free to sit in a different region.
+- **One account per alias.** `elevenlabs` for the default, `elevenlabs-<alias>` for the others, each signed in through
+  `/mcps` and each free to sit in a different region.
 - **One ceiling for everything.** `all`, `ask-changes` or `read-only` covers the plugin's methods and the pass-through
   tools; own commits and sensitive reads or calls ask at the default and `ask-changes` levels, and `read-only` denies
   every change.
@@ -127,14 +127,14 @@ Show only the scopes the current connection requests, then the scopes the provid
 ## 30-second start
 
 ```sh
-# install the plugin, then open OpenCode, run /connect and choose ElevenLabs
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.1
+# install the plugin, then open OpenCode, open /mcps, choose elevenlabs and sign in
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.2
 opencode
 
 # ask: "Which of my agents spoke to callers this week, and what did they ask about?"
 ```
 
-An installation without a connected account
+In an app that has no `/mcps`, open its list of MCP servers in the settings and sign in there. An installation without a connected account
 still has `status`, `accounts_list` and the preview methods; a preview made without a credential binds its plan to that
 unauthenticated state and is invalidated when an account signs in. The host owns the sign-in screen and shows the
 requested and granted scopes.
@@ -498,7 +498,7 @@ the release steps.
 ## Release
 
 An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. Beta tags are immutable and never
-reused. A consumer installs `github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.1`.
+reused. A consumer installs `github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.2`.
 
 ## Licence
 

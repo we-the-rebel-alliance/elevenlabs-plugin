@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0-beta.2. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28916,7 +28916,7 @@ function resultData(result) {
     return void 0;
   }
 }
-var SIGN_IN_NEXT2 = "Run /connect, choose ElevenLabs, and sign in to that account.";
+var signInNext = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`;
 var STATUS_NEXT = "Read the plugin's status, and follow its next step.";
 var OPERATIONS = ["agents_list_conversations", "agents_list", "agents_get"];
 function permissionRefusalOf(error2) {
@@ -28940,7 +28940,10 @@ function toolRunner(plugin2, host2, mcpAllowance, serverOf2, alias, call, operat
     if (tool === void 0) {
       const state = (await serverOf2(alias))?.status.status;
       if (state === "needs_auth") {
-        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, SIGN_IN_NEXT2);
+        throw new ProviderError("NEEDS_SIGN_IN", `${server} needs a sign-in`, signInNext(server));
+      }
+      if (state === "pending") {
+        throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${name} is not available: ${server} is still connecting`, "Ask again in a few seconds.");
       }
       throw new ProviderError(
         "UNAVAILABLE",
@@ -28984,13 +28987,13 @@ function createProvider(plugin2, host2, media, mcpAllowance) {
   const owner = async (alias) => {
     const server = await serverOf2(alias);
     if (server?.integrationID === void 0) {
-      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no sign-in to name`, SIGN_IN_NEXT2);
+      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no sign-in to name`, signInNext(nameOf(alias)));
     }
     const connection = await host2.integration.connection.active(server.integrationID).catch(() => void 0);
     const active = connection;
     const credentialId = active?.type === "credential" ? active.id : active?.account;
     if (String(credentialId ?? "").trim() === "") {
-      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no active credential`, SIGN_IN_NEXT2);
+      throw new ProviderError("NEEDS_SIGN_IN", `${nameOf(alias)} has no active credential`, signInNext(nameOf(alias)));
     }
     const resolvedOwner = ownerOf2({ id: credentialId, label: active?.type === "credential" ? active.label : void 0 });
     const fingerprint = connectionFingerprint(connection);
@@ -29027,9 +29030,9 @@ function createProvider(plugin2, host2, media, mcpAllowance) {
       case "disabled":
         return { state: "error", reason: `${nameOf(alias)} is disabled.` };
       case "pending":
-        return { state: "needs_sign_in", reason: `${nameOf(alias)} is still connecting.` };
+        return { state: "error", reason: "the server is still connecting" };
       default:
-        return { state: "needs_sign_in", reason: `${nameOf(alias)} is not ready.` };
+        return { state: "error", reason: `${nameOf(alias)} reported unexpected status ${status.status ?? "unknown"}.` };
     }
   };
   const accountInfo = async (alias, profile) => {
@@ -29158,6 +29161,7 @@ function watchAccounts(host2, options) {
       const owner = signal.state === "ready" && "owner" in signal ? signal.owner : void 0;
       const ownerKey = owner === void 0 ? void 0 : `${owner.id}\0${owner.label}`;
       current.push({ alias, state: signal.state });
+      if (signal.state === "error" && "reason" in signal && signal.reason === "the server is still connecting") continue;
       const before = previous.get(alias);
       previous.set(alias, { state: signal.state, ...ownerKey === void 0 ? {} : { ownerKey } });
       if (before === void 0) continue;
@@ -30350,15 +30354,22 @@ function statusHandler(manifest2, options, provider, input, wiring = { version: 
         await Promise.all(profiles.map(async (account) => [account.alias, await provider.signal(account.alias)]))
       );
       const accounts = accountStatuses(profiles, signals);
-      events2.record(accounts, {
-        traceparent: call.traceparent,
-        ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate }
-      });
+      events2.record(
+        accounts.filter((account) => account.reason !== "the server is still connecting"),
+        {
+          traceparent: call.traceparent,
+          ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate }
+        }
+      );
       const problems = [...input.accountProblems, ...plan.ok ? [] : plan.problems];
       for (const account of accounts) {
-        if (account.state === "error") problems.push(`${account.alias}: ${account.reason ?? "the server failed"}`);
+        if (account.state === "error") {
+          problems.push(
+            account.reason === "the server is still connecting" ? `${account.alias}: the server is still connecting. Ask again in a few seconds.` : `${account.alias}: ${account.reason ?? "the server failed"}`
+          );
+        }
       }
-      return statusAnswer({
+      const answer = statusAnswer({
         manifest: manifest2,
         version: version2,
         hostVersion: input.hostVersion,
@@ -30366,6 +30377,8 @@ function statusHandler(manifest2, options, provider, input, wiring = { version: 
         problems,
         unguardedAgents: await call.unguardedAgents()
       });
+      const waiting = profiles.find(({ alias }) => signals[alias]?.reason === `${provider.nameOf(alias)} needs a sign-in.`);
+      return answer.state === "needs_sign_in" && waiting !== void 0 ? { ...answer, nextStep: signInNext(provider.nameOf(waiting.alias)) } : answer;
     }
   };
 }

@@ -2,7 +2,7 @@ import { accountStatuses, accountsOf, createAccountTelemetry, statusAnswer, STAT
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { version } from "../manifest.ts"
-import type { Provider } from "../provider/elevenlabs.ts"
+import { signInNext, type Provider } from "../provider/elevenlabs.ts"
 import { EMPTY_INPUT } from "./schemas.ts"
 
 /** What setup knows before the handler table exists: the host release, and what registering the accounts could not do. */
@@ -30,16 +30,25 @@ export function statusHandler(manifest: Manifest, options: Readonly<Record<strin
         await Promise.all(profiles.map(async (account) => [account.alias, await provider.signal(account.alias)] as const)),
       )
       const accounts = accountStatuses(profiles, signals)
-      events.record(accounts, {
-        traceparent: call.traceparent,
-        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
-      })
+      events.record(
+        accounts.filter((account) => account.reason !== "the server is still connecting"),
+        {
+          traceparent: call.traceparent,
+          ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+        },
+      )
       const problems = [...input.accountProblems, ...(plan.ok ? [] : plan.problems)]
-      // `statusAnswer` says error only for a problem: an account the host reports as failed is one.
+      // `statusAnswer` says error only for a problem: an account the host reports as failed or connecting is one.
       for (const account of accounts) {
-        if (account.state === "error") problems.push(`${account.alias}: ${account.reason ?? "the server failed"}`)
+        if (account.state === "error") {
+          problems.push(
+            account.reason === "the server is still connecting"
+              ? `${account.alias}: the server is still connecting. Ask again in a few seconds.`
+              : `${account.alias}: ${account.reason ?? "the server failed"}`,
+          )
+        }
       }
-      return statusAnswer({
+      const answer = statusAnswer({
         manifest,
         version,
         hostVersion: input.hostVersion,
@@ -47,6 +56,8 @@ export function statusHandler(manifest: Manifest, options: Readonly<Record<strin
         problems,
         unguardedAgents: await call.unguardedAgents(),
       })
+      const waiting = profiles.find(({ alias }) => signals[alias]?.reason === `${provider.nameOf(alias)} needs a sign-in.`)
+      return answer.state === "needs_sign_in" && waiting !== undefined ? { ...answer, nextStep: signInNext(provider.nameOf(waiting.alias)) } : answer
     },
   }
 }

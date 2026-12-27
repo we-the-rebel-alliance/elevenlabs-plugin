@@ -121,7 +121,7 @@ describe("the elevenlabs.media.save action", () => {
         throw new Error(`unexpected method ${method}`)
       },
     }
-    const installed = readInstalledManifest(root, { version: "0.0.0-beta.1" })
+    const installed = readInstalledManifest(root, { version: "0.0.0-beta.2" })
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const grant = { consumer: "consumer:test", action: "elevenlabs.media.save", account: "work", manifestHash: installed.value.hash }
