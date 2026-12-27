@@ -30,6 +30,8 @@ const REDACTIONS = [
   ["agent_support", "agent_2"],
   ["agent_notes", "agent_3"],
   ["generated.mp3", "<redacted:personal>"],
+  ["Migration desk", "<redacted:personal>"],
+  ["Handover guide", "<redacted:personal>"],
 ] as const
 
 /** Replace the synthetic names in every string, then repair the hash of every event whose content changed. */
@@ -175,7 +177,7 @@ export async function buildFixture() {
 
 async function recordFixture(accountEvents: string) {
   const provider = createFakeProvider()
-  const handlers = createHandlers({ manifest, options: OPTIONS, provider, hostVersion: "2.6.4", accountProblems: [], accountEvents: { path: accountEvents }, now: () => NOW })
+  const handlers = createHandlers({ manifest, options: OPTIONS, provider, hostVersion: "2.6.7", accountProblems: [], accountEvents: { path: accountEvents }, now: () => NOW })
 
   const page = await handlers.events_list!.run({ source: "elevenlabs", since: "2026-11-18T00:00:00Z", account: "work" }, iAm("work"))
   const empty = await handlers.events_list!.run({ source: "elevenlabs", cursor: (page as { cursor: string }).cursor, account: "work" }, iAm("work"))

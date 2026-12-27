@@ -1,0 +1,1123 @@
+{
+  "version": 1,
+  "plugin": "@we-the-rebel-alliance/elevenlabs-plugin",
+  "note": "Synthetic deterministic route cases. Every case uses the local fake provider and handlers; no live provider, credential or media is touched.",
+  "now": "2026-11-20T12:00:00.000Z",
+  "cases": [
+    {
+      "caseId": "status-ready",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "status",
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "name": "elevenlabs",
+              "state": "ready",
+              "host": {
+                "version": "2.6.7",
+                "range": "2.6.7",
+                "tested": []
+              }
+            },
+            "accountAliases": [
+              "work",
+              "personal"
+            ]
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "status-needs-sign-in",
+      "route": "method",
+      "account": "work",
+      "setup": {
+        "state": {
+          "personal": "needs_sign_in"
+        }
+      },
+      "steps": [
+        {
+          "call": "status",
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "state": "needs_sign_in"
+            },
+            "nextStepContains": "Sign in"
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "accounts-list",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "accounts_list",
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "trust": "untrusted"
+            },
+            "accountCount": 2,
+            "accountServers": [
+              "elevenlabs-work",
+              "elevenlabs-personal"
+            ]
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "probe-work",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "probe",
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "source": "elevenlabs",
+              "account": "work",
+              "owner": {
+                "id": "elevenlabs:credential:work",
+                "verified": false
+              },
+              "trust": "untrusted"
+            },
+            "absentFields": [
+              "scopes"
+            ]
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "feed-page-metadata-only",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "events_list",
+          "input": {
+            "source": "elevenlabs",
+            "since": "2026-11-18T00:00:00Z",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "source": "elevenlabs",
+              "account": "work",
+              "trust": "untrusted",
+              "more": false
+            },
+            "eventIds": [
+              "conv_work_1",
+              "conv_work_2",
+              "conv_work_3"
+            ],
+            "eventsMetadataOnly": true
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "feed-invalid-limit",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "events_list",
+          "input": {
+            "source": "elevenlabs",
+            "since": "2026-11-18T00:00:00Z",
+            "limit": 501,
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "feed-unknown-source",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "events_list",
+          "input": {
+            "source": "other",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "SOURCE_UNKNOWN",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "snapshot-list",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "events_list",
+          "input": {
+            "source": "elevenlabs",
+            "list": "conversations",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "source": "elevenlabs",
+              "account": "work",
+              "trust": "untrusted"
+            },
+            "snapshotEditable": false,
+            "snapshotItemIds": [
+              "conv_work_3",
+              "conv_work_2",
+              "conv_work_1"
+            ]
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "snapshot-refuses-feed-param",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "events_list",
+          "input": {
+            "source": "elevenlabs",
+            "list": "conversations",
+            "cursor": "opaque",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "snapshot-refuses-other-source",
+      "route": "method",
+      "account": "work",
+      "steps": [
+        {
+          "call": "events_list",
+          "input": {
+            "source": "other",
+            "list": "conversations",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "SOURCE_UNKNOWN",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "save-media-preview-effect-free",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_save_media",
+          "input": {
+            "url": "https://elevenlabsusercontent.com/generated.mp3",
+            "name": "voice",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "save_media",
+              "output": {
+                "name": "voice",
+                "overwrite": false
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "save-media-refuses-unsafe-link",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_save_media",
+          "input": {
+            "url": "https://example.com/generated.mp3",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "media-save-preview-commit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_save_media",
+          "input": {
+            "url": "https://elevenlabsusercontent.com/generated.mp3",
+            "name": "voice",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "save_media"
+            }
+          }
+        },
+        {
+          "call": "save_media",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "path": "/tmp/elevenlabs-test/voice",
+                "bytes": 1024,
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "mime": "audio/mpeg"
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "save",
+          "tool": "save_media"
+        }
+      ]
+    },
+    {
+      "caseId": "media-save-refuses-missing-plan",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "save_media",
+          "input": {
+            "planId": "plan_never_issued"
+          },
+          "expect": {
+            "ok": false,
+            "code": "PLAN_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "speech-preview-unpriced-effect-free",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "The queue migration is complete.",
+            "voice_id": "voice_announcer",
+            "generations_count": 2,
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "commit_speech_generate",
+              "output": {
+                "kind": "speech",
+                "generations": 2
+              }
+            },
+            "changesContain": "does not call ElevenLabs' estimate_only path",
+            "absentOutputFields": [
+              "estimate"
+            ]
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "speech-preview-refuses-bad-id",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "A line.",
+            "voice_id": "../voice",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "speech-requested-generation",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "The queue migration is complete.",
+            "voice_id": "voice_announcer",
+            "generations_count": 2,
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0
+          }
+        },
+        {
+          "call": "commit_speech_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "kind": "speech",
+                "flow": "flow_work",
+                "session_ids": [
+                  "session_audio_1",
+                  "session_audio_2"
+                ],
+                "started": 2,
+                "failed": 0,
+                "links": [
+                  {
+                    "id": "gen_audio_1",
+                    "kind": "audio",
+                    "url": "https://elevenlabsusercontent.com/audio-1"
+                  },
+                  {
+                    "id": "gen_audio_2",
+                    "kind": "audio",
+                    "url": "https://elevenlabsusercontent.com/audio-2"
+                  }
+                ]
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_speech"
+        }
+      ]
+    },
+    {
+      "caseId": "speech-unknown-outcome-lost-response",
+      "route": "action",
+      "account": "work",
+      "setup": {
+        "unknownOutcome": {
+          "alias": "work",
+          "tool": "creative_generate_speech",
+          "mode": "throw"
+        }
+      },
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "A line.",
+            "voice_id": "voice_announcer",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0
+          }
+        },
+        {
+          "call": "commit_speech_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": false,
+            "code": "UNAVAILABLE",
+            "effects": 1,
+            "errorContains": "outcome is unknown"
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_speech"
+        }
+      ]
+    },
+    {
+      "caseId": "speech-unknown-outcome-empty-answer",
+      "route": "action",
+      "account": "work",
+      "setup": {
+        "unknownOutcome": {
+          "alias": "work",
+          "tool": "creative_generate_speech",
+          "mode": "empty"
+        }
+      },
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "A line.",
+            "voice_id": "voice_announcer",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0
+          }
+        },
+        {
+          "call": "commit_speech_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": false,
+            "code": "UNAVAILABLE",
+            "effects": 1,
+            "errorContains": "outcome is unknown"
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_speech"
+        }
+      ]
+    },
+    {
+      "caseId": "speech-tampered-plan-refused",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "A line.",
+            "voice_id": "voice_announcer",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0
+          }
+        },
+        {
+          "call": "commit_speech_generate",
+          "commit": true,
+          "tamper": {
+            "path": [
+              "output",
+              "generations"
+            ],
+            "value": 9
+          },
+          "input": {},
+          "expect": {
+            "ok": false,
+            "code": "PLAN_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "speech-filters-unsafe-link",
+      "route": "action",
+      "account": "work",
+      "setup": {
+        "links": {
+          "alias": "work",
+          "tool": "creative_generate_speech",
+          "links": [
+            {
+              "generation_id": "gen_bad",
+              "kind": "audio",
+              "download_url": "https://example.com/audio.mp3"
+            },
+            {
+              "generation_id": "gen_good",
+              "kind": "audio",
+              "download_url": "https://elevenlabsusercontent.com/audio-safe"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "A line.",
+            "voice_id": "voice_announcer",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0
+          }
+        },
+        {
+          "call": "commit_speech_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "links": [
+                  {
+                    "id": "gen_good",
+                    "kind": "audio",
+                    "url": "https://elevenlabsusercontent.com/audio-safe"
+                  }
+                ]
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_speech"
+        }
+      ]
+    },
+    {
+      "caseId": "image-requested-in-progress",
+      "route": "action",
+      "account": "work",
+      "setup": {
+        "requestedOnly": {
+          "alias": "work",
+          "tool": "creative_generate_image"
+        }
+      },
+      "steps": [
+        {
+          "call": "plan_image_generate",
+          "input": {
+            "prompt": "A diagram.",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "output": {
+                "kind": "image",
+                "generations": 1
+              }
+            }
+          }
+        },
+        {
+          "call": "commit_image_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "kind": "image",
+                "flow": "flow_work",
+                "session_ids": [
+                  "session_image_1"
+                ],
+                "started": 1,
+                "failed": 0,
+                "links": []
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_image"
+        }
+      ]
+    },
+    {
+      "caseId": "video-preview-takes-limit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_video_generate",
+          "input": {
+            "prompt": "A pan.",
+            "generations_count": 2,
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "video-preview-commit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_video_generate",
+          "input": {
+            "prompt": "A pan across a quiet room.",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "commit_video_generate",
+              "output": {
+                "kind": "video",
+                "generations": 1
+              }
+            }
+          }
+        },
+        {
+          "call": "commit_video_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "kind": "video",
+                "flow": "flow_work",
+                "session_ids": [
+                  "session_video_1"
+                ],
+                "started": 1,
+                "failed": 0,
+                "links": [
+                  {
+                    "id": "gen_video_1",
+                    "kind": "video",
+                    "url": "https://elevenlabsusercontent.com/video-1"
+                  }
+                ]
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_video"
+        }
+      ]
+    },
+    {
+      "caseId": "agent-create-preview-commit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_agent_create",
+          "input": {
+            "prompt": "Answer questions.",
+            "name": "Migration desk",
+            "language": "en",
+            "voice_id": "voice_custom",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "commit_agent_create",
+              "output": {
+                "language": "en",
+                "name": "Migration desk"
+              }
+            }
+          }
+        },
+        {
+          "call": "commit_agent_create",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "account": "work",
+                "agent": "agent_work_new",
+                "name": "Migration desk",
+                "language": "en"
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "write",
+          "tool": "agents_create"
+        }
+      ]
+    },
+    {
+      "caseId": "ticket-comment-preview-commit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_ticket_comment",
+          "input": {
+            "issue_id": "ticket_1",
+            "comment": "A note for the team.",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "commit_ticket_comment"
+            },
+            "reachesId": "elevenlabs:ticket:ticket_1"
+          }
+        },
+        {
+          "call": "commit_ticket_comment",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "account": "work",
+                "issue": "ticket_1",
+                "commented": true
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "write",
+          "tool": "agents_add_triage_ticket_comment"
+        }
+      ]
+    },
+    {
+      "caseId": "kb-attach-refuses-bad-id",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_kb_attach",
+          "input": {
+            "agent_id": "agent_1",
+            "branch_id": "main",
+            "document_id": "bad/id",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "kb-attach-preview-commit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_kb_attach",
+          "input": {
+            "agent_id": "agent_1",
+            "branch_id": "main",
+            "document_id": "doc_handover",
+            "name": "Handover guide",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "commit_kb_attach"
+            }
+          }
+        },
+        {
+          "call": "commit_kb_attach",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "account": "work",
+                "agent": "agent_1",
+                "branch": "main",
+                "document": "doc_handover",
+                "attached": true
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "write",
+          "tool": "agents_attach_kb_document"
+        }
+      ]
+    },
+    {
+      "caseId": "batch-cancel-refuses-bad-id",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_batch_call_cancel",
+          "input": {
+            "batch_id": "batch id",
+            "account": "work"
+          },
+          "expect": {
+            "ok": false,
+            "code": "INPUT_INVALID",
+            "effects": 0
+          }
+        }
+      ],
+      "finalEffects": []
+    },
+    {
+      "caseId": "batch-cancel-preview-commit",
+      "route": "action",
+      "account": "work",
+      "steps": [
+        {
+          "call": "plan_batch_call_cancel",
+          "input": {
+            "batch_id": "batch_1",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "commit_batch_call_cancel"
+            }
+          }
+        },
+        {
+          "call": "commit_batch_call_cancel",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1,
+            "output": {
+              "output": {
+                "account": "work",
+                "batch": "batch_1",
+                "cancelled": true
+              },
+              "trust": "untrusted"
+            }
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "write",
+          "tool": "agents_cancel_batch_call"
+        }
+      ]
+    },
+    {
+      "caseId": "speech-commit-succeeds-without-grant-revision",
+      "route": "action",
+      "account": "work",
+      "setup": {
+        "noPrincipal": true
+      },
+      "steps": [
+        {
+          "call": "plan_speech_generate",
+          "input": {
+            "prompt": "A line.",
+            "voice_id": "voice_announcer",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0
+          }
+        },
+        {
+          "call": "commit_speech_generate",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "paid",
+          "tool": "creative_generate_speech"
+        }
+      ]
+    },
+    {
+      "caseId": "media-save-commit-succeeds-without-grant-revision",
+      "route": "action",
+      "account": "work",
+      "setup": {
+        "noPrincipal": true
+      },
+      "steps": [
+        {
+          "call": "plan_save_media",
+          "input": {
+            "url": "https://elevenlabsusercontent.com/generated.mp3",
+            "name": "voice",
+            "account": "work"
+          },
+          "expect": {
+            "ok": true,
+            "effects": 0,
+            "output": {
+              "method": "save_media"
+            }
+          }
+        },
+        {
+          "call": "save_media",
+          "commit": true,
+          "input": {},
+          "expect": {
+            "ok": true,
+            "effects": 1
+          }
+        }
+      ],
+      "finalEffects": [
+        {
+          "kind": "save",
+          "tool": "save_media"
+        }
+      ]
+    }
+  ]
+}

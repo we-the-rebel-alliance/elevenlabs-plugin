@@ -1,25 +1,33 @@
 # Installation
 
-You need OpenCode `>=2.5.1 <2.7.0`, the plugin's supported range, and an ElevenLabs account with a workspace. Generations
+This beta is made for OpenCode `2.6.7`. Another release still starts and `status` reports it as untested; only a missing
+host function refuses, and names it. You also need an ElevenLabs account with a workspace. Generations
 spend that workspace's credits. Nothing else: the plugin has no runtime dependency, and the committed entry installs
-without a build step.
+without a build step. `v0.0.0-beta` is a beta release for OpenCode 2.6.7.
 
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.13
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta
 ```
 
-The tag is the release you install; `v0.0.13` is the latest. Run `opencode reload`, or restart OpenCode, after adding it.
-A Git install does not update by itself: to move to a newer release, remove the old entry and add the new tag.
+Run `opencode reload`, or restart OpenCode, after adding it. A Git install does not update by itself: to move to a newer
+release, remove the old entry and add the new tag. An installation with no account is still valid: `status`,
+`accounts_list` and previews work; a plan previewed without a credential is bound to the unauthenticated state and is
+invalidated when an account signs in.
 
 ## Sign in
 
-Open OpenCode and run `/connect`, then choose **ElevenLabs**. In the terminal, press `o` or Enter to open the link; on
-the command line, `opencode mcp auth elevenlabs` opens the browser itself.
+Open OpenCode and run `/connect`, then choose **ElevenLabs**. The host owns the sign-in screen, the attempt and the
+credential. In the terminal, press `o` or Enter to open the link; on the command line, `opencode mcp auth elevenlabs`
+opens the browser itself.
 
 The consent asks for seven scopes: `convai_read`, `convai_write`, `text_to_speech`, `speech_history_read`, `flows`,
 `image_video_generation` and `voice_generation`. ElevenLabs also advertises `ads_read`; this plugin never asks for it.
+Review the scopes requested before approving; after connection, the host connection screen shows the scopes actually
+granted, and missing scopes are limited access rather than a silent failure. `status` and `probe` report owner and
+sign-in state only, never scopes. A callback means verification is still pending until a fresh host observation matches
+the host, subject, workspace, provider, alias and attempt.
 
 ## Several accounts
 
@@ -29,7 +37,7 @@ One alias per workspace, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.13",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta",
       "options": {
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } }
       }
@@ -43,8 +51,10 @@ so these two are `elevenlabs-work` and `elevenlabs-personal`. Sign in to each wi
 `opencode mcp auth elevenlabs-work` and `opencode mcp auth elevenlabs-personal`.
 
 `region` chooses the endpoint: `global` (the default), `us`, `eu`, `in` or `sg`. A region is a separate workspace with a
-separate account, so changing it needs a new sign-in. [Accounts](../accounts.md) has the endpoint table and the server
-names.
+separate account, so changing it needs a new sign-in, and any old cursor or plan for the alias is refused. On stock
+OpenCode, own commits work after the forced confirmation; when a host asserts grant revisions, the stored and current
+grant revisions must match. Previews and reads still work. [Accounts](../accounts.md) has the endpoint table and the
+server names.
 
 ## Check the sign-in
 

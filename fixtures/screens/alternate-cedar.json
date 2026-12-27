@@ -1,0 +1,50 @@
+{
+  "name": "alternate-cedar",
+  "brand": { "name": "Cedar", "accent": "#0b6b4f" },
+  "cases": [
+    {
+      "label": "alternate brand received callback",
+      "stage": "received",
+      "theme": "auto",
+      "expected": {
+        "stage": "received",
+        "title": "Approval received",
+        "accessScopes": [],
+        "brandVisible": true,
+        "theme": "auto"
+      }
+    },
+    {
+      "label": "alternate brand limited access lists only granted scopes",
+      "stage": "connected",
+      "theme": "auto",
+      "target": {
+        "host": "host:two",
+        "subject": "person:three",
+        "workspace": "workspace:three",
+        "provider": "elevenlabs",
+        "alias": "work",
+        "attempt": "attempt:three"
+      },
+      "observation": {
+        "target": {
+          "host": "host:two",
+          "subject": "person:three",
+          "workspace": "workspace:three",
+          "provider": "elevenlabs",
+          "alias": "work",
+          "attempt": "attempt:three"
+        },
+        "state": "ready",
+        "grantedScopes": ["flows"]
+      },
+      "expected": {
+        "stage": "connected",
+        "title": "Connected",
+        "accessScopes": ["flows"],
+        "brandVisible": true,
+        "theme": "auto"
+      }
+    }
+  ]
+}

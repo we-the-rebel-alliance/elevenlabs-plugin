@@ -20,7 +20,12 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 | `personal` | `elevenlabs-personal` | `/connect`, or `opencode mcp auth elevenlabs-personal` |
 
 The alias is the last segment of the server name and the first half of a permission resource (`work:agents_list`). A
-cursor issued for one alias is refused for another with `CURSOR_INVALID`.
+cursor issued for one alias is refused for another with `CURSOR_INVALID`; a cursor from before a sign-in as another
+credential is refused with `ACCOUNT_MISMATCH`. Connection metadata does not prove a credential unchanged across a
+same-subject OAuth refresh, so the cursor does not claim to detect it. OpenCode owns sign-in and credentials. The host
+connection screen shows the seven requested scopes and the scopes actually granted; a callback is pending verification
+until a fresh host observation matches the host, subject, workspace, provider, alias and attempt, and missing scopes mean
+limited access. `status` and `probe` do not report scopes.
 
 ## Regions
 
@@ -33,8 +38,17 @@ cursor issued for one alias is refused for another with `CURSOR_INVALID`.
 | `sg` | `https://api.sg.residency.elevenlabs.io/v1/mcp` |
 
 A region is an isolated ElevenLabs environment with its own workspace. Changing an alias's region changes its server
-URL, which changes OpenCode's integration id, so the alias needs a new sign-in; the old credential stays in OpenCode
-until it is signed out.
+URL, which changes OpenCode's integration id, so the alias needs a new sign-in, and any cursor, grant or plan for the
+alias is refused; the old credential stays in OpenCode until it is signed out. An installation with no account still
+starts: `status`, `accounts_list` and previews work, and `status` reports each alias as needing a sign-in. A plan binds
+to the alias, region, current credential identity (or the explicit unauthenticated state), local sign-in state and,
+when the host supplies one, the host-asserted grant binding (grant ids and revisions). On stock OpenCode, which asserts
+no grant revision, the account binding alone decides and own commits work after the forced confirmation; when a host
+asserts grants, a commit requires the same current host-asserted grant revision and otherwise refuses with
+`ACCOUNT_MISMATCH` before any effect. A known-bound credential switch, region change or sign-in state change also
+refuses old plans; unchanged connection metadata never proves a credential unchanged across a same-subject OAuth
+refresh. Charged generation previews answer the contract's unknown-price `cost` shape in credits, never a zero-dollar
+amount, and their commits run after confirmation.
 
 ## Picking an account
 
@@ -58,3 +72,5 @@ for one alias never matches another alias's tool.
 
 ElevenLabs has no tool that names the signed-in account, so `probe` reports OpenCode's credential for the alias:
 `{ id: "elevenlabs:credential:<id>", label, verified: false }`. `verified: false` says ElevenLabs did not confirm it.
+`probe` and `status` do not report requested or granted scopes; the host connection screen shows the seven requested
+scopes and the scopes actually granted, and missing scopes mean limited access.

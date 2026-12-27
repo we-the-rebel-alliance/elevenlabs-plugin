@@ -1,8 +1,12 @@
 # Conversations
 
 The plugin declares two sources: `elevenlabs.conversations` (events) and `elevenlabs.conversations.list` (a list
-snapshot). Both are metadata only: a call is its id, its agent, when it happened and how it ended. There is no caller's
-name or number, no transcript, no summary, no score and no feedback, and the event's `text` stays empty.
+snapshot). Both are `private: true`, `category: "session"` metadata only and take whole-source consent: they declare
+no content filter and no push signal, so poll with the cursor or read the snapshot on demand. A call is its id, its
+agent, when it happened and how it ended. There is no caller's name or number, no transcript, no summary, no score and
+no feedback, and the event's `text` stays empty. Provider rows carrying those extra fields are still reduced to this
+metadata. Pass-through reads of conversation content, audio, summaries, search results and batch-call details carry
+`effect: ask`, so they ask at every access level, including `read-only`, rather than returning people's words silently.
 
 `events_list` reads the feed, oldest first, and answers a cursor bound to the plugin, source and account. It reads only
 `agents_list_conversations` (the calls), `agents_list` and `agents_get` (each agent's retention, which decides the page's
@@ -32,16 +36,17 @@ cursor the page answers and pass it on the next read:
 const page = await tools.elevenlabs.events_list({ account: "work", cursor: state.cursor })
 ```
 
-A cursor belongs to the account and source that issued it, so a cursor from `work` is `CURSOR_INVALID` under
-`personal`. `refused[]` names the items the contract's screen left out, such as a title that holds a secret; the
-cursor moves past the refused items inside the page, so they are not offered again. `more: false` is not "done": the
-next scheduled read asks again with the saved cursor. A read that starts before an agent's retention horizon answers
-`gap: { reason: "expired" }` once; render the gap, never invent the calls it hides.
-
-## The list snapshot
-
-`list: "conversations"` reads the list snapshot instead of the feed. It is an app's read, through RPC; a model tool call
-that carries `list` is refused. The snapshot holds 50 items and is for a screen that has no cursor of its own.
+A cursor belongs to the account, source and credential id that issued it, so a cursor from `work` is `CURSOR_INVALID`
+under `personal`, and a cursor from before a sign-in as another credential is `ACCOUNT_MISMATCH`. Connection metadata
+does not prove a credential unchanged across a same-subject OAuth refresh, so the cursor does not claim to detect it.
+The feed pages by one-second overlap and delivers each `(start, conversation_id)` once, including
+when two calls share a timestamp across a provider page boundary. `refused[]` names the items the contract's screen
+left out, such as a title that holds a secret; the cursor moves past the refused items inside the page, so they are
+not offered again. `list: "conversations"` reads the list snapshot instead of the feed. It is an app's read, through
+RPC; a model tool call that carries `list` is refused. The snapshot holds at most 50 newest items, truncates text to
+200 characters, and refuses feed-only `cursor`, `since`, `limit` or `thumbnails` parameters. `more: false` is not
+"done": the next scheduled read asks again with the saved cursor. A read that starts before an agent's retention
+horizon answers `gap: { reason: "expired" }` once; render the gap, never invent the calls it hides.
 
 ## Automations
 

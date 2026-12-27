@@ -1,10 +1,49 @@
 # Changelog
 
-## Unreleased
+## 0.0.0-beta (2026-12-27)
 
-- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin assertions in
-  `test/unit/docs.test.ts` and `test/unit/lockfile.test.ts` accept a prerelease suffix, so a tag such as
-  `v0.0.0-beta` matches beside a plain `v1.2.3`.
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+
+Beta release for OpenCode 2.6.7.
+
+- Moves `capabilities` to version 2 with package version `0.0.0-beta` and presentation v1. The host supports and
+  recommends exact OpenCode `2.6.7` only with `tested` empty pending stock binary evidence; `@opencode/plugin` and
+  `@opencode/sdk` pin `2.6.7`. Another OpenCode version still starts and `status` reports it as untested;
+  `allowUntestedHost` is accepted and has no effect.
+- Classifies both conversations sources with `category: "session"`, `private: true`, whole-source consent and no push
+  signal. Snapshot reads refuse feed-only `cursor`, `since`, `limit` and `thumbnails` inputs; the snapshot remains 50
+  metadata items and both feeds reduce provider rows to metadata only. Tests cover continuation, overlap, snapshots,
+  secret screening, owner changes and revocation.
+- Completes all action metadata with titles, descriptions, input titles, `reversible: false` (no undo action exists)
+  and combined `effects` lists: `local` for media save, agent creation and knowledge base attachment, `spend` for the
+  three generations, and `notify` for the ticket comment and batch-call cancellation. Generation link descriptions and
+  validation follow the two-hour signed-link rule on `elevenlabsusercontent.com`.
+- Uses one bounded ID policy across action inputs and stored plans, re-checks text and controls, keeps previews
+  effect-free and unpriced (never calling `estimate_only`, which can create a flow and node), filters unsafe links, and
+  never retries a failed or unclear commit: the plan is spent and the outcome is reported as uncertain.
+- Requires explicit ask under the default access level for every own commit and every bounded send, delete, export and
+  billed or sensitive read; action-backed raw tools and spending raw writes ask every time, live-agent/shared and
+  colleague-facing tools are `send` with `effect: "ask"`, and ordinary non-spending writes follow the person's rules.
+- Binds every plan, including `plan_save_media`, to the alias, region, active credential identity (or explicit
+  unauthenticated state), local sign-in state and, when a host supplies one, the host-asserted grant binding (grant ids
+  and revisions). On stock OpenCode, which asserts no grant revision, own commits run after the forced confirmation;
+  when a host asserts grants, a missing or changed grant revision refuses with `ACCOUNT_MISMATCH` before any effect.
+  Known connection metadata changes remain a local change detector that bumps the local generation and refuses old
+  plans; unchanged metadata does not prove a credential unchanged across a same-subject OAuth refresh. Credential
+  events only nudge a re-read and are not treated as proof of renewal. Definite pre-dispatch refusals keep their own
+  code (`ACCOUNT_MISMATCH`, `PERMISSION_DENIED`, ...); a vendor `Tool.Error` after dispatch whose text says permission
+  denied is uncertain and never retried.
+- Documents the seven own actions and stock host behavior across skills, tool descriptions, docs and tests; the plugin
+  wires no action-grant verifier so an RPC grant fails `GRANT_INVALID`.
+- Uses OpenCode `2.6.7` as the beta host baseline (`@opencode/plugin` and `@opencode/sdk` pin `2.6.7`, `tested` empty
+  pending stock binary evidence).
+- Stops `probe` from reporting requested OAuth scopes as granted; `status` and `probe` report owner and sign-in state
+  only, while the host connection screen owns scope display. Refreshes the three skills and docs accordingly.
+- Refreshes the skills, docs, generated capability tables and deterministic synthetic beta route and connection-screen
+  fixtures.
+- Keeps the existing `plugin-contract` pin `v0.0.0-beta` at commit
+  `06404083bb6a9f201e05c95410afefcbee0ca570`; the pin assertions in `test/unit/docs.test.ts` and
+  `test/unit/lockfile.test.ts` accept a prerelease suffix.
 
 ## 0.0.13 (2026-12-21)
 

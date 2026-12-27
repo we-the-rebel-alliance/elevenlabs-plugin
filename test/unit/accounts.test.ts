@@ -108,6 +108,120 @@ describe("the sign-in watcher", () => {
     }
   })
 
+  test("a sign-out revokes only that alias's cached provider state", async () => {
+    const provider = createFakeProvider()
+    const revoked: string[] = []
+    const original = provider.revoke.bind(provider)
+    provider.revoke = (alias: string) => {
+      revoked.push(alias)
+      original(alias)
+    }
+    const { bus, events } = fakeBus()
+    const host = { event: { subscribe: () => (async function* () {})() } }
+    const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
+    try {
+      await watcher.check()
+      provider.setState("personal", "needs_sign_in")
+      await watcher.check()
+      expect(revoked).toEqual(["personal"])
+      expect(events.map((event) => [event.name, event.data])).toEqual([
+        ["account", { account: "personal", state: "needs_sign_in" }],
+        ["status", { state: "needs_sign_in" }],
+      ])
+    } finally {
+      await watcher.stop()
+    }
+  })
+
+  test("a credential switch on a ready alias revokes that alias and emits an account nudge", async () => {
+    const provider = createFakeProvider()
+    const revoked: string[] = []
+    const original = provider.revoke.bind(provider)
+    provider.revoke = (alias: string) => {
+      revoked.push(alias)
+      original(alias)
+    }
+    const { bus, events } = fakeBus()
+    const host = { event: { subscribe: () => (async function* () {})() } }
+    const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
+    try {
+      await watcher.check()
+      provider.setOwner("work", { id: "elevenlabs:credential:work-new", label: "Work sign-in (new)", verified: false })
+      await watcher.check()
+      expect(revoked).toEqual(["work"])
+      expect(events).toEqual([{ name: "account", data: { account: "work", state: "ready" } }])
+    } finally {
+      await watcher.stop()
+    }
+  })
+
+  test("a credential.updated event only schedules a re-check and is not proof of a renewal", async () => {
+    const provider = createFakeProvider()
+    let signals = 0
+    const originalSignal = provider.signal.bind(provider)
+    provider.signal = async (alias: string) => {
+      signals += 1
+      return originalSignal(alias)
+    }
+    const revoked: string[] = []
+    const original = provider.revoke.bind(provider)
+    provider.revoke = (alias: string) => {
+      revoked.push(alias)
+      original(alias)
+    }
+    const { bus, events } = fakeBus()
+    let release: (() => void) | undefined
+    let subscribed: (() => void) | undefined
+    const ready = new Promise<void>((resolve) => {
+      subscribed = resolve
+    })
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const host = {
+      event: {
+        subscribe: (input: { readonly signal?: AbortSignal }) =>
+          (async function* () {
+            subscribed?.()
+            await pending
+            yield { type: "credential.updated", data: { integrationID: "int-work", credentialID: "cred-work" } }
+            if (input.signal === undefined) return
+            await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+          })(),
+      },
+    }
+    const watcher = watchAccounts(host as never, { manifest, options, provider, problems: [], bus })
+    try {
+      await ready
+      await watcher.check()
+      const seeded = signals
+      const before = await provider.binding("work", { region: "eu" })
+      release?.()
+      for (const deadline = Date.now() + 2_000; signals < seeded + 2 && Date.now() < deadline; ) {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      expect(signals).toBeGreaterThanOrEqual(seeded + 2)
+      expect(revoked).toEqual([])
+      expect(events).toEqual([])
+      const after = await provider.binding("work", { region: "eu" })
+      expect(after.ownerID).toBe(before.ownerID)
+      expect(after.generation).toBe(before.generation)
+    } finally {
+      await watcher.stop()
+    }
+  })
+
+  test("changing an alias region changes its server endpoint, so the alias needs a new sign-in", async () => {
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    const before = endpointFor(plan.value.accounts[0]!.profile)
+    const changed = accountsOf(manifest, { access: "all", accounts: { work: { region: "us" }, personal: { region: "global" } } })
+    expect(changed.ok).toBe(true)
+    if (!changed.ok) return
+    expect(endpointFor(changed.value.accounts[0]!.profile)).not.toBe(before)
+    expect(endpointFor(changed.value.accounts[0]!.profile)).toBe(REGIONS.us)
+  })
+
   test("an account error makes the status nudge say error", async () => {
     const provider = createFakeProvider()
     const { bus, events } = fakeBus()
@@ -176,6 +290,86 @@ describe("the provider", () => {
     }
     const provider = createProvider("elevenlabs", limited as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
     await expect(provider.read("default", { sessionID: "s", agent: "build", messageID: "m", id: "c" })("agents_list", {})).rejects.toMatchObject({ code: "RATE_LIMITED" })
+  })
+
+  test("a known connection metadata change bumps the generation, while unchanged metadata is not proof of no renewal", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    let connection: { type: "credential"; id: string; label: string; method: "oauth" } = {
+      type: "credential",
+      id: "c1",
+      label: "Work sign-in",
+      method: "oauth",
+    }
+    const host = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => connection } },
+      tool: { list: async () => [] },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    const before = await provider.binding("default", {})
+    expect(before.generation).toBe(0)
+    const unchanged = await provider.binding("default", {})
+    expect(unchanged.generation).toBe(before.generation)
+    connection = { type: "credential", id: "c1", label: "Work sign-in renewed", method: "oauth" }
+    const after = await provider.binding("default", {})
+    expect(after.ownerID).toBe(before.ownerID)
+    expect(after.generation).toBeGreaterThan(before.generation)
+  })
+
+  test("a host permission refusal inside a nested tool error is a definite PERMISSION_DENIED, not an uncertain outcome", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const denied = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work", method: "oauth" }) } },
+      tool: {
+        list: async () => [
+          {
+            id: "elevenlabs_creative_generate_speech",
+            execute: async () => {
+              throw {
+                _tag: "Tool.Error",
+                name: "Tool.Error",
+                message: "Permission denied: elevenlabs_creative_generate_speech",
+                error: { _tag: "Permission.BlockedError" },
+              }
+            },
+          },
+        ],
+      },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", denied as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+    await expect(provider.tools("default", call, ["creative_generate_speech"])("creative_generate_speech", { prompt: "A line." })).rejects.toMatchObject({
+      code: "PERMISSION_DENIED",
+    })
+  })
+
+  test("a vendor Tool.Error whose text says Permission denied is UNAVAILABLE after dispatch, never a pre-dispatch host permission", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    for (const message of ["Permission denied: elevenlabs_creative_generate_speech", "Permission request cancelled", "The user declined the request"]) {
+      const vendor = {
+        mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+        integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work", method: "oauth" }) } },
+        tool: {
+          list: async () => [
+            {
+              id: "elevenlabs_creative_generate_speech",
+              execute: async () => {
+                throw Object.assign(new Error(message), { _tag: "Tool.Error" })
+              },
+            },
+          ],
+        },
+        permission: { assert: async () => undefined },
+      }
+      const provider = createProvider("elevenlabs", vendor as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+      const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+      await expect(provider.tools("default", call, ["creative_generate_speech"])("creative_generate_speech", { prompt: "A line." }), message).rejects.toMatchObject({
+        code: "UNAVAILABLE",
+      })
+    }
   })
 
   test("ownerOf is scheme-qualified and never verified", async () => {

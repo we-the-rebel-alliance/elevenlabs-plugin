@@ -103,6 +103,22 @@ describe("the skill loader", () => {
     }
   })
 
+  test("the skill guidance states stock OpenCode commits, forced confirmation and host grant verification truthfully", () => {
+    const skills = readSkills()
+    for (const id of ["elevenlabs", "elevenlabs-creative"]) {
+      const skill = skills.find((entry) => entry.id === id)
+      expect(skill, id).toBeDefined()
+      expect(skill!.content, id).toContain("metadata: { required: true, input }")
+      expect(skill!.content, id).toContain("stock OpenCode")
+      expect(skill!.content, id).toContain("raw-write")
+      expect(skill!.content, id).not.toContain("no action-grant verifier")
+      expect(skill!.content, id).not.toMatch(/every own commit is refused/i)
+      expect(skill!.content, id).not.toContain("a credential renewal, re-sign-in, credential switch")
+    }
+    const calls = skills.find((entry) => entry.id === "elevenlabs-calls")
+    expect(calls?.content).toContain("connection metadata does not prove a credential unchanged across a same-subject OAuth refresh")
+  })
+
   test("registerSkills adds every checked skill and returns a disposer", async () => {
     const added: { id: string; name: string; description?: string; path: string; content: string }[] = []
     let disposed = false

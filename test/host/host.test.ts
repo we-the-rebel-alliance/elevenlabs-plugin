@@ -8,6 +8,7 @@ import { OpenCode } from "@opencode/sdk"
 import { beforeAll, describe, expect, test } from "vitest"
 import { evaluate, toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { createHost, waitForActivation } from "@we-the-rebel-alliance/plugin-contract/kit"
+import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { parse as parseYaml } from "yaml"
 import { manifest } from "../../src/manifest.ts"
 
@@ -150,9 +151,9 @@ function rpcVendorProxy(context: Plugin.Context, now: number): Plugin.Context {
   })
 }
 
-describe("the built bundle on OpenCode 2.6.4", () => {
+describe("the built bundle on OpenCode 2.6.7", () => {
   test("registers the twenty own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
-    const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options })
+    const run = await createHost({ directory: root, version: "2.6.7", pluginId: "elevenlabs", options })
     try {
       expect(run.failure).toBeUndefined()
       expect(run.refusal).toBeUndefined()
@@ -172,29 +173,30 @@ describe("the built bundle on OpenCode 2.6.4", () => {
     }
   }, 180_000)
 
-  test("the access rules hold at every level, for own methods and per-alias pass-through tools", async () => {
+  test("the access rules hold at the actual default and every level, for own methods and per-alias pass-through tools", async () => {
     for (const level of ["all", "ask-changes", "read-only"] as const) {
-      const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options: { ...options, access: level } })
+      // The all case boots without an access option, exercising the real default.
+      const bootOptions = level === "all" ? { accounts: { work: {}, personal: {} } } : { ...options, access: level }
+      const run = await createHost({ directory: root, version: "2.6.7", pluginId: "elevenlabs", options: bootOptions })
       try {
         const build = run.agents.find((agent) => agent.id === "build")
         expect(build).toBeDefined()
         const rules = build!.permissions
-        const expected = (a: "allow" | "ask" | "deny", b: "allow" | "ask" | "deny", c: "allow" | "ask" | "deny", d: "allow" | "ask" | "deny", e: "allow" | "ask" | "deny") => ({
-          "elevenlabs.events_list": a,
-          "elevenlabs.plan_speech_generate": a,
-          "elevenlabs.commit_speech_generate": b,
-          "elevenlabs.commit_ticket_comment": b,
-          "elevenlabs.save_media": b,
-          "elevenlabs-work_agents_update": c,
-          "elevenlabs-work_agents_query_knowledge_base_rag": d,
-          "elevenlabs-work_creative_transcribe_audio": e,
-        })
-        const want =
-          level === "all"
-            ? expected("allow", "allow", "allow", "ask", "ask")
-            : level === "ask-changes"
-              ? expected("allow", "ask", "ask", "ask", "ask")
-              : expected("allow", "deny", "deny", "ask", "deny")
+        const strain = level === "read-only" ? "deny" : "ask"
+        const ordinaryWrite = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
+        const want = {
+          "elevenlabs.events_list": "allow",
+          "elevenlabs.plan_speech_generate": "allow",
+          "elevenlabs.commit_speech_generate": strain,
+          "elevenlabs.commit_ticket_comment": strain,
+          "elevenlabs.save_media": strain,
+          "elevenlabs-work_agents_update": strain,
+          "elevenlabs-work_agents_resolve_conversation": ordinaryWrite,
+          "elevenlabs-work_agents_query_knowledge_base_rag": "ask",
+          "elevenlabs-work_creative_transcribe_audio": ordinaryWrite,
+          "elevenlabs-work_creative_generate_speech": strain,
+          "elevenlabs-work_agents_delete": strain,
+        }
         const got = Object.fromEntries(Object.keys(want).map((action) => [action, evaluate(rules, action, "*")]))
         expect(got).toEqual(want)
       } finally {
@@ -204,12 +206,12 @@ describe("the built bundle on OpenCode 2.6.4", () => {
   }, 300_000)
 
   test("status, probe and events_list answer over RPC; a non-read without a grant is refused", async () => {
-    const run = await createHost({ directory: root, version: "2.6.4", pluginId: "elevenlabs", options })
+    const run = await createHost({ directory: root, version: "2.6.7", pluginId: "elevenlabs", options })
     try {
       const status = await run.call("status", {})
       expect(status.ok).toBe(true)
       if (status.ok) {
-        expect(status.output).toMatchObject({ name: "elevenlabs", host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] } })
+        expect(status.output).toMatchObject({ name: "elevenlabs", host: { version: "2.6.7", range: "2.6.7", tested: [] } })
         expect((status.output as { accounts: { alias: string }[] }).accounts.map((account) => account.alias)).toEqual(["work", "personal"])
       }
       expect(await run.call("events_list", {})).toMatchObject({ ok: false, code: "ACCOUNT_REQUIRED" })
@@ -232,14 +234,14 @@ describe("the built bundle on OpenCode 2.6.4", () => {
     }
   }, 180_000)
 
-  test("registers every skills/*/SKILL.md with its YAML description on the real 2.5.1 host", async () => {
+  test("registers every skills/*/SKILL.md with its YAML description on the real 2.6.7 host", async () => {
     const built = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
     const work = mkdtempSync(join(tmpdir(), "elevenlabs-skills-"))
     const config = join(work, "config")
     mkdirSync(config, { recursive: true })
     const client = await OpenCode.create({
       plugins: [built.default],
-      app: { version: "2.6.4" },
+      app: { version: "2.6.7" },
       config: { content: JSON.stringify({ providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } } }), directory: config, project: false, claude: false },
       database: { path: join(work, "opencode.db") },
       models: { fetch: false },
@@ -273,7 +275,7 @@ describe("the built bundle on OpenCode 2.6.4", () => {
     }
   }, 180_000)
 
-  test("registers every account's MCP server on the real 2.5.1 host", async () => {
+  test("registers every account's MCP server on the real 2.6.7 host", async () => {
     const built = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
     const plugin = Plugin.define({
       id: built.default.id,
@@ -284,7 +286,7 @@ describe("the built bundle on OpenCode 2.6.4", () => {
     mkdirSync(config, { recursive: true })
     const client = await OpenCode.create({
       plugins: [plugin],
-      app: { version: "2.6.4" },
+      app: { version: "2.6.7" },
       config: { content: JSON.stringify({ providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } } }), directory: config, project: false, claude: false },
       database: { path: join(work, "opencode.db") },
       models: { fetch: false },
@@ -316,19 +318,26 @@ describe("the built bundle on OpenCode 2.6.4", () => {
     }
   }, 180_000)
 
-  test("events_list answers a populated page over the 2.5.1 RPC door", async () => {
+  test("events_list answers a populated page over the 2.6.7 RPC door", async () => {
     const work = mkdtempSync(join(tmpdir(), "elevenlabs-rpc-"))
     const config = join(work, "config")
     mkdirSync(config, { recursive: true })
     const loaded = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { readonly default: Plugin.Plugin }
     const now = Date.now()
+    const hostRegistration = createHostRegistration({
+      authenticateInvocation: (request) => ({ sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_host_test_rpc" }),
+    })
     const plugin: Plugin.Plugin = {
       id: loaded.default.id,
-      setup: (context) => loaded.default.setup(rpcVendorProxy(context, now)),
+      setup: (context) =>
+        (loaded.default.setup as (context: Plugin.Context, hostRegister?: typeof hostRegistration.register) => ReturnType<typeof loaded.default.setup>)(
+          rpcVendorProxy(context, now),
+          hostRegistration.register,
+        ),
     }
     const client = await OpenCode.create({
       plugins: [plugin],
-      app: { version: "2.6.4" },
+      app: { version: "2.6.7" },
       config: {
         content: JSON.stringify({
           providers: {
@@ -382,14 +391,26 @@ describe("the built bundle on OpenCode 2.6.4", () => {
     }
   }, 180_000)
 
-  test("an unsupported release is refused with HOST_UNTESTED and a next step", async () => {
-    const run = await createHost({ directory: root, version: "2.5.0", pluginId: "elevenlabs", options: { ...options, allowUntestedHost: false } })
-    try {
-      expect(run.failure).toBeUndefined()
-      expect(run.refusal).toContain("HOST_UNTESTED")
-      expect(run.refusal).toContain("Next step:")
-    } finally {
-      await run.close()
+  test("an untested release starts and reports untested status, whatever allowUntestedHost says", async () => {
+    for (const requested of [false, true]) {
+      const run = await createHost({ directory: root, version: "2.7.0", pluginId: "elevenlabs", options: { ...options, allowUntestedHost: requested } })
+      try {
+        expect(run.failure).toBeUndefined()
+        expect(run.refusal).toBeUndefined()
+        expect(run.definition?.id).toBe("elevenlabs")
+        const answer = await run.call("status", {})
+        expect(answer.ok).toBe(true)
+        if (answer.ok) {
+          expect((answer.output as { host?: unknown }).host).toEqual({
+            version: "2.7.0",
+            range: "2.6.7",
+            tested: [],
+            note: "OpenCode 2.7.0 is untested with elevenlabs; supported target 2.6.7, tested releases: none.",
+          })
+        }
+      } finally {
+        await run.close()
+      }
     }
-  }, 120_000)
+  }, 180_000)
 })

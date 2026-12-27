@@ -1,9 +1,10 @@
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { COMMIT_INPUT, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { expandRoot } from "../provider/media/policy.ts"
-import { checkUrl } from "../provider/media.ts"
+import { checkUrl, mediaName } from "../provider/media.ts"
 import { ProviderError } from "../errors.ts"
 import type { Provider } from "../provider/elevenlabs.ts"
+import { assertPlanBinding, type ProfileOf } from "./binding.ts"
 import type { SaveMediaPlan } from "./plan-save-media.ts"
 
 export const SAVE_SCHEMA = {
@@ -75,7 +76,11 @@ export const SAVE_ANSWER = {
 
 /** The plan a commit runs with, checked: the register stores what `plan_save_media` answered. */
 function planOf(value: unknown): SaveMediaPlan {
-  const answer = typeof value === "object" && value !== null ? (value as Record<string, unknown>)["output"] : undefined
+  const plan = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined
+  if (plan?.["method"] !== "save_media") {
+    throw new ProviderError("PLAN_INVALID", "the stored plan is not a save_media plan", "Preview the save again, then commit the planId it answers.")
+  }
+  const answer = plan["output"]
   const record = typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>) : undefined
   const root = record?.["root"]
   const url = record?.["url"]
@@ -89,11 +94,11 @@ function planOf(value: unknown): SaveMediaPlan {
 
 /** The model-facing description: what the tool does, where files go, and that no bytes enter the conversation. */
 function saveDescription(root: string): string {
-  return `Commit a plan_save_media plan: save a generated ElevenLabs file to disk from the signed link a generation returned, and report its path, size, sha256 and, when the file states one, its duration. Files are written under ${root}. The link expires in about two hours; this is how a result is kept. The file never enters the conversation: no bytes are returned, only the path. The first save writes outside the project, so OpenCode asks once for the "external_directory" rule as well as the plugin's own permission.`
+  return `Commit a plan_save_media plan: save a generated ElevenLabs file to disk from the signed link a generation returned, and report its path, size, sha256 and, when the file states one, its duration. It takes only the planId, re-checks the account, sign-in and any host-asserted grant revision, and writes under ${root}. The link expires in about two hours. The file never enters the conversation: no bytes are returned, only the path. A save also needs OpenCode's external_directory rule for the folder.`
 }
 
 /** `save_media`: the commit of the `elevenlabs.media.save` action; no bytes pass through the model. */
-export function saveMediaHandler(provider: Provider): MethodHandler {
+export function saveMediaHandler(provider: Provider, profileOf: ProfileOf): MethodHandler {
   const root = provider.media.root
   return {
     description: saveDescription(root),
@@ -101,11 +106,15 @@ export function saveMediaHandler(provider: Provider): MethodHandler {
     output: SAVE_ANSWER,
     async run(_input, call) {
       const plan = planOf(call.plan)
+      await assertPlanBinding(provider, call.account, profileOf, call.plan, call.principal)
       const folder = expandRoot(root)
       if (plan.root !== folder) {
         throw new ProviderError("PLAN_INVALID", "the save plan names a different media folder", "Preview the save again, then commit the planId it answers.")
       }
       const url = checkUrl(plan.url, provider.media.hosts)
+      if (plan.name !== mediaName(url, plan.name)) {
+        throw new ProviderError("PLAN_INVALID", "the save plan names a file the preview did not name", "Preview the save again, then commit the planId it answers.")
+      }
       await provider.assertDirectory(call, folder)
       const saved = await provider.save({ url: url.toString(), name: plan.name, overwrite: plan.overwrite }, call)
       return { output: saved, trust: "untrusted" }

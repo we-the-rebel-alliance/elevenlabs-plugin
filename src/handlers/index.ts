@@ -1,9 +1,10 @@
-import type { AccountTelemetryWiring } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf, type AccountTelemetryWiring } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Provider } from "../provider/elevenlabs.ts"
 import { accountsHandler } from "./accounts.ts"
 import { actionHandlers } from "./actions.ts"
+import type { ProfileOf } from "./binding.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { planSaveMediaHandler } from "./plan-save-media.ts"
 import { probeHandler } from "./probe.ts"
@@ -24,13 +25,15 @@ interface HandlerDeps {
 
 /** The one handler table the register wires every door from. Pass-through MCP tools have no handler. */
 export function createHandlers(deps: HandlerDeps): HandlerTable {
+  const accountPlan = accountsOf(deps.manifest, deps.options)
+  const profileOf: ProfileOf = (alias) => (accountPlan.ok ? accountPlan.value.accounts.find((account) => account.alias === alias)?.profile : undefined)
   return {
     status: statusHandler(deps.manifest, deps.options, deps.provider, { hostVersion: deps.hostVersion, accountProblems: deps.accountProblems }, deps.accountEvents),
     accounts_list: accountsHandler(deps.manifest, deps.options, deps.provider),
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
-    plan_save_media: planSaveMediaHandler(deps.provider),
-    save_media: saveMediaHandler(deps.provider),
-    ...actionHandlers(deps.manifest, deps.provider),
+    plan_save_media: planSaveMediaHandler(deps.provider, profileOf),
+    save_media: saveMediaHandler(deps.provider, profileOf),
+    ...actionHandlers(deps.manifest, deps.provider, profileOf),
   }
 }

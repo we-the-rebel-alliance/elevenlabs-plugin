@@ -7,7 +7,7 @@ The options and their defaults, generated from `capabilities.options`.
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
 | `accounts` | object | none | One profile per account alias. |
-| `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
+| `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on any OpenCode version; status reports versions other than 2.6.7 as untested. |
 | `mediaRoot` | string | `"~/Downloads/elevenlabs"` | The folder save_media writes under; ~ is your home folder. |
 | `maxMediaBytes` | integer | `209715200` | The largest file save_media writes, in bytes. |
 <!-- /generated:configuration -->
@@ -18,7 +18,7 @@ The options and their defaults, generated from `capabilities.options`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.13",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } },
@@ -34,16 +34,25 @@ The options and their defaults, generated from `capabilities.options`.
 
 `access` is the ceiling the plugin installs into every agent after its base allow:
 
-| Level | Reads | Changes |
-|---|---|---|
-| `all` (default) | run | run |
-| `ask-changes` | run | ask first |
-| `read-only` | run | denied |
+| Level | Ordinary reads | Reads with `effect: ask` | Own commits and `ask` calls | Spending and strict-class calls |
+|---|---|---|---|---|
+| `all` (default) | run | ask first | ask first | ask first |
+| `ask-changes` | run | ask first | ask first | ask first |
+| `read-only` | run | ask first | denied | denied for non-reads |
 
-The `effect: ask` override narrows the table: a read with it asks at every level, including `read-only`; a write with it
-asks at `all` and `ask-changes`, and `read-only` denies it. `agents_query_knowledge_base_rag` is read + ask;
-`creative_transcribe_audio` is write + ask.
-
+Every own action commit (`commit_*` and `save_media`) carries `effect: ask`, so under the default `all` and under
+`ask-changes` the host asks freshly with `metadata: { required: true, input }` and no saved answer, and under
+`read-only` it is denied. On stock OpenCode, which asserts no grant revision, own commits work after that confirmation;
+when a host asserts grants, the stored and current host-asserted grant revisions must match or the commit refuses with
+`ACCOUNT_MISMATCH`. Sensitive personal reads also carry `effect: ask`; a read with it asks at every level, including
+`read-only`, while a non-read call is denied at `read-only`. The seven action-backed raw vendor tools ask every time
+through the raw-write permission hook (the action shows more before the person decides), while a commit's own fresh
+inner call id runs without a second question. Send,
+delete and export calls ask every time, and the nineteen billing tools listed in `classifyMcpCall` ask every time too,
+including `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`,
+`agents_query_knowledge_base_rag`, `creative_edit_image` and `creative_transcribe_audio`. Ordinary non-spending writes
+follow the person's rules. A generation preview answers the contract's unknown-price `cost` shape in credits, never a
+zero-dollar placeholder, and its commit works after confirmation.
 A per-tool rule in `opencode.json` or a session's own rules wins for one method. An agent that appears after the plugin
 loads does not receive the rules and is named in `status.unguardedAgents`.
 
@@ -60,5 +69,5 @@ which the plugin asks for at the first save.
 
 ## Host
 
-`allowUntestedHost` starts the plugin outside `>=2.5.1 <2.7.0`. Leave it off: an untested host is refused with
-`HOST_UNTESTED`, which is safer than starting code no test ran.
+The beta is made for OpenCode `2.6.7`. Another OpenCode release is not refused: the plugin starts and `status` reports
+it as untested. Only a missing host function refuses, and names it. `allowUntestedHost` is accepted and has no effect.

@@ -6,23 +6,27 @@ import { createHandlers } from "../../src/handlers/index.ts"
 import { SAVE_ACTION_OUTPUT, SAVE_ANSWER, SAVE_SCHEMA } from "../../src/handlers/save-media.ts"
 import type { SaveMediaPlan } from "../../src/handlers/plan-save-media.ts"
 import { manifest } from "../../src/manifest.ts"
-import { createFakeProvider, fakeCall } from "../support/fake-provider.ts"
+import { createFakeProvider, fakeCall, TEST_PRINCIPAL } from "../support/fake-provider.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const options = { access: "all", accounts: { work: {} } } as const
 const handlers = (provider = createFakeProvider()) =>
-  createHandlers({ manifest, options, provider, hostVersion: "2.6.4", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+  createHandlers({ manifest, options, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
 
 describe("the elevenlabs.media.save action", () => {
-  test("declares the media save as one of the eight actions, with its own preview and commit", () => {
+  test("declares the media save as one of the eight actions, with complete metadata and its own preview and commit", () => {
     expect(manifest.actions).toHaveLength(8)
     expect(manifest.actions[0]).toMatchObject({
       id: "elevenlabs.media.save",
-      effect: "local",
+      title: "Save generated media",
+      reversible: false,
+      effects: ["local"],
       preview: "plan_save_media",
       commit: "save_media",
       output: SAVE_ACTION_OUTPUT,
     })
+    expect(manifest.actions[0]?.description).toContain("signed link")
+    expect("effect" in (manifest.actions[0] ?? {})).toBe(false)
     const actionInput = manifest.actions[0]?.input as { properties: Record<string, unknown>; required: string[] }
     const { account, ...withoutAccount } = actionInput.properties
     expect(account).toMatchObject({ type: "string", title: "Account" })
@@ -30,6 +34,9 @@ describe("the elevenlabs.media.save action", () => {
     expect(actionInput.required).toEqual(SAVE_SCHEMA.required)
     expect(manifest.methods["plan_save_media"]).toMatchObject({ class: "read", accounts: "optional", plans: true })
     expect(manifest.methods["save_media"]).toMatchObject({ class: "export", accounts: "none", commits: "plan_save_media" })
+    const table = handlers()
+    expect(table.plan_save_media!.description).toContain("when the host asserts one, the grant revision")
+    expect(table.save_media!.description).toContain("any host-asserted grant revision")
   })
 
   test("previews the exact folder and file name without fetching or writing", async () => {
@@ -45,6 +52,7 @@ describe("the elevenlabs.media.save action", () => {
     })
     expect(answer.changes).toEqual(["Write /tmp/elevenlabs-test/voice. The extension follows the file's type."])
     expect(provider.calls).toEqual([])
+    expect(provider.effects).toEqual([])
   })
 
   test("commits the plan it is given and wraps the file as trust: untrusted", async () => {
@@ -53,12 +61,44 @@ describe("the elevenlabs.media.save action", () => {
       { url: "https://elevenlabsusercontent.com/generated.mp3", name: "voice" },
       fakeCall("work"),
     )) as { output: SaveMediaPlan }
+    expect(provider.effects).toEqual([])
     const answer = await handlers(provider).save_media!.run({ planId: "plan_test" }, { ...fakeCall("work"), plan })
     expect(answer).toEqual({
       output: { path: "/tmp/elevenlabs-test/voice", bytes: 1024, sha256: "0".repeat(64), mime: "audio/mpeg" },
       trust: "untrusted",
     })
+    expect(provider.effects).toEqual([{ alias: "work", tool: "save_media", kind: "save", input: { url: "https://elevenlabsusercontent.com/generated.mp3", name: "voice", overwrite: false } }])
     expect(SAVE_ANSWER.properties.output).toBe(SAVE_ACTION_OUTPUT.anyOf[1])
+  })
+
+  test("commits on stock OpenCode with no host grant revision, and verifies host grant assertions fail-closed", async () => {
+    const provider = createFakeProvider()
+    const table = handlers(provider)
+    const unproven = await table.plan_save_media!.run(
+      { url: "https://elevenlabsusercontent.com/generated.mp3", name: "voice" },
+      fakeCall("work", "rpc", undefined, null),
+    )
+    expect((unproven as { binding?: { grants?: unknown[] } }).binding?.grants).toEqual([])
+    await table.save_media!.run({ planId: "plan_test" }, { ...fakeCall("work", "rpc", undefined, null), plan: unproven })
+    expect(provider.effects).toHaveLength(1)
+
+    const preview = await table.plan_save_media!.run(
+      { url: "https://elevenlabsusercontent.com/generated.mp3", name: "voice" },
+      fakeCall("work"),
+    )
+    await expect(table.save_media!.run({ planId: "plan_test" }, { ...fakeCall("work", "rpc", undefined, null), plan: preview })).rejects.toMatchObject({
+      code: "ACCOUNT_MISMATCH",
+    })
+    const changed = fakeCall("work", "rpc", undefined, { ...TEST_PRINCIPAL, grants: [{ grantId: "grant_fixture", grantRev: 2 }] })
+    await expect(table.save_media!.run({ planId: "plan_test" }, { ...changed, plan: preview })).rejects.toMatchObject({ code: "ACCOUNT_MISMATCH" })
+    expect(provider.effects).toHaveLength(1)
+
+    const accepted = await table.plan_save_media!.run(
+      { url: "https://elevenlabsusercontent.com/generated.mp3", name: "voice" },
+      fakeCall("work"),
+    )
+    await table.save_media!.run({ planId: "plan_test" }, { ...fakeCall("work"), plan: accepted })
+    expect(provider.effects).toHaveLength(2)
   })
 
   test("passes act on both the preview and the commit", async () => {
@@ -81,7 +121,7 @@ describe("the elevenlabs.media.save action", () => {
         throw new Error(`unexpected method ${method}`)
       },
     }
-    const installed = readInstalledManifest(root, { version: "0.0.13" })
+    const installed = readInstalledManifest(root, { version: "0.0.0-beta" })
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const grant = { consumer: "consumer:test", action: "elevenlabs.media.save", account: "work", manifestHash: installed.value.hash }

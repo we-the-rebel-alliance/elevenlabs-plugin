@@ -11,9 +11,18 @@ The full table of codes is generated from the contract into the
 - **`NEEDS_SIGN_IN`**: the alias's MCP server has no sign-in. Run `/connect` and choose that server (`elevenlabs`,
   `elevenlabs-work`, ...), then call again.
 - **`ACCOUNT_REQUIRED`**: more than one alias is configured and the call named none. Pass `account`; the refusal's next
-  step lists the aliases. `ACCOUNT_UNKNOWN` means the alias is not one `options.accounts` declares.
-- **`PERMISSION_DENIED`**: the `access` level or a per-tool rule refused the call. Ask the person to allow it; do not
-  work around the rule.
+  step lists the aliases. `ACCOUNT_UNKNOWN` means the alias is not one `options.accounts` declares. A preview binds to
+  the current identity or explicit unauthenticated state, and a plan invalidated by a later sign-in reports
+  `ACCOUNT_MISMATCH`.
+- **`PERMISSION_DENIED`**: the `access` level, a method's `effect`, a denied raw write or a per-tool rule refused the
+  call, or the person declined the ask, or the host threw a structural `Permission.*` refusal before dispatch. Tell the
+  person it was not done; do not ask again or work around the rule. A vendor `Tool.Error` whose text says permission
+  denied is a post-dispatch failure, reported as uncertain `UNAVAILABLE`, never as this code.
+- **`ACCOUNT_MISMATCH`**: a cursor or plan belongs to another account, region, credential identity or sign-in
+  generation, or a host-asserted grant revision is malformed or differs from the preview. On stock OpenCode, which
+  asserts no grant revision, own commits work; when a host asserts grants, a commit is missing or given a different
+  host-asserted grant id or revision and refuses this way before any effect. Read the current identity, then start
+  again or plan the change again with the current account and any grant revision.
 - **`CURSOR_INVALID`**: a cursor belongs to the account and source that issued it. Pass it with the same `account`, or
   start again with `since`. `CURSOR_EXPIRED` means the provider no longer keeps that history; start again and render the
   gap.
@@ -22,12 +31,18 @@ The full table of codes is generated from the contract into the
 - **`INPUT_INVALID`**: the input does not match the method's schema. A model calling `events_list` with `list` is the
   common case: a list snapshot is an app's read, through RPC.
 - **`RATE_LIMITED`**: ElevenLabs asked the plugin to slow down. Wait a short while, do not retry in a loop.
-- **`HOST_UNTESTED`**: OpenCode is outside the plugin's supported range (`>=2.5.1 <2.7.0`). Pin a release that supports
-  the host, or set `allowUntestedHost` when you mean to try one that is not tested.
+- **`HOST_UNTESTED`**: OpenCode is not `2.6.7`, the supported beta host. Another version is not refused: the plugin
+  starts and `status` reports it as untested; only a missing host function refuses (naming it). `allowUntestedHost` is
+  accepted and has no effect.
 - **`OPTIONS_INVALID`**: an option's value does not match its schema. `mediaRoot` must be a non-empty path, and
   `maxMediaBytes` a whole number of at least 1024.
-- **`UNAVAILABLE`**: the provider could not be reached, or its answer was not the shape ElevenLabs promises. A missing
-  answer is unknown, never zero. Try again, then read `status` and follow its next step.
+- **`UNAVAILABLE`**: the provider could not be reached, or its answer was not the shape ElevenLabs promises. A commit
+  that fails or misses confirmation after dispatch is an unknown outcome: the plan is spent and the call is never
+  retried automatically; check ElevenLabs before a new plan. A genuine structural host `Permission.*` refusal proven
+  before dispatch made no effect; a vendor `Tool.Error` whose text says permission denied is uncertain and never
+  retried. For a read, a missing answer is unknown, never zero; read `status` and follow its next step.
+- **`GRANT_INVALID`**: an action grant did not verify, was already spent, or the plugin has no grant verifier. The
+  plugin wires a verifier only when the host publishes an action key, so an RPC grant token fails this way otherwise.
 - **An alias that stays in error**: its MCP server is missing, disabled or failed. Check `options.accounts`, then reload
   the plugin; `tools.elevenlabs.status()` names the state and the next step.
 

@@ -28,11 +28,13 @@ is bound to the plugin, source and account, so a cursor from `work` is `CURSOR_I
 "done": the next scheduled run asks again with the saved cursor. A read that starts before an agent's retention
 horizon answers `gap: { reason: "expired" }` once; render the gap, never invent the missing calls.
 
-The source is metadata only. A call's `external_id` is the conversation id `agents_get_conversation` and
-`agents_get_conversation_summary` take.
+The source is `private: true`, `category: "session"`, whole-source personal metadata and pull only: it advertises no
+push signal, and a cursor is bound to the plugin, source, account and current credential. A call's `external_id` is the
+conversation id `agents_get_conversation` and `agents_get_conversation_summary` take.
 
 `list: "conversations"` reads the list snapshot instead of events. It is an app's read, through RPC; a model tool call
-that carries `list` is refused.
+that carries `list` is refused. The snapshot returns at most 50 items and refuses feed-only `cursor`, `since`, `limit`
+and `thumbnails` inputs.
 
 ## Writes and `changed`
 
