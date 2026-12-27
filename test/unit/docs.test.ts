@@ -212,8 +212,8 @@ describe("the release version", () => {
 
   test("package.json, package-lock.json and the CHANGELOG name one version, which is the CHANGELOG's newest", () => {
     const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> }
-    expect(version).toBe("0.0.0-beta.3")
-    expect(tag).toBe("v0.0.0-beta.3")
+    expect(version).toBe("0.0.0-beta.4")
+    expect(tag).toBe("v0.0.0-beta.4")
     expect(lock.version).toBe(version)
     expect(lock.packages[""]?.version).toBe(version)
     const changelog = read("CHANGELOG.md")

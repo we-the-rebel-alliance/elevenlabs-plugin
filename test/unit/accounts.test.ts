@@ -312,6 +312,243 @@ describe("the provider", () => {
     await expect(provider.read("default", { sessionID: "s", agent: "build", messageID: "m", id: "c" })("agents_list", {})).rejects.toMatchObject({ code: "RATE_LIMITED" })
   })
 
+  test("provider auth failures map to NEEDS_SIGN_IN with signInNext", async () => {
+    const { createProvider, signInNext } = await import("../../src/provider/elevenlabs.ts")
+    const messages = [
+      "HTTP 401",
+      "HTTP/1.1 401 Unauthorized",
+      "status:401",
+      "status: 401",
+      "status_code: 401",
+      "statusCode: 401",
+      "code=401",
+      "401: invalid API key",
+      "Error: 401: expired",
+      "Error: 401",
+      "Request failed (401)",
+      "unauthorized",
+      "Unauthorised",
+      "unauthenticated",
+      "invalid_token",
+      "needs auth",
+      "needs sign-in",
+      "sign-in required",
+      "needs_sign_in",
+      "401 unauthorized while reading rate limit",
+    ]
+    for (const message of messages) {
+      const rejected = {
+        mcp: { list: async () => ({ data: [{ name: "elevenlabs-work", integrationID: "int", status: { status: "connected" } }] }) },
+        integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+        tool: {
+          list: async () => [
+            {
+              id: "elevenlabs-work_agents_list",
+              execute: async () => {
+                throw Object.assign(new Error(message), { _tag: "Tool.Error" })
+              },
+            },
+          ],
+        },
+        permission: { assert: async () => undefined },
+      }
+      const provider = createProvider("elevenlabs", rejected as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+      await expect(provider.read("work", { sessionID: "s", agent: "build", messageID: "m", id: "c" })("agents_list", {}), message).rejects.toMatchObject({
+        code: "NEEDS_SIGN_IN",
+        next: signInNext("elevenlabs-work"),
+      })
+    }
+  })
+
+  test("provider rate-limit variants map to RATE_LIMITED", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const messages = [
+      "HTTP 429",
+      "HTTP/2 429",
+      "status:429",
+      "status: 429",
+      "status_code: 429",
+      "statusCode: 429",
+      "code: 429",
+      "429: slow down",
+      "Request failed (429)",
+      "429 too many requests",
+      "rate limit exceeded",
+      "rate-limit exceeded",
+      "rate_limit_exceeded",
+      "too many requests",
+    ]
+    for (const message of messages) {
+      const limited = {
+        mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+        integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+        tool: {
+          list: async () => [
+            {
+              id: "elevenlabs_agents_list",
+              execute: async () => {
+                throw Object.assign(new Error(message), { _tag: "Tool.Error" })
+              },
+            },
+          ],
+        },
+        permission: { assert: async () => undefined },
+      }
+      const provider = createProvider("elevenlabs", limited as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+      await expect(provider.read("default", { sessionID: "s", agent: "build", messageID: "m", id: "c" })("agents_list", {}), message).rejects.toMatchObject({
+        code: "RATE_LIMITED",
+      })
+    }
+  })
+
+  test("host PERMISSION_DENIED and disconnected MCP server messages take precedence over 401 and 429 text", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+    const denied = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+      tool: {
+        list: async () => [
+          {
+            id: "elevenlabs_agents_list",
+            execute: async () => {
+              throw {
+                _tag: "Tool.Error",
+                message: "HTTP 401 unauthorized; HTTP 429 too many requests",
+                error: { _tag: "Permission.BlockedError" },
+              }
+            },
+          },
+        ],
+      },
+      permission: { assert: async () => undefined },
+    }
+    const deniedProvider = createProvider("elevenlabs", denied as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    await expect(deniedProvider.read("default", call)("agents_list", {})).rejects.toMatchObject({ code: "PERMISSION_DENIED" })
+
+    const disconnected = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+      tool: {
+        list: async () => [
+          {
+            id: "elevenlabs_agents_list",
+            execute: async () => {
+              throw Object.assign(new Error('MCP server "elevenlabs" failed with HTTP 401'), { _tag: "Tool.Error" })
+            },
+          },
+        ],
+      },
+      permission: { assert: async () => undefined },
+    }
+    const disconnectedProvider = createProvider("elevenlabs", disconnected as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    await expect(disconnectedProvider.read("default", call)("agents_list", {})).rejects.toMatchObject({ code: "UNAVAILABLE" })
+  })
+
+  test("stack traces, IDs and unit counts containing 401 or 429 stay UNAVAILABLE", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+    const messages = [
+      "src/index.ts:401:9",
+      "at foo (/app/index.js:429:12)",
+      "foo.ts:401",
+      "foo.ts:429",
+      "call-401 failed",
+      "call-429 failed",
+      "req_401 timed out",
+      "req_429 timed out",
+      "401-abc failed",
+      "429-xyz failed",
+      "401 bytes written",
+      "429 bytes written",
+      "429 ms elapsed",
+      "returned 429 items",
+      "processed 429.5 ms",
+      "error 4290",
+      "error 1401",
+    ]
+    for (const message of messages) {
+      const host = {
+        mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+        integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+        tool: {
+          list: async () => [
+            {
+              id: "elevenlabs_agents_list",
+              execute: async () => {
+                throw Object.assign(new Error(message), { _tag: "Tool.Error" })
+              },
+            },
+          ],
+        },
+        permission: { assert: async () => undefined },
+      }
+      const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+      await expect(provider.read("default", call)("agents_list", {}), message).rejects.toMatchObject({ code: "UNAVAILABLE" })
+    }
+  })
+
+  test("error lines redact secrets and query values without hiding auth status codes", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+    const secret = ["sk", "1234567890abcdef1234"].join("_")
+    const host = {
+      mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+      integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+      tool: {
+        list: async () => [
+          {
+            id: "elevenlabs_agents_list",
+            execute: async () => {
+              throw Object.assign(new Error(`https://api.elevenlabs.io/v1/mcp?token=topsecret123 Bearer ${secret} HTTP 401`), { _tag: "Tool.Error" })
+            },
+          },
+        ],
+      },
+      permission: { assert: async () => undefined },
+    }
+    const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+    const failure = await provider.read("default", call)("agents_list", {}).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ code: "NEEDS_SIGN_IN" })
+    const text = failure instanceof Error ? failure.message : String(failure)
+    expect(text).not.toContain("topsecret123")
+    expect(text).not.toContain(secret)
+  })
+
+  test("auth and rate-limit matching runs in linear time on adversarial input", async () => {
+    const { createProvider } = await import("../../src/provider/elevenlabs.ts")
+    const call = { sessionID: "s", agent: "build", messageID: "m", id: "c" }
+    const inputs = [
+      `status${" ".repeat(100_000)}x`,
+      `${"status ".repeat(15_000)}x`,
+      `${"401 ".repeat(25_000)}bytes`,
+      `${"429 ".repeat(25_000)}bytes`,
+      `${"needs_".repeat(20_000)}x`,
+      `${"too ".repeat(25_000)}x`,
+    ]
+    for (const message of inputs) {
+      const host = {
+        mcp: { list: async () => ({ data: [{ name: "elevenlabs", integrationID: "int", status: { status: "connected" } }] }) },
+        integration: { connection: { active: async () => ({ type: "credential", id: "c1", label: "Work" }) } },
+        tool: {
+          list: async () => [
+            {
+              id: "elevenlabs_agents_list",
+              execute: async () => {
+                throw Object.assign(new Error(message), { _tag: "Tool.Error" })
+              },
+            },
+          ],
+        },
+        permission: { assert: async () => undefined },
+      }
+      const provider = createProvider("elevenlabs", host as never, { root: "/tmp", maxBytes: 1024, hosts: ["elevenlabsusercontent.com"] })
+      const started = performance.now()
+      await expect(provider.read("default", call)("agents_list", {})).rejects.toMatchObject({ code: "UNAVAILABLE" })
+      expect(performance.now() - started).toBeLessThan(1_000)
+    }
+  })
+
   test("a known connection metadata change bumps the generation, while unchanged metadata is not proof of no renewal", async () => {
     const { createProvider } = await import("../../src/provider/elevenlabs.ts")
     let connection: { type: "credential"; id: string; label: string; method: "oauth" } = {
