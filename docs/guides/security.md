@@ -50,7 +50,7 @@ quote only what carries the finding, and never move a caller's details into anot
 
 The events source is metadata only: it never carries a caller, a transcript, a summary, a score or feedback, and its
 `text` stays empty. A title that holds a secret is refused for good. An event's URL is `null`; ElevenLabs gives no link
-to a conversation. Both sources are declared `private: true` and `category: "session"`, take whole-source consent, and
+to a conversation. Both sources are declared `private: true` and `category: "meeting"`, take whole-source consent, and
 advertise no push signal. A cursor is bound to the account and the credential id; a cursor from a sign-in as another
 credential is refused with `ACCOUNT_MISMATCH`. Connection metadata does not prove a credential unchanged across a
 same-subject OAuth refresh, so the cursor makes no such claim.

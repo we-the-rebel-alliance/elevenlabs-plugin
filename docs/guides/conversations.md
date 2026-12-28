@@ -1,7 +1,7 @@
 # Conversations
 
 The plugin declares two sources: `elevenlabs.conversations` (events) and `elevenlabs.conversations.list` (a list
-snapshot). Both are `private: true`, `category: "session"` metadata only and take whole-source consent: they declare
+snapshot). Both are `private: true`, `category: "meeting"` metadata only and take whole-source consent: they declare
 no content filter and no push signal, so poll with the cursor or read the snapshot on demand. A call is its id, its
 agent, when it happened and how it ended. There is no caller's name or number, no transcript, no summary, no score and
 no feedback, and the event's `text` stays empty. Provider rows carrying those extra fields are still reduced to this

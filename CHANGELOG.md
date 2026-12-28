@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.7 (2026-12-28)
+
+- Classifies `elevenlabs.conversations` and `elevenlabs.conversations.list` with `category: "meeting"` instead of `"session"` so consumers that collect meeting sources include voice-agent conversations while `"session"` remains reserved for host conversations.
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.6`, commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`, and rebuilds `dist/index.js`.
+
 ## 0.0.0-beta.6 (2026-12-27)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5`, commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and rebuilds `dist/index.js`.

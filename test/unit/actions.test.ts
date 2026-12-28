@@ -745,7 +745,7 @@ describe("the contract's register", () => {
 
 describe("the contract's act door", () => {
   /** The plugin's installed manifest, as a host reads it from disk. */
-  const installed = readInstalledManifest(root, { version: "0.0.0-beta.6" })
+  const installed = readInstalledManifest(root, { version: "0.0.0-beta.7" })
   const hash = installed.ok ? installed.value.hash : ""
   const packageName = PACKAGE
   const consumer = "consumer:fixture"

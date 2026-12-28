@@ -3,12 +3,12 @@
 This beta is made for OpenCode `2.6.7`. Another release still starts and `status` reports it as untested; only a missing
 host function refuses, and names it. You also need an ElevenLabs account with a workspace. Generations
 spend that workspace's credits. Nothing else: the plugin has no runtime dependency, and the committed entry installs
-without a build step. `v0.0.0-beta.6` is a beta release for OpenCode 2.6.7.
+without a build step. `v0.0.0-beta.7` is a beta release for OpenCode 2.6.7.
 
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.6
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.7
 ```
 
 Run `opencode reload`, or restart OpenCode, after adding it. A Git install does not update by itself: to move to a newer
@@ -37,7 +37,7 @@ One alias per workspace, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.6",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.0-beta.7",
       "options": {
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } }
       }
