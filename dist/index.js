@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0-beta.7. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/elevenlabs-plugin 0.0.0-beta.8. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZGS4E5BT.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VQY7U5CB.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7420,7 +7420,7 @@ function traceHeaders(trace) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WTH22FDZ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5V4PAK6V.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7542,14 +7542,14 @@ function secretKinds(text5) {
   return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TQTWWZSW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DI2KXSJK.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MECR7HOO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PJKF65IU.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16174,7 +16174,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YQ36ZOGB.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-J66ECIF7.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16930,7 +16930,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-X3DDMYU7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4POW5ETC.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17542,7 +17542,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-E3BPKO2A.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JIHNFHOA.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18966,7 +18966,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XQTZHKHV.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MBOISVE3.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18987,7 +18987,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3YTF3ZS6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-H2QBSH25.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19034,7 +19034,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YASJDPWP.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RMWT4FOP.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19081,7 +19081,7 @@ function decodeBoundCursor(binding2, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6EWCSAB7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-I4YWFD4K.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -19955,7 +19955,7 @@ function eventsListResult(identity2, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UKZP6TXW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CCAJWFXS.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20146,7 +20146,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HNW7R52W.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5NCAFGDD.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -20198,7 +20198,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GFRFN3M7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EYQ3ES6H.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -21133,7 +21133,7 @@ var MANIFEST_SCHEMA = {
   }
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WORTZBIJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UDGINCEK.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -21949,7 +21949,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IP6LDDBV.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-U5ANLSOW.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -23265,6 +23265,7 @@ function openCodeOAuthConfig(oauth) {
   }
   return checked.value.clientId === void 0 ? { redirect_uri: checked.value.redirectUri } : { client_id: checked.value.clientId, redirect_uri: checked.value.redirectUri };
 }
+var UTF8_ENCODER = new TextEncoder();
 function hasConnectedAccount(accounts) {
   return accounts.some((account) => account.state === "ready");
 }
@@ -23330,14 +23331,14 @@ async function createQuietSurface(options) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6ECRIH6J.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-W5GP3YIJ.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-735XDPJF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6RJ2CGCN.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UWRGF7OG.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PERGDJN7.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -23358,7 +23359,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5SLIR2MW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MJOUHKUN.js
 function evaluate(rules, action2, resource = "*") {
   return rules.findLast((rule) => wildcard(rule.action, action2) && wildcard(rule.resource, resource))?.effect ?? "ask";
 }
@@ -23482,7 +23483,7 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KFMIICAH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KMKARJCT.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -23644,7 +23645,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PLXRR2VW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SU2V7YTT.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -23785,9 +23786,9 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SNAAG5SY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KJQR2FT2.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { TextDecoder } from "node:util";
+import { TextDecoder as TextDecoder2 } from "node:util";
 import { verify as verifySignature } from "node:crypto";
 var MAX_JSON_DEPTH = 64;
 var StrictJsonError = class extends Error {
@@ -23927,7 +23928,7 @@ var BASE64URL2 = /^[A-Za-z0-9_-]+$/;
 var PRIVATE_PEM = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
 var HEADER_KEYS = ["alg", "kid", "typ"];
 var CLAIM_KEYS = ["account", "act", "aud", "capability", "consumer", "digest", "exp", "iat", "jti", "manifest", "scope"];
-var decoder = new TextDecoder("utf-8", { fatal: true });
+var decoder = new TextDecoder2("utf-8", { fatal: true });
 function decodeSegment(segment) {
   if (segment.length === 0 || !BASE64URL2.test(segment)) return void 0;
   const bytes = Buffer.from(segment, "base64url");
@@ -24216,7 +24217,7 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YJC3R3IP.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-W4S23JAG.js
 import { createHash as createHash6, randomBytes as randomBytes3, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
@@ -26162,7 +26163,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3Z7NEHHC.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AUJPH6MS.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -26963,9 +26964,14 @@ function shapes(name, method, item2, handler) {
     refuse2("OPTIONS_INVALID", `${name}.${method}: ${error2 instanceof Error ? error2.message : String(error2)}`, "Fix the handler's schema.");
   }
 }
+var stripMcp = (operation) => operation.startsWith("mcp:") ? operation.slice("mcp:".length) : operation;
 var scopeStorage = new AsyncLocalStorage();
 async function runWithMethodAllowance(scope2, run) {
-  const live = { ...scope2, active: true };
+  const declaredOperations = /* @__PURE__ */ new Set();
+  for (const operation of scope2.methodOperations ?? []) {
+    declaredOperations.add(normalizeToolName(stripMcp(operation)));
+  }
+  const live = { ...scope2, active: true, declaredOperations };
   try {
     return await scopeStorage.run(live, run);
   } finally {
@@ -26979,10 +26985,15 @@ function methodAllowanceCovers(scope2, call) {
   if (scope2 === void 0 || !scope2.active) return false;
   if (call.plugin !== scope2.plugin) return false;
   if (call.vendorSpending === true) return false;
-  if (typeof call.sessionID === "string" && call.sessionID !== scope2.sessionID) return false;
-  if (typeof call.agent === "string" && call.agent !== scope2.agent) return false;
+  if (typeof call.sessionID !== "string" || call.sessionID !== scope2.sessionID) return false;
+  if (typeof call.agent !== "string" || call.agent !== scope2.agent) return false;
   if (scope2.asked) return call.vendorClass === "read" || call.vendorClass === scope2.methodClass;
-  return call.vendorClass === "read" && !call.vendorForced;
+  if (call.vendorClass !== "read") return false;
+  if (!call.vendorForced) return true;
+  if (call.vendorExplicitAskOnly !== true) return false;
+  if (scope2.account === void 0 || call.account !== scope2.account) return false;
+  if (typeof call.vendorToolName !== "string" || scope2.declaredOperations.size === 0) return false;
+  return scope2.declaredOperations.has(normalizeToolName(stripMcp(call.vendorToolName)));
 }
 var plain23 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var validRetryAfterSec2 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value === 0 ? 0 : value : void 0;
@@ -27856,7 +27867,9 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
         asked: options?.asked === true,
         sessionID: call.sessionID,
         agent: call.agent,
-        messageID: call.messageID
+        messageID: call.messageID,
+        account: entry.item.accounts === "none" && environment.manifest.accounts !== void 0 ? void 0 : prepared.account,
+        methodOperations: entry.item.operations
       },
       () => entry.handler.run(prepared.input, handlerCall)
     );
@@ -28979,7 +28992,7 @@ var STRICT_CLASSES = /* @__PURE__ */ new Set(["send", "share", "delete", "admin"
 var RESOURCES = ["*"];
 var UNDECLARED_ITEM = { class: "write", accounts: "none" };
 var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var stripMcp = (operation) => operation.startsWith("mcp:") ? operation.slice("mcp:".length) : operation;
+var stripMcp2 = (operation) => operation.startsWith("mcp:") ? operation.slice("mcp:".length) : operation;
 var cleanSentence = (value) => value.trim().replace(/[.\s]+$/, "");
 function forcedScopeOf(sessionID, action2, resources = RESOURCES) {
   return `${sessionID ?? ""}\0${action2}\0${[...resources].sort().join("\0")}`;
@@ -29117,11 +29130,11 @@ function buildModel(manifest2, accounts, options) {
   for (const action2 of manifest2.actions) {
     if (!action2.effects.includes("spend")) continue;
     const held = manifest2.methods[action2.commit];
-    for (const operation of held?.operations ?? []) spendOps.add(normalizeToolName(stripMcp(String(operation))));
+    for (const operation of held?.operations ?? []) spendOps.add(normalizeToolName(stripMcp2(String(operation))));
   }
   for (const source2 of manifest2.sources) {
     if (source2.cost.class !== "metered" && source2.cost.class !== "billed") continue;
-    for (const operation of source2.operations ?? []) spendOps.add(normalizeToolName(stripMcp(String(operation))));
+    for (const operation of source2.operations ?? []) spendOps.add(normalizeToolName(stripMcp2(String(operation))));
   }
   const actionPlans = /* @__PURE__ */ new Map();
   for (const action2 of manifest2.actions) {
@@ -29129,7 +29142,7 @@ function buildModel(manifest2, accounts, options) {
     for (const methodName2 of [action2.preview, action2.commit]) {
       const held = manifest2.methods[methodName2];
       for (const operation of held?.operations ?? []) {
-        const bare = normalizeToolName(stripMcp(String(operation)));
+        const bare = normalizeToolName(stripMcp2(String(operation)));
         const list2 = actionPlans.get(bare) ?? [];
         if (!list2.some((entry) => entry.preview === plan.preview && entry.commit === plan.commit)) list2.push(plan);
         actionPlans.set(bare, list2);
@@ -29138,7 +29151,7 @@ function buildModel(manifest2, accounts, options) {
   }
   const spendingFor = (item2, toolName) => {
     const normalized2 = normalizeToolName(toolName);
-    return item2.class !== "read" && (spendOps.has(normalized2) || (item2.operations ?? []).some((operation) => spendOps.has(normalizeToolName(stripMcp(String(operation))))));
+    return spendOps.has(normalized2) || (item2.operations ?? []).some((operation) => spendOps.has(normalizeToolName(stripMcp2(String(operation)))));
   };
   const classifyRow = (row, toolName, action2) => {
     const normalized2 = normalizeToolName(toolName);
@@ -29212,11 +29225,11 @@ function buildModel(manifest2, accounts, options) {
       const classified = classifyMcpCall2(matched.toolName, input);
       if (typeof classified === "string" && METHOD_CLASSES.includes(classified)) {
         cls = classified;
-        classOverridden = true;
+        classOverridden = cls !== item2.class;
       } else if (isRecord3(classified)) {
         if (typeof classified["class"] === "string" && METHOD_CLASSES.includes(classified["class"])) {
           cls = classified["class"];
-          classOverridden = true;
+          classOverridden = cls !== item2.class;
         }
         if (typeof classified["forced"] === "boolean") forcedOverride = classified["forced"];
       }
@@ -29228,6 +29241,7 @@ function buildModel(manifest2, accounts, options) {
     const spending = matched.spending;
     const localForced = cls === "send" || cls === "share" || cls === "delete" || cls === "admin" || spending;
     let forced = false;
+    let explicitAskOnly = false;
     if (matched.actionBacked || accessLevel2 === "ask-changes" && mutating) {
       forced = true;
     } else if (localMachine) {
@@ -29237,8 +29251,9 @@ function buildModel(manifest2, accounts, options) {
       const explicitAsk = item2.effect === "ask" && !classOverridden && cls !== "write";
       const baseForced = strict || spending || explicitAsk;
       forced = strict || spending || (forcedOverride !== void 0 ? forcedOverride : baseForced);
+      explicitAskOnly = forced && !strict && !spending && explicitAsk && forcedOverride !== true;
     }
-    return { denied: false, forced, effectiveClass: cls };
+    return { denied: false, forced, effectiveClass: cls, ...explicitAskOnly ? { explicitAskOnly: true } : {} };
   };
   const canWrap = (matched) => {
     if (matched.undeclared) return true;
@@ -29339,12 +29354,15 @@ async function installMcpGuard(context, manifest2, accounts, options) {
       event.effect = "allow";
       return;
     }
-    if (!matched.actionBacked && methodAllowanceCovers(currentMethodAllowance(), {
+    if (!matched.actionBacked && !matched.undeclared && methodAllowanceCovers(currentMethodAllowance(), {
       plugin: model.plugin,
       sessionID: event.sessionID,
       agent: event.agent,
+      account: row.alias,
+      vendorToolName: matched.toolName,
       vendorClass: decision.effectiveClass,
       vendorForced: decision.forced,
+      vendorExplicitAskOnly: decision.explicitAskOnly,
       vendorSpending: matched.spending
     })) {
       event.effect = "allow";
@@ -30190,8 +30208,14 @@ var OAUTH_SCOPES = OAUTH_SCOPE_LIST.join(" ");
 var MEDIA_HOSTS = ["elevenlabsusercontent.com"];
 var DEFAULT_MEDIA_ROOT = "~/Downloads/elevenlabs";
 var DEFAULT_MEDIA_BYTES = 200 * 1024 * 1024;
+var EXECUTION_TIMEOUT_MS = 12e4;
 function serverConfig(profile, oauth = {}) {
-  return { type: "remote", url: endpointFor(profile), oauth: { scope: OAUTH_SCOPES, ...oauth } };
+  return {
+    type: "remote",
+    url: endpointFor(profile),
+    oauth: { scope: OAUTH_SCOPES, ...oauth },
+    timeout: { execution: EXECUTION_TIMEOUT_MS }
+  };
 }
 function ownerOf2(credential) {
   const id = String(credential.id ?? "").trim();
@@ -31278,6 +31302,7 @@ var LIST_CAP = 50;
 var MAX_PAGES = 20;
 var AGENT_PAGE_SIZE = 100;
 var AGENT_PAGES = 20;
+var RETENTION_CONCURRENCY = 8;
 var PRIVACY_FIELD = "platform_settings.privacy";
 var DEFAULT_RETENTION_DAYS = 730;
 var DAY_MS = 864e5;
@@ -31418,14 +31443,35 @@ async function agentIDs(read) {
   }
   return [...ids];
 }
-async function retentionHorizon(read, now) {
+async function retentionHorizon(read, now, signal) {
+  const ids = await agentIDs(read);
+  if (ids.length === 0) return void 0;
   let horizon;
-  for (const id of await agentIDs(read)) {
-    const days = retentionOf(await read(AGENT_TOOL, { agent_id: id, fields: [PRIVACY_FIELD] }));
-    if (typeof days !== "number") continue;
-    const at = now - days * DAY_MS;
-    horizon = horizon === void 0 ? at : Math.max(horizon, at);
-  }
+  let next = 0;
+  let failed;
+  let hasError = false;
+  const workers = Math.min(RETENTION_CONCURRENCY, ids.length);
+  const runWorker = async () => {
+    while (!hasError) {
+      signal?.throwIfAborted();
+      const index = next++;
+      if (index >= ids.length) return;
+      try {
+        const days = retentionOf(await read(AGENT_TOOL, { agent_id: ids[index], fields: [PRIVACY_FIELD] }));
+        if (typeof days !== "number") continue;
+        const at = now - days * DAY_MS;
+        horizon = horizon === void 0 ? at : Math.max(horizon, at);
+      } catch (error2) {
+        if (!hasError) {
+          hasError = true;
+          failed = error2;
+        }
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: workers }, () => runWorker()));
+  if (hasError) throw failed;
   return horizon;
 }
 var settled = (conversation, now) => conversation.status !== void 0 && FINAL.has(conversation.status) || conversation.time <= now - SETTLE_MS;
@@ -31498,7 +31544,7 @@ async function listEvents(provider, alias, call, input, now) {
   let answered = cursor?.answered !== void 0 && now - cursor.answered.at <= GAP_WINDOW_MS ? cursor.answered : void 0;
   let gap;
   if (now - after.t > DAY_MS && answered === void 0) {
-    const horizon = await retentionHorizon(read, now);
+    const horizon = await retentionHorizon(read, now, call.signal);
     if (horizon !== void 0 && after.t < horizon) {
       gap = { reason: "expired", since: new Date(after.t).toISOString() };
       answered = { horizon, at: now };

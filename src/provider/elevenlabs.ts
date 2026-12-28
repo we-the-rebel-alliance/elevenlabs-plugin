@@ -56,9 +56,17 @@ export const MEDIA_HOSTS: readonly string[] = ["elevenlabsusercontent.com"]
 export const DEFAULT_MEDIA_ROOT = "~/Downloads/elevenlabs"
 export const DEFAULT_MEDIA_BYTES = 200 * 1024 * 1024
 
+/** Hard execution deadline in milliseconds for each vendor MCP tool call. */
+const EXECUTION_TIMEOUT_MS = 120_000
+
 /** The MCP server config for one alias's profile, named by the accounts module. */
 export function serverConfig(profile: AccountProfile["profile"], oauth: Readonly<Record<string, unknown>> = {}) {
-  return { type: "remote" as const, url: endpointFor(profile), oauth: { scope: OAUTH_SCOPES, ...oauth } }
+  return {
+    type: "remote" as const,
+    url: endpointFor(profile),
+    oauth: { scope: OAUTH_SCOPES, ...oauth },
+    timeout: { execution: EXECUTION_TIMEOUT_MS },
+  }
 }
 
 /** The contract's owner for a sign-in ElevenLabs itself never names: scheme, the credential's id, `verified: false`. */
