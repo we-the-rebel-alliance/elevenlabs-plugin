@@ -68,7 +68,7 @@ describe("the packed release", () => {
   test("installs with scripts disabled and starts in the real host", async () => {
     const found = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as { version: string; capabilities: { version: number; plugin: { name: string; host: unknown }; methods: Record<string, unknown> } }
     expect(found.version).toBe(pkg.version)
-    expect(found.version).toBe("0.0.0-beta.8")
+    expect(found.version).toBe("0.0.14")
     expect(found.capabilities.version).toBe(2)
     expect(found.capabilities.plugin.name).toBe("elevenlabs")
     expect(found.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
