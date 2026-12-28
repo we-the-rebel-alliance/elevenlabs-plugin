@@ -54,6 +54,7 @@ const LIST_CAP = 50
 const MAX_PAGES = 20
 const AGENT_PAGE_SIZE = 100
 const AGENT_PAGES = 20
+const RETENTION_CONCURRENCY = 8
 const PRIVACY_FIELD = "platform_settings.privacy"
 const DEFAULT_RETENTION_DAYS = 730
 const DAY_MS = 86_400_000
@@ -274,15 +275,37 @@ async function agentIDs(read: Read): Promise<string[]> {
 /**
  * The latest retention horizon among the workspace's agents: now less the retention of the agent that keeps
  * conversations for the fewest days. Undefined when no agent deletes conversations after a number of days.
+ * Reads agent retention settings with bounded concurrency so large workspaces stay within read budgets.
  */
-async function retentionHorizon(read: Read, now: number): Promise<number | undefined> {
+async function retentionHorizon(read: Read, now: number, signal?: AbortSignal): Promise<number | undefined> {
+  const ids = await agentIDs(read)
+  if (ids.length === 0) return undefined
   let horizon: number | undefined
-  for (const id of await agentIDs(read)) {
-    const days = retentionOf(await read(AGENT_TOOL, { agent_id: id, fields: [PRIVACY_FIELD] }))
-    if (typeof days !== "number") continue
-    const at = now - days * DAY_MS
-    horizon = horizon === undefined ? at : Math.max(horizon, at)
+  let next = 0
+  let failed: unknown
+  let hasError = false
+  const workers = Math.min(RETENTION_CONCURRENCY, ids.length)
+  const runWorker = async (): Promise<void> => {
+    while (!hasError) {
+      signal?.throwIfAborted()
+      const index = next++
+      if (index >= ids.length) return
+      try {
+        const days = retentionOf(await read(AGENT_TOOL, { agent_id: ids[index]!, fields: [PRIVACY_FIELD] }))
+        if (typeof days !== "number") continue
+        const at = now - days * DAY_MS
+        horizon = horizon === undefined ? at : Math.max(horizon, at)
+      } catch (error) {
+        if (!hasError) {
+          hasError = true
+          failed = error
+        }
+        return
+      }
+    }
   }
+  await Promise.all(Array.from({ length: workers }, () => runWorker()))
+  if (hasError) throw failed
   return horizon
 }
 
@@ -372,7 +395,7 @@ export async function listEvents(provider: Provider, alias: string, call: Call, 
   let answered = cursor?.answered !== undefined && now - cursor.answered.at <= GAP_WINDOW_MS ? cursor.answered : undefined
   let gap: { readonly reason: "expired"; readonly since: string } | undefined
   if (now - after.t > DAY_MS && answered === undefined) {
-    const horizon = await retentionHorizon(read, now)
+    const horizon = await retentionHorizon(read, now, call.signal)
     if (horizon !== undefined && after.t < horizon) {
       gap = { reason: "expired", since: new Date(after.t).toISOString() }
       answered = { horizon, at: now }

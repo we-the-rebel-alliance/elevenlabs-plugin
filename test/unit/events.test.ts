@@ -92,6 +92,45 @@ describe("events_list", () => {
     expect(page.gap).toEqual({ reason: "expired", since: "2020-01-01T00:00:00.000Z" })
   })
 
+  test("retentionHorizon reads agents_get with bounded concurrency and keeps the shortest retention", async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `agent_${i + 1}`)
+    let inFlight = 0
+    let maxInFlight = 0
+    const retentionById = new Map(ids.map((id, i) => [id, i === 14 ? 30 : 365]))
+    const pending: (() => void)[] = []
+    const concurrentProvider = {
+      media: { root: "/tmp/unused", maxBytes: 1024, hosts: [] },
+      owner: async () => ({ id: "elevenlabs:credential:work", label: "Work", verified: false }),
+      read: () => async (tool: string, input: Record<string, unknown>) => {
+        if (tool === "agents_list") {
+          return { agents: input["archived"] === true ? [] : ids.map((agent_id) => ({ agent_id })), has_more: false }
+        }
+        if (tool === "agents_get") {
+          inFlight += 1
+          maxInFlight = Math.max(maxInFlight, inFlight)
+          await new Promise<void>((resolve) => {
+            pending.push(resolve)
+            if (pending.length >= 8) while (pending.length > 0) pending.shift()!()
+            else queueMicrotask(() => {
+              while (pending.length > 0) pending.shift()!()
+            })
+          })
+          inFlight -= 1
+          return { agent_id: input["agent_id"], platform_settings: { privacy: { retention_days: retentionById.get(String(input["agent_id"])) ?? 730 } } }
+        }
+        if (tool === "agents_list_conversations") {
+          return { conversations: [], has_more: false }
+        }
+        throw new Error(`unexpected tool ${tool}`)
+      },
+    }
+    const local = createHandlers({ manifest, options, provider: concurrentProvider as never, hostVersion: "2.6.7", accountProblems: [], now: () => NOW })
+    const since = new Date(NOW - 60 * 86_400_000).toISOString()
+    const page = (await local.events_list!.run({ source: "elevenlabs", since, account: "work" }, fakeCall("work"))) as { gap?: { reason: string; since: string } }
+    expect(page.gap).toEqual({ reason: "expired", since })
+    expect(maxInFlight).toBe(8)
+  })
+
   test("the snapshot refuses feed-only parameters and an unknown source", async () => {
     for (const extra of ["cursor", "since", "limit", "thumbnails"]) {
       const input = { source: "elevenlabs", list: "conversations", [extra]: extra === "limit" ? 10 : extra === "thumbnails" ? true : "2026-11-18T00:00:00Z", account: "work" }

@@ -427,6 +427,7 @@ describe("the provider", () => {
       type: "remote",
       url: REGIONS.in,
       oauth: { scope: "convai_read convai_write text_to_speech speech_history_read flows image_video_generation voice_generation" },
+      timeout: { execution: 120_000 },
     })
   })
 
