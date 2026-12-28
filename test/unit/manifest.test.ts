@@ -213,8 +213,8 @@ describe("the capabilities manifest", () => {
   test("declares the two session sources, the eight complete actions and the two bus events it emits", () => {
     expect(manifest.version).toBe(2)
     expect(manifest.sources.map((source) => [source.id, source.kind, source.category, source.private])).toEqual([
-      ["elevenlabs.conversations", "events", "session", true],
-      ["elevenlabs.conversations.list", "snapshot", "session", true],
+      ["elevenlabs.conversations", "events", "meeting", true],
+      ["elevenlabs.conversations.list", "snapshot", "meeting", true],
     ])
     for (const source of manifest.sources) {
       expect(source.operations.length).toBeGreaterThan(0)

@@ -279,8 +279,8 @@ Every method, source, action and bus event the manifest declares.
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
-| `elevenlabs.conversations` | events | `session` | `events_list` | session | true | `agents_list_conversations`, `agents_list`, `agents_get` | free |
-| `elevenlabs.conversations.list` | snapshot | `list` | `events_list` | session | true | `agents_list_conversations` | free |
+| `elevenlabs.conversations` | events | `session` | `events_list` | meeting | true | `agents_list_conversations`, `agents_list`, `agents_get` | free |
+| `elevenlabs.conversations.list` | snapshot | `list` | `events_list` | meeting | true | `agents_list_conversations` | free |
 
 ### Actions
 
