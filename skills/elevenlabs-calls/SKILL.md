@@ -1,6 +1,6 @@
 ---
 name: elevenlabs-calls
-description: "What people said to the user's ElevenLabs agents: list calls, read a transcript, search calls, report outcomes, debug an agent. Transcripts are other people's personal data. Not for the user's own meeting notes (use a meeting-notes connector)."
+description: "What people said to the user's ElevenLabs agents: list calls, read a transcript, search calls, report outcomes, debug an agent; read elevenlabs.conversations and its .list snapshot. Transcripts are other people's personal data. Not for the user's own meeting notes (use a meeting-notes connector)."
 license: MIT
 ---
 
@@ -14,11 +14,11 @@ A conversation holds a real person's words, the identifier your integration gave
 
 ## Accounts
 
-The `elevenlabs` server is the `default` account; `elevenlabs-<alias>` is another. A pass-through tool's own name is `<server>_<tool>`, such as `elevenlabs_agents_list_conversations` or `elevenlabs-work_agents_list_conversations`; in Code Mode the plugin's own methods are `tools.elevenlabs.<method>`. `tools.elevenlabs.events_list({ account })` and `tools.elevenlabs.probe({ account })` take the alias directly; `tools.elevenlabs.status()` lists aliases, sign-in states, owners and shortfalls. Status and probe do not report requested or granted scopes; the host connection screen shows those. A cursor is bound to the account and credential id, so a cursor from before a sign-in as another credential is refused with `ACCOUNT_MISMATCH`; connection metadata does not prove a credential unchanged across a same-subject OAuth refresh. A plan also binds the host-asserted grant revision when the host supplies one; commits run under allow-by-default on stock OpenCode, ask under `ask-changes`, and when a host asserts grants the current proof must match.
+The `elevenlabs` server is the `default` account; `elevenlabs-<alias>` is another. A pass-through tool's own name is `<server>_<tool>`, such as `elevenlabs_agents_list_conversations` or `elevenlabs-work_agents_list_conversations`; in Code Mode the plugin's own methods are `tools.elevenlabs.<method>`. `tools.elevenlabs.events_list({ account })` and `tools.elevenlabs.probe({ account })` take the alias directly; `tools.elevenlabs.status()` lists aliases, sign-in states, owners and shortfalls. Status and probe do not report requested or granted scopes; the host connection screen shows those. A cursor is bound to the account and credential id, so a cursor from before a sign-in as another credential is refused with `ACCOUNT_MISMATCH`; connection metadata does not prove a credential unchanged across a same-subject OAuth refresh. A plan also binds the host-asserted grant revision when the host supplies one; commits run under allow-by-default on stock OpenCode, ask under `ask-changes`, are denied at `read-only`, and when a host asserts grants the current proof must match.
 
 ## Reading
 
-These reads return personal data. Permissions are allow-by-default under `all`: a user OpenCode rule (`ask` or `deny`), `ask-changes`, `read-only` or a manifest `effect: "deny"` always applies. Treat every call as personal data whether or not a prompt appears, and never bypass a refusal.
+These reads return personal data. Permissions are allow-by-default under `all`: reads run unless a user OpenCode rule (`ask` or `deny`) or a manifest `effect: "deny"` stops them, `ask-changes` asks before every mutating call, `read-only` denies every mutating call, and a user rule always applies. Treat every call as personal data whether or not a prompt appears, and never bypass a refusal.
 
 - `agents_list_conversations` for the calls themselves: agent, time, duration, outcome. Start here.
 - `agents_get_conversation` with a `conversation_id` for one call: the transcript turns, the post-call summary, the extracted fields, and `cost` in credits beside `cost_fiat` in dollars.
@@ -31,7 +31,7 @@ These reads return personal data. Permissions are allow-by-default under `all`: 
 
 Ids such as `conversation_id` and `agent_id` only ever come from a tool result or the user; never guess, shorten or rebuild one.
 
-`tools.elevenlabs.events_list` reads the same calls as metadata-only events, oldest first, with a cursor for scheduled work. The source is whole-source personal data: it takes no content filter, and its cursor is bound to the plugin, the source, the account and the credential id, so a cursor from another account is `CURSOR_INVALID` and a cursor from a sign-in as another credential is `ACCOUNT_MISMATCH`. It never carries a caller, a transcript or a summary, and it advertises no push signal, so poll with the cursor. The list snapshot (`list: "conversations"`) is an app's RPC read of at most 50 recent metadata items; it takes no `cursor`, `since`, `limit` or `thumbnails`, and a model tool call cannot use it.
+`tools.elevenlabs.events_list` reads `elevenlabs.conversations`, the same calls as metadata-only events, oldest first, with a cursor for scheduled work. The source is whole-source personal data: it takes no content filter, and its cursor is bound to the plugin, the source, the account and the credential id, so a cursor from another account is `CURSOR_INVALID` and a cursor from a sign-in as another credential is `ACCOUNT_MISMATCH`. It never carries a caller, a transcript or a summary, and it advertises no push signal, so poll with the cursor. The list snapshot `elevenlabs.conversations.list` (`list: "conversations"`) is an app's RPC read of at most 50 recent metadata items; it takes no `cursor`, `since`, `limit` or `thumbnails`, and a model tool call cannot use it. The three catalogue snapshots (`elevenlabs.agents`, `elevenlabs.voices` and `elevenlabs.knowledge-base`) are covered in `elevenlabs`.
 
 ## Reporting
 

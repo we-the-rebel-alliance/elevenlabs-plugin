@@ -35,8 +35,9 @@ a source change and commit the result. `tsc` typechecks; vitest runs the tests.
 4. `register(ctx, manifest, handlers)` applies allow-by-default permissions through the contract's `access` module: under
    `options.access: "all"` every non-denied method and pass-through tool runs, while `ask-changes` asks before every
    mutating call, `read-only` denies every mutating call, and a user OpenCode rule or `effect: "deny"` always applies.
-   The action-backed raw vendor tools use the shared action allowance (the action shows more before the person decides),
-   while a commit's fresh inner call id runs without a second question. `src/mcp-classify.ts` supplies the truthful
+   The action-backed raw vendor tools use the shared action allowance and follow the access level: they run by default
+   under `all`, ask under `ask-changes` and are denied at `read-only`, while a commit's fresh inner call id runs without
+   a second question. `src/mcp-classify.ts` supplies the truthful
    class for the nineteen billing tools and high-risk writes, including the outbound call, batch submit, batch retry
    and RAG tools. The plugin wires no action-grant verifier, so an RPC grant token fails `GRANT_INVALID`; no permission
    exemption or raw bypass is added.

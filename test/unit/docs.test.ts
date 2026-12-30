@@ -9,7 +9,7 @@ import { describe, expect, test } from "vitest"
 import { parse } from "yaml"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
-const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Capabilities", "Errors", "Development", "Release", "Licence"]
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
@@ -92,6 +92,16 @@ describe("the README's sections", () => {
 
   test("the licence heading is spelled the British way", () => {
     expect(prose(read("README.md"))).not.toMatch(/^## License$/m)
+  })
+
+  test("no doc or skill makes a stale unconditional-ask claim", () => {
+    const skills = ["elevenlabs", "elevenlabs-calls", "elevenlabs-creative"].map((name) => `skills/${name}/SKILL.md`)
+    for (const page of [...pages(), ...skills]) {
+      const text = read(page)
+      expect(text, page).not.toContain("asks as always")
+      expect(text, page).not.toContain("shows more before the person decides")
+      expect(text, page).not.toMatch(/ask(s|ing)? every time/i)
+    }
   })
 })
 
@@ -212,8 +222,8 @@ describe("the release version", () => {
 
   test("package.json, package-lock.json and the CHANGELOG name one version, which is the CHANGELOG's newest", () => {
     const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version?: string }> }
-    expect(version).toBe("0.0.15")
-    expect(tag).toBe("v0.0.15")
+    expect(version).toBe("0.0.16")
+    expect(tag).toBe("v0.0.16")
     expect(lock.version).toBe(version)
     expect(lock.packages[""]?.version).toBe(version)
     const changelog = read("CHANGELOG.md")

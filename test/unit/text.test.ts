@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
 import { manifest } from "../../src/manifest.ts"
+import { readSkills } from "../../src/skills.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 
@@ -29,5 +30,11 @@ describe("the fixed-context text", () => {
     }
   })
 
-
+  test("the skills cover every declared source and every declared action", () => {
+    const text = readSkills()
+      .map((skill) => `${skill.description}\n${skill.content}`)
+      .join("\n")
+    for (const source of manifest.sources) expect(text, source.id).toContain(source.id)
+    for (const action of manifest.actions) expect(text, action.id).toContain(action.id)
+  })
 })

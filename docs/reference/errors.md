@@ -22,8 +22,9 @@ The full table of codes is generated from the contract into the
   denied is a post-dispatch failure, reported as uncertain `UNAVAILABLE`, never as this code.
 - **`ACCOUNT_MISMATCH`**: a cursor or plan belongs to another account, region, credential identity or sign-in
   generation, or a host-asserted grant revision is malformed or differs from the preview. On stock OpenCode, which
-  asserts no grant revision, own commits run under allow-by-default; when a host asserts grants, a commit is missing or given a different
-  host-asserted grant id or revision and refuses this way before any effect. Read the current identity, then start
+  asserts no grant revision, own commits run under allow-by-default, ask under `ask-changes` and are denied at
+  `read-only`; when a host asserts grants, a commit is missing or given a different host-asserted grant id or revision
+  and refuses this way before any effect. Read the current identity, then start
   again or plan the change again with the current account and any grant revision.
 - **`CURSOR_INVALID`**: a cursor belongs to the account and source that issued it. Pass it with the same `account`, or
   start again with `since`. `CURSOR_EXPIRED` means the provider no longer keeps that history; start again and render the

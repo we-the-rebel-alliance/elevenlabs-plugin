@@ -44,8 +44,8 @@ starts: `status`, `accounts_list` and previews work, and `status` reports each a
 to the alias, region, current credential identity (or the explicit unauthenticated state), local sign-in state and,
 when the host supplies one, the host-asserted grant binding (grant ids and revisions). On stock OpenCode, which asserts
 no grant revision, the account binding alone decides and own commits run under allow-by-default; under `ask-changes`
-they ask with `metadata: { required: true, input }`, and when a host asserts grants a commit requires the same current
-host-asserted grant revision and otherwise refuses with `ACCOUNT_MISMATCH` before any effect. A known-bound credential switch, region change or sign-in state change also
+they ask with `metadata: { required: true, input }`, `read-only` denies them, and when a host asserts grants a commit
+requires the same current host-asserted grant revision and otherwise refuses with `ACCOUNT_MISMATCH` before any effect. A known-bound credential switch, region change or sign-in state change also
 refuses old plans; unchanged connection metadata never proves a credential unchanged across a same-subject OAuth
 refresh. Charged previews answer the contract's unknown-price `cost` shape in credits, never a zero-dollar amount.
 

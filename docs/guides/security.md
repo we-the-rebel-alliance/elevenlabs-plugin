@@ -30,7 +30,8 @@ Report privately through GitHub's private vulnerability reporting on
 `register` keeps each preview and its result in `opencode/plugin-data/elevenlabs/execution.sqlite` under
 `$XDG_DATA_HOME` (or `~/.local/share`), readable only by that person's account. It holds the whole preview, with message
 text and names and whatever the question shortens, and no sign-in token or key. A plan can be committed for 15 minutes,
-including after a restart, and the commit asks as always. A preview's content is deleted when its commit ends, or at the
+including after a restart, and the commit follows the access level: it runs under allow-by-default at `all`, asks
+freshly at `ask-changes`, and is denied at `read-only`. A preview's content is deleted when its commit ends, or at the
 next preview or start after its 15 minutes if nobody commits it; its ids and times and the answer of a successful commit
 stay for at least seven days, and a commit with an unknown outcome stays on record without the content, so nothing is
 sent twice.
@@ -60,8 +61,9 @@ same-subject OAuth refresh, so the cursor makes no such claim.
 `access` is the ceiling the plugin installs into every agent. Permissions are allow-by-default under `all`: every
 non-denied method and pass-through tool runs without a forced prompt. `ask-changes` asks before every mutating call and
 `read-only` denies every mutating call. A user OpenCode rule (`ask` or `deny`), an operator policy or a manifest
-`effect: "deny"` always applies. The action-backed raw vendor tools use the raw-write permission hook (the action shows
-more before the person decides), while a commit's own fresh inner call id runs without a second question.
+`effect: "deny"` always applies. The action-backed raw vendor tools use the raw-write permission hook, so they run by
+default under `all`, ask under `ask-changes` and are denied at `read-only`, while a commit's own fresh inner call id runs
+without a second question.
 `classifyMcpCall` supplies the truthful class for the nineteen billing tools and high-risk writes, including
 `creative_edit_image`, `creative_design_voice`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
 `agents_generate`, `agents_run_tests`, `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`,
@@ -96,7 +98,7 @@ The 245 pass-through tools are classified in `capabilities.methods`: `agents_del
 and everything that spends or changes is `write` unless a name says otherwise. Under `all` every non-denied method runs
 by default; `ask-changes` asks before every mutating call and `read-only` denies every mutating call, while a user rule
 or `effect: "deny"` always applies. A tool ElevenLabs adds later is not in the table: it is treated as an `admin` write,
-so a user rule still decides and `read-only` refuses it. A dispatched commit whose tool fails or answers without
+so a user rule still decides, it runs under `all`, it asks under `ask-changes` and `read-only` refuses it. A dispatched commit whose tool fails or answers without
 confirming the request is reported as an uncertain outcome: the plan is spent, the handler does not repeat the call, and
 the person checks ElevenLabs before a new plan. Only a genuine structural host `Permission.*` denial proven before
 dispatch, such as the host inner error carrying `Permission.BlockedError`, `Permission.DeclinedError` or

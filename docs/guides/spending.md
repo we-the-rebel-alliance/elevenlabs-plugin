@@ -83,7 +83,8 @@ In particular:
   `agents_outbound_call`, `agents_submit_batch_call` and `agents_retry_batch_call` are classified by `classifyMcpCall`,
   so they ask under `ask-changes` and are denied at `read-only`; prefer the protected actions where one exists.
 - Raw `creative_generate_speech`, `creative_generate_image`, `creative_generate_video` and the other action-backed raw
-  tools use the raw-write permission hook; the own actions show more before the person decides.
+  tools use the raw-write permission hook: they run by default under `all`, ask under `ask-changes` and are denied at
+  `read-only`, and a user OpenCode rule always applies.
 - Ordinary non-spending writes such as `agents_update_draft`, `creative_create_flow` and `agents_create_kb_text` follow
   the person's rules and the access level.
 
