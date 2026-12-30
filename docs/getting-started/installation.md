@@ -3,12 +3,12 @@
 This beta is made for OpenCode `2.6.7`. Another release still starts and `status` reports it as untested; only a missing
 host function refuses, and names it. You also need an ElevenLabs account with a workspace. Generations
 spend that workspace's credits. Nothing else: the plugin has no runtime dependency, and the committed entry installs
-without a build step. `v0.0.14` is a release for OpenCode 2.6.7.
+without a build step. `v0.0.15` is a release for OpenCode 2.6.7.
 
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.14
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.15
 ```
 
 Run `opencode reload`, or restart OpenCode, after adding it. A Git install does not update by itself: to move to a newer
@@ -37,7 +37,7 @@ One alias per workspace, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.14",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.15",
       "options": {
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } }
       }
@@ -51,9 +51,10 @@ so these two are `elevenlabs-work` and `elevenlabs-personal`. Sign in to each in
 `opencode mcp auth elevenlabs-work` and `opencode mcp auth elevenlabs-personal`.
 
 `region` chooses the endpoint: `global` (the default), `us`, `eu`, `in` or `sg`. A region is a separate workspace with a
-separate account, so changing it needs a new sign-in, and any old cursor or plan for the alias is refused. On stock
-OpenCode, own commits work after the forced confirmation; when a host asserts grant revisions, the stored and current
-grant revisions must match. Previews and reads still work. [Accounts](../accounts.md) has the endpoint table and the
+separate account, so changing it needs a new sign-in, and any old cursor or plan for the alias is refused. Own commits
+follow allow-by-default permissions on stock OpenCode; under `ask-changes` they ask with
+`metadata: { required: true, input }`, and when a host asserts grant revisions the stored and current grant revisions
+must match. Previews and reads still work. [Accounts](../accounts.md) has the endpoint table and the
 server names.
 
 ## Check the sign-in

@@ -25,7 +25,7 @@ const options = { access: "all", accounts: { work: {}, personal: {} } } as const
 const handlers = (provider: FakeProvider = createFakeProvider()) =>
   createHandlers({ manifest, options, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
 
-/** The seven own writes, each with the combined effects and the class the contract's §8 asks for. */
+/** The thirteen own writes, each with the combined effects and the class the contract's §8 asks for. */
 const WRITES = [
   { id: "elevenlabs.speech-generate", preview: "plan_speech_generate", commit: "commit_speech_generate", effects: ["spend"], className: "write", input: { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 } },
   { id: "elevenlabs.image-generate", preview: "plan_image_generate", commit: "commit_image_generate", effects: ["spend"], className: "write", input: { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" } },
@@ -34,6 +34,12 @@ const WRITES = [
   { id: "elevenlabs.ticket-comment", preview: "plan_ticket_comment", commit: "commit_ticket_comment", effects: ["notify"], className: "send", input: { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." } },
   { id: "elevenlabs.kb-attach", preview: "plan_kb_attach", commit: "commit_kb_attach", effects: ["local"], className: "write", input: { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" } },
   { id: "elevenlabs.batch-call-cancel", preview: "plan_batch_call_cancel", commit: "commit_batch_call_cancel", effects: ["notify"], className: "write", input: { batch_id: "batch_1" } },
+  { id: "elevenlabs.agent-update", preview: "plan_agent_update", commit: "commit_agent_update", effects: ["local"], className: "send", input: { agent_id: "agent_1", name: "Support triage v2", tags: ["support"] } },
+  { id: "elevenlabs.transcribe", preview: "plan_transcribe", commit: "commit_transcribe", effects: ["spend"], className: "write", input: { model_id: "scribe_v3", flow_id: "flow_work" } },
+  { id: "elevenlabs.image-edit", preview: "plan_image_edit", commit: "commit_image_edit", effects: ["spend"], className: "write", input: { prompt: "Remove the background and warm the product photo.", model_id: "gpt-image-2", generations_count: 2 } },
+  { id: "elevenlabs.voice-design", preview: "plan_voice_design", commit: "commit_voice_design", effects: ["spend"], className: "write", input: { voice_description: "A calm, low narrator voice with a slow pace and a warm tone.", text: "Welcome to Acme support.", language: "en" } },
+  { id: "elevenlabs.voice-save", preview: "plan_voice_save", commit: "commit_voice_save", effects: ["local"], className: "write", input: { generated_voice_id: "voice_generated_1", name: "Narrator calm", description: "A calm, low narrator voice." } },
+  { id: "elevenlabs.agent-test-run", preview: "plan_agent_test_run", commit: "commit_agent_test_run", effects: ["spend"], className: "write", input: { agent_id: "agent_1", test_ids: ["test_1", "test_2"] } },
 ] as const
 
 /** One commit's call: the stored preview, as the register hands it to the commit. */
@@ -52,7 +58,7 @@ async function refusalOf(run: () => Promise<unknown>): Promise<{ code: string; w
   throw new Error("expected a refusal")
 }
 
-describe("the seven declared writes", () => {
+describe("the thirteen declared writes", () => {
   test("classifies every write truthfully, and keeps each commit's class beside its combined effects", () => {
     expect(manifest.actions.filter((action) => action.id !== "elevenlabs.media.save").map((action) => [action.id, action.effects])).toEqual(
       WRITES.map((write) => [write.id, write.effects]),
@@ -143,20 +149,26 @@ describe("each write's preview", () => {
     }
   })
 
-  test("keeps a generation preview unpriced and explains why estimate_only is not called", async () => {
+  test("keeps a spending preview unpriced and explains why estimate_only is not called", async () => {
     const provider = createFakeProvider()
     provider.setFractional("work", "creative_generate_speech")
     const table = handlers(provider)
-    for (const write of WRITES.filter((entry) => entry.effects.some((effect) => effect === "spend"))) {
+    const spend = WRITES.filter((entry) => entry.effects.some((effect) => effect === "spend"))
+    for (const write of spend) {
       const answer = (await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))) as { output: { estimate?: unknown }; changes: string[]; cost: { kind: string; unit: string; note?: string; usd_micros?: unknown } }
       expect(answer.output.estimate, write.id).toBeUndefined()
-      expect(answer.changes.join(" "), write.id).toContain("does not call ElevenLabs' estimate_only path")
-      expect(answer.changes.join(" "), write.id).toContain("does not call the provider's estimate_only path")
       expect(answer.changes.join(" "), write.id).toContain("spends ElevenLabs credits")
       expect(answer.cost.kind, write.id).toBe("unknown")
       expect(answer.cost.unit, write.id).toBe("credits")
-      expect(answer.cost.note, write.id).toMatch(/Generating \d+ take.* spends ElevenLabs credits; the USD price is unknown\./)
+      expect(answer.cost.note, write.id).toMatch(/spends ElevenLabs credits; the USD price is unknown\./)
       expect("usd_micros" in answer.cost, write.id).toBe(false)
+    }
+    for (const id of ["elevenlabs.speech-generate", "elevenlabs.image-generate", "elevenlabs.video-generate"]) {
+      const write = WRITES.find((entry) => entry.id === id)!
+      const answer = (await table[write.preview]!.run({ ...write.input, account: "work" }, fakeCall("work"))) as { changes: string[]; cost: { note?: string } }
+      expect(answer.changes.join(" "), id).toContain("does not call ElevenLabs' estimate_only path")
+      expect(answer.changes.join(" "), id).toContain("does not call the provider's estimate_only path")
+      expect(answer.cost.note, id).toMatch(/Generating \d+ take.* spends ElevenLabs credits; the USD price is unknown\./)
     }
     expect(provider.calls).toEqual([])
     expect(provider.effects).toEqual([])
@@ -307,6 +319,37 @@ describe("each write's commit", () => {
       expect(made[0], write.id).toBe(manifest.methods[write.commit]!.operations![0])
       expect(answer.trust, write.id).toBe("untrusted")
       expect(answer.output["account"], write.id).toBe("work")
+    }
+  })
+
+  test("sends the exact declared vendor input for each new action", async () => {
+    const provider = createFakeProvider()
+    const table = handlers(provider)
+    const wanted: Record<string, { readonly plan: Readonly<Record<string, unknown>>; readonly tool: string; readonly input: Record<string, unknown> }> = {
+      plan_agent_update: {
+        plan: { agent_id: "agent_1", branch_id: "staging", name: "Support triage v2", tags: ["support"] },
+        tool: "agents_update",
+        input: { agent_id: "agent_1", branch_id: "staging", name: "Support triage v2", tags: ["support"] },
+      },
+      plan_transcribe: { plan: { model_id: "scribe_v3", flow_id: "flow_work", view_state_id: "view_1" }, tool: "creative_transcribe_audio", input: { model_id: "scribe_v3", flow_id: "flow_work", view_state_id: "view_1" } },
+      plan_image_edit: { plan: { prompt: "Warm the photo.", model_id: "gpt-image-2", generations_count: 2, flow_id: "flow_work" }, tool: "creative_edit_image", input: { prompt: "Warm the photo.", model_id: "gpt-image-2", generations_count: 2, flow_id: "flow_work" } },
+      plan_voice_design: {
+        plan: { voice_description: "A calm narrator.", text: "Hello.", language: "en", model_id: "eleven_voice_design" },
+        tool: "creative_design_voice",
+        input: { voice_description: "A calm narrator.", text: "Hello.", language: "en", model_id: "eleven_voice_design" },
+      },
+      plan_voice_save: { plan: { generated_voice_id: "voice_generated_1", name: "Narrator", description: "Calm." }, tool: "creative_save_designed_voice", input: { generated_voice_id: "voice_generated_1", name: "Narrator", description: "Calm." } },
+      plan_agent_test_run: { plan: { agent_id: "agent_1", test_ids: ["test_1", "test_2"] }, tool: "agents_run_tests", input: { agent_id: "agent_1", body: { tests: [{ test_id: "test_1" }, { test_id: "test_2" }] } } },
+    }
+    for (const [preview, expected] of Object.entries(wanted)) {
+      const plan = await table[preview]!.run({ ...expected.plan, account: "work" }, fakeCall("work"))
+      const commit = preview.replace("plan_", "commit_")
+      const before = provider.calls.length
+      await table[commit]!.run({ planId: "plan_test" }, commitWith(plan))
+      const sent = provider.calls.slice(before)
+      expect(sent, preview).toHaveLength(1)
+      expect(sent[0]?.tool, preview).toBe(expected.tool)
+      expect(sent[0]?.input, preview).toEqual(expected.input)
     }
   })
 
@@ -745,7 +788,7 @@ describe("the contract's register", () => {
 
 describe("the contract's act door", () => {
   /** The plugin's installed manifest, as a host reads it from disk. */
-  const installed = readInstalledManifest(root, { version: "0.0.14" })
+  const installed = readInstalledManifest(root, { version: "0.0.15" })
   const hash = installed.ok ? installed.value.hash : ""
   const packageName = PACKAGE
   const consumer = "consumer:fixture"
@@ -802,7 +845,7 @@ describe("the contract's act door", () => {
   const allows = (rules: readonly { action: string; resource: string; effect: string }[], tool: string) =>
     rules.some((rule) => rule.action === `elevenlabs-work_${tool}` && rule.resource === "*" && rule.effect === "allow")
 
-  test("previews and commits all seven acts over a signed grant, fenced by actSessionRules", async () => {
+  test("previews and commits all thirteen acts over a signed grant, fenced by actSessionRules", async () => {
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const expected = installed.value
@@ -890,10 +933,22 @@ describe("the contract's act door", () => {
         expect((commit.result.output as { agent: string }).agent).toBe("agent_work_new")
         expect(provider.calls.some((call) => call.tool === "agents_create" && call.input["voice_id"] === "voice_custom"), write.id).toBe(true)
       }
-      if (write.effects.some((effect) => effect === "spend")) {
-        // The commit names the sessions the tool started and carries the generation kind.
-        expect((commit.result.output as { kind: string }).kind, write.id).toBe(write.id.split(".")[1]!.replace("-generate", ""))
+      const kinds: Readonly<Record<string, string>> = {
+        "elevenlabs.speech-generate": "speech",
+        "elevenlabs.image-generate": "image",
+        "elevenlabs.video-generate": "video",
+        "elevenlabs.transcribe": "transcription",
+        "elevenlabs.image-edit": "image-edit",
       }
+      if (kinds[write.id] !== undefined) {
+        // The commit names the sessions the tool started and carries the generation kind.
+        expect((commit.result.output as { kind: string }).kind, write.id).toBe(kinds[write.id])
+      }
+      if (write.id === "elevenlabs.agent-test-run") {
+        expect(commit.result.output, write.id).toMatchObject({ agent: "agent_1", tests: ["test_1", "test_2"], run_ids: ["test_run_1"], started: true })
+      }
+      if (write.id === "elevenlabs.voice-design") expect((commit.result.output as { generated_voice_ids: string[] }).generated_voice_ids, write.id).toEqual(["voice_generated_1"])
+      if (write.id === "elevenlabs.voice-save") expect((commit.result.output as { voice: string }).voice, write.id).toBe("voice_saved_1")
     }
   }, 120_000)
 

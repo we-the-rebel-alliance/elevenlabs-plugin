@@ -15,13 +15,14 @@ The full table of codes is generated from the contract into the
   step lists the aliases. `ACCOUNT_UNKNOWN` means the alias is not one `options.accounts` declares. A preview binds to
   the current identity or explicit unauthenticated state, and a plan invalidated by a later sign-in reports
   `ACCOUNT_MISMATCH`.
-- **`PERMISSION_DENIED`**: the `access` level, a method's `effect`, a denied raw write or a per-tool rule refused the
-  call, or the person declined the ask, or the host threw a structural `Permission.*` refusal before dispatch. Tell the
+- **`PERMISSION_DENIED`**: the `access` level, a denied raw write, a per-tool rule or an explicit user `deny` rule
+  refused the call, or the person declined the ask, or the host threw a structural `Permission.*` refusal before
+  dispatch. Tell the
   person it was not done; do not ask again or work around the rule. A vendor `Tool.Error` whose text says permission
   denied is a post-dispatch failure, reported as uncertain `UNAVAILABLE`, never as this code.
 - **`ACCOUNT_MISMATCH`**: a cursor or plan belongs to another account, region, credential identity or sign-in
   generation, or a host-asserted grant revision is malformed or differs from the preview. On stock OpenCode, which
-  asserts no grant revision, own commits work; when a host asserts grants, a commit is missing or given a different
+  asserts no grant revision, own commits run under allow-by-default; when a host asserts grants, a commit is missing or given a different
   host-asserted grant id or revision and refuses this way before any effect. Read the current identity, then start
   again or plan the change again with the current account and any grant revision.
 - **`CURSOR_INVALID`**: a cursor belongs to the account and source that issued it. Pass it with the same `account`, or

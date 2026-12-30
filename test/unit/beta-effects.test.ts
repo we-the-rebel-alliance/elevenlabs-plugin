@@ -1,3 +1,4 @@
+import { rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import type { HostPrincipal } from "@we-the-rebel-alliance/plugin-contract/credentials"
 import { describe, expect, test } from "vitest"
 import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -5,7 +6,7 @@ import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest } from "../../src/manifest.ts"
 import { createFakeProvider, TEST_PRINCIPAL, type FakeProvider } from "../support/fake-provider.ts"
 
-const options = { access: "all", accounts: { work: {}, personal: {} } }
+const options = { access: "ask-changes", accounts: { work: {}, personal: {} } }
 
 interface ToolLike {
   execute(input: unknown, context: unknown): Promise<{ output: unknown; content: string }>
@@ -200,19 +201,33 @@ describe("live effect approval, decline, replay and uncertainty", () => {
     }
   })
 
-  test("every own commit and save_media carries effect: ask so access all asks first", () => {
+  test("every own commit and save_media follows allow-by-default with no stale effect: ask", () => {
     const commits = Object.entries(manifest.methods).filter(([method]) => method.startsWith("commit_") || method === "save_media")
     expect(commits.map(([method]) => method).sort()).toEqual([
       "commit_agent_create",
+      "commit_agent_test_run",
+      "commit_agent_update",
       "commit_batch_call_cancel",
+      "commit_image_edit",
       "commit_image_generate",
       "commit_kb_attach",
       "commit_speech_generate",
       "commit_ticket_comment",
+      "commit_transcribe",
       "commit_video_generate",
+      "commit_voice_design",
+      "commit_voice_save",
       "save_media",
     ])
-    for (const [method, item] of commits) expect(item.effect, method).toBe("ask")
+    for (const [method, item] of commits) expect(item.effect, method).toBeUndefined()
+    const aliases = ["work", "personal"] as const
+    for (const level of ["all", "ask-changes", "read-only"] as const) {
+      const rules = rulesFor(manifest, level, aliases)
+      for (const [method] of commits) {
+        const wanted = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
+        expect(rules.find((rule) => rule.action === `elevenlabs.${method}` && rule.resource === "*")?.effect, `${level}: ${method}`).toBe(wanted)
+      }
+    }
   })
 
   test("a lost response preserves an uncertain outcome: one possible effect, no retry, and the spent plan refuses a second commit", async () => {
@@ -259,6 +274,12 @@ describe("live effect approval, decline, replay and uncertainty", () => {
         plan_ticket_comment: { issue_id: "ticket_1", comment: "A note." },
         plan_kb_attach: { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover" },
         plan_batch_call_cancel: { batch_id: "batch_1" },
+        plan_agent_update: { agent_id: "agent_1", name: "Support triage v2" },
+        plan_transcribe: { model_id: "scribe_v3" },
+        plan_image_edit: { prompt: "Remove the background." },
+        plan_voice_design: { voice_description: "A calm narrator.", text: "Hello.", language: "en" },
+        plan_voice_save: { generated_voice_id: "voice_generated_1", name: "Narrator", description: "Calm." },
+        plan_agent_test_run: { agent_id: "agent_1", test_ids: ["test_1"] },
       }
       for (const [method, input] of Object.entries(inputs)) {
         expect(await codeOf(() => plugin.call(method, input)), method).toBe("ACCOUNT_REQUIRED")

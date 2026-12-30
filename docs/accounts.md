@@ -43,23 +43,24 @@ alias is refused; the old credential stays in OpenCode until it is signed out. A
 starts: `status`, `accounts_list` and previews work, and `status` reports each alias as needing a sign-in. A plan binds
 to the alias, region, current credential identity (or the explicit unauthenticated state), local sign-in state and,
 when the host supplies one, the host-asserted grant binding (grant ids and revisions). On stock OpenCode, which asserts
-no grant revision, the account binding alone decides and own commits work after the forced confirmation; when a host
-asserts grants, a commit requires the same current host-asserted grant revision and otherwise refuses with
-`ACCOUNT_MISMATCH` before any effect. A known-bound credential switch, region change or sign-in state change also
+no grant revision, the account binding alone decides and own commits run under allow-by-default; under `ask-changes`
+they ask with `metadata: { required: true, input }`, and when a host asserts grants a commit requires the same current
+host-asserted grant revision and otherwise refuses with `ACCOUNT_MISMATCH` before any effect. A known-bound credential switch, region change or sign-in state change also
 refuses old plans; unchanged connection metadata never proves a credential unchanged across a same-subject OAuth
-refresh. Charged generation previews answer the contract's unknown-price `cost` shape in credits, never a zero-dollar
-amount, and their commits run after confirmation.
+refresh. Charged previews answer the contract's unknown-price `cost` shape in credits, never a zero-dollar amount.
 
 ## Picking an account
 
 Pass `account: "<alias>"` on `events_list`, `probe`, `plan_save_media` and every `plan_*` method, which are
-`accounts: "optional"`: `plan_speech_generate`, `plan_image_generate`, `plan_video_generate`, `plan_agent_create`,
-`plan_ticket_comment`, `plan_kb_attach` and `plan_batch_call_cancel`. With more than one alias and none named, the call
+`accounts: "optional"`: `agents_read`, `voices_read`, `knowledge_read`, `events_list`, `plan_save_media` and every
+`plan_*` method: `plan_speech_generate`, `plan_image_generate`, `plan_video_generate`, `plan_agent_create`,
+`plan_ticket_comment`, `plan_kb_attach`, `plan_batch_call_cancel`, `plan_agent_update`, `plan_transcribe`,
+`plan_image_edit`, `plan_voice_design`, `plan_voice_save` and `plan_agent_test_run`. With more than one alias and none named, the call
 is refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases; an alias the plugin does not serve is
 `ACCOUNT_UNKNOWN`. `status` and `accounts_list` take no account; `status` lists every alias and `accounts_list` returns
 every configured alias with its region, server, non-secret label and `active` state without mutating active
-credentials. The seven `commit_*` methods are `accounts: "none"` too: each takes only the `planId`, and its account is
-the one the plan recorded. Disconnecting or revoking one alias clears only that alias's cached state without affecting
+credentials. The thirteen `commit_*` methods and `save_media` are `accounts: "none"` too: each takes only the `planId`, and its
+account is the one the plan recorded. Disconnecting or revoking one alias clears only that alias's cached state without affecting
 other aliases.
 
 ## Per-alias tools

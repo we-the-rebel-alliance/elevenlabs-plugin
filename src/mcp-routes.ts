@@ -13,4 +13,10 @@ export const MCP_ROUTES: Readonly<Record<string, string>> = {
   agents_add_triage_ticket_comment: "elevenlabs.ticket-comment",
   agents_attach_kb_document: "elevenlabs.kb-attach",
   agents_cancel_batch_call: "elevenlabs.batch-call-cancel",
+  agents_update: "elevenlabs.agent-update",
+  creative_transcribe_audio: "elevenlabs.transcribe",
+  creative_edit_image: "elevenlabs.image-edit",
+  creative_design_voice: "elevenlabs.voice-design",
+  creative_save_designed_voice: "elevenlabs.voice-save",
+  agents_run_tests: "elevenlabs.agent-test-run",
 }

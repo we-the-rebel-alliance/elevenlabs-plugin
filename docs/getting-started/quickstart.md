@@ -12,30 +12,27 @@ the plugin's `elevenlabs.conversations` feed. Every answer is one account's data
 
 ## Reads and changes
 
-Ordinary reads run. Changes and sensitive calls ask, so `options.access` sets the ceiling:
+Permissions are allow-by-default under `all`; `ask-changes` asks before every mutating call and `read-only` denies
+every mutating call. A user OpenCode rule (`ask` or `deny`), an operator policy or a manifest `effect: "deny"` always
+applies.
 
-| Level           | Ordinary reads | `effect: ask` calls | Spending and strict-class calls |
-| --------------- | -------------- | ------------------- | ------------------------------- |
-| `all` (default) | run            | ask first           | ask first                       |
-| `ask-changes`   | run            | ask first           | ask first                       |
-| `read-only`     | run            | denied for changes  | denied for non-reads            |
+| Level           | Reads | Writes, sends, shares, deletes, exports and admin calls |
+| --------------- | ----- | ------------------------------------------------------- |
+| `all` (default) | allow | allow                                                   |
+| `ask-changes`   | allow | ask                                                     |
+| `read-only`     | allow | deny                                                    |
 
 The same ceiling covers the plugin's own methods and ElevenLabs' 245 pass-through tools, which are classified one by
-one. Every own commit carries `effect: ask`, so under the default `all` and under `ask-changes` the host asks freshly
-with `metadata: { required: true, input }` and no saved answer, and under `read-only` it is denied. Sensitive personal
-reads, send, delete and export calls ask every time; the seven action-backed raw vendor tools ask every time through
-the raw-write permission hook (the action shows more before the person decides), while a commit's own fresh inner call
-id runs without a second question. Spending
-writes and the charged `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call` and
-`agents_query_knowledge_base_rag` tools ask every time through `classifyMcpCall`, including `creative_edit_image` and
-`creative_transcribe_audio`. Ordinary non-spending writes follow the person's rules and the access level. A preview
-binds its plan to the alias, region, active credential identity (or the explicit unauthenticated state), local sign-in
-state and any host-asserted grant revision. On stock OpenCode, which asserts no grant revision, every own commit,
-including `save_media`, works after that confirmation; when a host asserts grants, it must match the same current proof
-or the commit refuses with `ACCOUNT_MISMATCH` before any effect. A charged generation preview answers the contract's
-unknown-price `cost` shape in credits, never a zero-dollar placeholder. A dispatched commit that fails or is unclear is
-uncertain and never retried automatically; a genuine structural host `Permission.*` refusal before dispatch made no
-effect, while a vendor `Tool.Error` whose text says permission denied is uncertain.
+one. Under `ask-changes`, an own commit asks freshly with `metadata: { required: true, input }` and no saved answer,
+takes only the `planId`, verifies the account binding and any host-asserted grant revision, then runs one declared
+tool once through the raw-write guard's fresh inner call id; `read-only` denies it. The action-backed raw vendor tools
+use the raw-write permission hook, and the nineteen billing tools and high-risk writes are classified by
+`classifyMcpCall` (including `creative_edit_image` and `creative_transcribe_audio`). On stock OpenCode, which asserts
+no grant revision, the account binding alone decides; when a host asserts grants, the stored and current grant
+revisions must match or the commit refuses with `ACCOUNT_MISMATCH` before any effect. A charged generation preview
+answers the contract's unknown-price `cost` shape in credits, never a zero-dollar placeholder. A dispatched commit that
+fails or is unclear is uncertain and never retried automatically; a genuine structural host `Permission.*` refusal
+before dispatch made no effect, while a vendor `Tool.Error` whose text says permission denied is uncertain.
 [Spending](../guides/spending.md) has what each class costs.
 
 ## Two accounts

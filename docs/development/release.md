@@ -1,9 +1,9 @@
 # Release
 
-Releases are tags, not npm packages. `v0.0.14` is a release for OpenCode 2.6.7:
+Releases are tags, not npm packages. `v0.0.15` is a release for OpenCode 2.6.7:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.14
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.15
 ```
 
 ## Making a release

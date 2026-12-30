@@ -41,13 +41,14 @@ interface ToolLike {
 }
 
 /** The register's tool door over one provider, with a synthetic host-asserted grant revision. */
-async function registered(provider: ReturnType<typeof createProvider>) {
+async function registered(provider: ReturnType<typeof createProvider>, level: "all" | "ask-changes" | "read-only" = "all") {
+  const testOptions = { access: level, accounts: { work: {} } }
   const tools = new Map<string, ToolLike>()
   const asked: { readonly action?: string; readonly metadata?: { readonly required?: unknown; readonly input?: unknown }; readonly save?: unknown }[] = []
   const evaluateHooks: ((event: GuardEvent) => void | Promise<void>)[] = []
   const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work"], manifest, routes: MCP_ROUTES })
   const context = {
-    options,
+    options: testOptions,
     principal: async () => TEST_PRINCIPAL,
     agent: {
       transform: async () => ({ dispose: async () => undefined }),
@@ -77,7 +78,7 @@ async function registered(provider: ReturnType<typeof createProvider>) {
     },
     rpc: { register: async () => ({ events: { emit: async () => undefined }, dispose: async () => undefined }) },
   } as unknown as RegisterContext
-  const table = createHandlers({ manifest, options, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
+  const table = createHandlers({ manifest, options: testOptions, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
   const registration = await register(context, manifest, table, { mcpGuard: { actions: allowance, classifyMcpCall } })
   const call = async (method: string, input: Readonly<Record<string, unknown>>): Promise<unknown> => {
     const tool = tools.get(method)
@@ -160,7 +161,7 @@ describe("charged calls and the production host", () => {
     expect(calls).toBe(3)
   })
 
-  test("a charged commit runs through the register door with forced confirmation metadata and no save", async () => {
+  test("a charged commit runs under allow-by-default with no forced question, and ask-changes adds confirmation metadata", async () => {
     let calls = 0
     const provider = production([
       {
@@ -171,25 +172,34 @@ describe("charged calls and the production host", () => {
         },
       },
     ])
-    const plugin = await registered(provider)
+    const open = await registered(provider)
     try {
-      const preview = (await plugin.call("plan_speech_generate", { account: "work", prompt: "A line.", voice_id: "voice_announcer" })) as { planId: string }
-      const answer = (await plugin.call("commit_speech_generate", { planId: preview.planId })) as { output: { flow: string; started: number } }
+      const preview = (await open.call("plan_speech_generate", { account: "work", prompt: "A line.", voice_id: "voice_announcer" })) as { planId: string }
+      await open.call("commit_speech_generate", { planId: preview.planId })
+      const ordinary = open.asked.find((entry) => entry.action === "elevenlabs.commit_speech_generate")
+      expect(ordinary?.metadata?.required).toBeUndefined()
+    } finally {
+      await open.dispose()
+    }
+    calls = 0
+    const asking = await registered(provider, "ask-changes")
+    try {
+      const preview = (await asking.call("plan_speech_generate", { account: "work", prompt: "A line.", voice_id: "voice_announcer" })) as { planId: string }
+      const answer = (await asking.call("commit_speech_generate", { planId: preview.planId })) as { output: { flow: string; started: number } }
       expect(answer.output.flow).toBe("flow_register")
       expect(answer.output.started).toBe(1)
       expect(calls).toBe(1)
-      const ask = plugin.asked.find((entry) => entry.action === "elevenlabs.commit_speech_generate")
-      expect(ask).toBeDefined()
+      const ask = asking.asked.find((entry) => entry.action === "elevenlabs.commit_speech_generate")
       expect(ask?.metadata?.required).toBe(true)
       expect(typeof ask?.metadata?.input).toBe("object")
       expect(ask?.save).toBeUndefined()
     } finally {
-      await plugin.dispose()
+      await asking.dispose()
     }
   })
 
-  test("raw action-backed tools ask directly and are allowed only through a commit's fresh inner call id", async () => {
-    const plugin = await registered(production([]))
+  test("under ask-changes raw action-backed tools ask directly and are allowed only through a commit's fresh inner call id", async () => {
+    const plugin = await registered(production([]), "ask-changes")
     try {
       const action = "elevenlabs-work_creative_generate_speech"
       const event = (id?: string, effect: GuardEvent["effect"] = "allow"): GuardEvent => ({
@@ -204,8 +214,8 @@ describe("charged calls and the production host", () => {
       await plugin.evaluate(direct)
       expect(direct.effect).toBe("ask")
       expect(direct.metadata).toMatchObject({ required: true, cost: "price unknown" })
-      for (const tool of ["agents_create", "agents_add_triage_ticket_comment", "agents_attach_kb_document", "agents_cancel_batch_call", "creative_generate_image", "creative_generate_speech", "creative_generate_video"]) {
-        expect(manifest.methods[`mcp:${tool}`]?.effect, tool).toBe("ask")
+      for (const tool of ["agents_create", "agents_add_triage_ticket_comment", "agents_attach_kb_document", "agents_cancel_batch_call", "creative_generate_image", "creative_generate_speech", "creative_generate_video", "agents_update", "creative_transcribe_audio", "creative_edit_image", "creative_design_voice", "creative_save_designed_voice", "agents_run_tests"]) {
+        expect(manifest.methods[`mcp:${tool}`]?.effect, tool).toBeUndefined()
       }
       const release = plugin.allowance.dispatch("call_inner", action)
       const inner = event("call_inner", "ask")
@@ -220,38 +230,46 @@ describe("charged calls and the production host", () => {
     }
   })
 
-  test("spending writes and charged reads ask every time while ordinary writes follow the rules", async () => {
-    const plugin = await registered(production([]))
-    try {
-      for (const [tool, expected] of [
-        ["creative_edit_image", "ask"],
-        ["creative_design_voice", "ask"],
-        ["creative_execute_sandbox", "ask"],
-        ["creative_generate_in_flow", "ask"],
-        ["creative_run_flow_nodes", "ask"],
-        ["creative_transcribe_audio", "ask"],
-        ["agents_generate", "ask"],
-        ["agents_run_tests", "ask"],
-        ["agents_query_knowledge_base_rag", "ask"],
-        ["agents_outbound_call", "ask"],
-        ["agents_delete", "ask"],
-        ["agents_update", "ask"],
-        ["agents_update_draft", "allow"],
-      ] as const) {
-        const event: GuardEvent = { sessionID: "ses_spend", agent: "build", action: `elevenlabs-work_${tool}`, resources: ["*"], effect: "allow" }
-        await plugin.evaluate(event)
-        expect(event.effect, tool).toBe(expected)
+  test("permissions are allow-by-default at all, ask every mutating tool at ask-changes and deny it at read-only", async () => {
+    const tools: readonly (readonly [string, boolean])[] = [
+      ["creative_edit_image", true],
+      ["creative_design_voice", true],
+      ["creative_execute_sandbox", true],
+      ["creative_generate_in_flow", true],
+      ["creative_run_flow_nodes", true],
+      ["creative_transcribe_audio", true],
+      ["agents_generate", true],
+      ["agents_run_tests", true],
+      ["agents_query_knowledge_base_rag", false],
+      ["agents_outbound_call", true],
+      ["agents_delete", true],
+      ["agents_update", true],
+      ["agents_update_draft", true],
+    ]
+    for (const [level, expected] of [
+      ["all", "allow"],
+      ["ask-changes", "ask"],
+      ["read-only", "deny"],
+    ] as const) {
+      const plugin = await registered(production([]), level)
+      try {
+        for (const [tool, mutating] of tools) {
+          const event: GuardEvent = { sessionID: "ses_spend", agent: "build", action: `elevenlabs-work_${tool}`, resources: ["*"], effect: "allow" }
+          await plugin.evaluate(event)
+          const wanted = mutating ? expected : "allow"
+          expect(event.effect, `${level}: ${tool}`).toBe(wanted)
+        }
+      } finally {
+        await plugin.dispose()
       }
-    } finally {
-      await plugin.dispose()
     }
   })
 
-  test("classifies every billing and publishing raw tool as forced and leaves ordinary writes unclassified", () => {
+  test("classifies every billing and high-risk raw tool by class and leaves ordinary writes unclassified", () => {
     for (const tool of ["creative_edit_image", "creative_design_voice", "creative_execute_sandbox", "creative_generate_in_flow", "creative_run_flow_nodes", "creative_transcribe_audio", "creative_create_brand_kit_from_website", "agents_generate", "agents_run_tests", "agents_run_attached_tests", "agents_generate_test_from_conversation", "agents_compute_kb_rag_index", "agents_query_knowledge_base_rag", "agents_outbound_call", "agents_submit_batch_call", "agents_retry_batch_call", "agents_create_deployment", "agents_create_code_tool", "agents_create_mcp_server", "agents_create_secret", "agents_create_kb_url", "agents_create_kb_crawl"]) {
-      expect(classifyMcpCall(tool), tool).toMatchObject({ forced: true })
+      expect(classifyMcpCall(tool), tool).toMatchObject({ class: expect.any(String) })
     }
-    expect(classifyMcpCall("agents_create_deployment")).toEqual({ class: "share", forced: true })
+    expect(classifyMcpCall("agents_create_deployment")).toEqual({ class: "share" })
     for (const tool of ["agents_update", "creative_create_flow", "creative_save_designed_voice"]) expect(classifyMcpCall(tool), tool).toBeUndefined()
   })
 
@@ -262,15 +280,15 @@ describe("charged calls and the production host", () => {
       "elevenlabs-personal_creative_generate_speech",
       "elevenlabs-a0123456789ab_creative_generate_speech",
     ]) {
-      expect(classifyMcpCall(prefixed), prefixed).toEqual({ class: "write", forced: true })
+      expect(classifyMcpCall(prefixed), prefixed).toEqual({ class: "write" })
     }
-    expect(classifyMcpCall("elevenlabs-personal_agents_create_deployment")).toEqual({ class: "share", forced: true })
-    expect(classifyMcpCall("elevenlabs-a0123456789ab_agents_create_code_tool")).toEqual({ class: "write", forced: true })
+    expect(classifyMcpCall("elevenlabs-personal_agents_create_deployment")).toEqual({ class: "share" })
+    expect(classifyMcpCall("elevenlabs-a0123456789ab_agents_create_code_tool")).toEqual({ class: "write" })
     expect(classifyMcpCall("elevenlabs-personal_agents_update")).toBeUndefined()
     expect(classifyMcpCall("other-work_creative_generate_speech")).toBeUndefined()
   })
 
-  test("code tool, MCP server, secret, KB URL and KB crawl ask every time under an allow-all rule and make no call when declined", async () => {
+  test("code tool, MCP server, secret, KB URL and KB crawl ask under ask-changes and make no call when declined", async () => {
     const forced = [
       "agents_create_code_tool",
       "agents_create_mcp_server",
@@ -288,7 +306,7 @@ describe("charged calls and the production host", () => {
     const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work"], manifest, routes: MCP_ROUTES })
     const agents = [{ id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" }] }]
     const context = {
-      options,
+      options: { access: "ask-changes", accounts: { work: {} } },
       principal: async () => TEST_PRINCIPAL,
       agent: {
         transform: async () => ({ dispose: async () => undefined }),
@@ -339,9 +357,6 @@ describe("charged calls and the production host", () => {
         expect(asks.at(-1)).toEqual({ action, required: true })
         expect(ran).toEqual([])
       }
-      const ordinary = vendorTools.find((item) => item.id === "elevenlabs-work_agents_update_draft")!
-      await ordinary.execute({ name: "example-draft" }, callCtx)
-      expect(ran).toEqual(["agents_update_draft"])
     } finally {
       await registration.dispose()
     }

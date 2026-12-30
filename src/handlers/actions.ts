@@ -1,5 +1,5 @@
 /**
- * The seven writes the plugin owns, each as a planning read and a commit (contract §8).
+ * The thirteen writes the plugin owns, each as a planning read and a commit (contract §8).
  *
  * A preview writes nothing, calls no provider tool and charges nothing. It checks the caller's input and attaches a
  * private binding of alias, region, active credential identity, local sign-in generation and the host-asserted grant
@@ -11,7 +11,7 @@
  * ElevenLabs tool the plan described through the provider under a fresh inner call id. On stock OpenCode, which asserts
  * no grant revision, the account binding alone decides; when a host asserts grants, the stored and current grant lists
  * must match exactly or the commit refuses. Charged generation previews answer the contract's unknown-price cost shape
- * in credits, never a zero-dollar amount, and commit after the register's forced confirmation.
+ * in credits, never a zero-dollar amount, and run under allow-by-default, asking under `ask-changes`.
  *
  * A plan carries a prompt, so its input is bounded well under the register's 64 KB plan limit: every text field
  * refuses a control character, a longer prompt is refused rather than truncated, because a truncated prompt is not the
@@ -35,6 +35,15 @@ export const COMMENT_LIMIT = 10_000
 
 /** The most characters a first message may take, so a plan stays small. */
 export const MESSAGE_LIMIT = 2_000
+
+/** The bounds for the voice design and save actions, each well under the register's 64 KB plan limit. */
+export const VOICE_DESCRIPTION_LIMIT = 2_000
+export const VOICE_TEXT_LIMIT = 4_000
+export const LANGUAGE_LIMIT = 32
+export const VOICE_SAVE_DESCRIPTION_LIMIT = 1_000
+
+/** The most workspace tests one test run may name. */
+export const TESTS_MAX = 20
 
 /** The most characters one `changes` sentence may take, the contract's limit for a preview field. */
 export const CHANGE_LIMIT = 500
@@ -250,11 +259,35 @@ function plannedTokenRequired(output: Readonly<Record<string, unknown>>, key: st
   return value
 }
 
-/** The kind a stored generation plan names, which must be the kind its action generates. */
-function plannedKind(output: Readonly<Record<string, unknown>>, kind: keyof typeof GENERATE): string {
+/** The kind a stored generation or spend plan names, which must be the kind its action produces. */
+function plannedKind(output: Readonly<Record<string, unknown>>, kind: string): string {
   const value = output["kind"]
-  if (value !== kind) refusePlan(`the stored plan's kind is not ${kind}, which this action generates`)
+  if (value !== kind) refusePlan(`the stored plan's kind is not ${kind}, which this action produces`)
   return kind
+}
+
+/** A stored plan's bounded language code, with the same 32-character rule the preview applies. */
+function plannedLanguage(output: Readonly<Record<string, unknown>>): string {
+  const language = plannedString(output, "language", LANGUAGE_LIMIT)
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(language)) refusePlan("the stored plan's language is not a language code")
+  return language
+}
+
+/** A stored plan's list of 1 to `most` bounded tokens, each checked exactly as the preview checked it. */
+function plannedTokens(output: Readonly<Record<string, unknown>>, key: string, most: number): string[] {
+  const value = output[key]
+  if (!Array.isArray(value) || value.length === 0 || value.length > most) refusePlan(`the stored plan's ${key} is not a list of 1 to ${most} ids`)
+  const found: string[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (typeof entry !== "string" || entry.trim() === "") refusePlan(`the stored plan has a ${key} entry that is not a non-empty string`)
+    const token = entry.trim()
+    if (!TOKEN.test(token)) refusePlan(`the stored plan has a ${key} entry that is not a bounded token`)
+    if (seen.has(token)) refusePlan(`the stored plan repeats a ${key} entry`)
+    seen.add(token)
+    found.push(token)
+  }
+  return found
 }
 
 /** A whole number of takes from a stored plan's output, within the range this action keeps. */
@@ -338,9 +371,26 @@ async function runCommit(run: Read, tool: string, input: Record<string, unknown>
   }
 }
 
-/** A generation answer that names none of the fields an acknowledgement carries has an unknown outcome. */
-function uncertainGeneration(kind: keyof typeof GENERATE): never {
+/** A spend answer that names none of the fields an acknowledgement carries has an unknown outcome. */
+function uncertainGeneration(kind: string): never {
   throw new ProviderError("UNAVAILABLE", `ElevenLabs did not confirm the ${kind} request, so its outcome is unknown and it may have started and spent credits`, "Do not repeat the call. Check the flow and the workspace in ElevenLabs before planning a new run.")
+}
+
+/** Whether a generation-like answer confirms that ElevenLabs accepted the request. */
+function confirmedSpendData(data: unknown): boolean {
+  const summary = plain(data) && plain(data["summary"]) ? data["summary"] : undefined
+  return (
+    plain(data) &&
+    (text(data["flow_id"], 128) !== undefined ||
+      (Array.isArray(data["session_ids"]) && data["session_ids"].length > 0) ||
+      (Array.isArray(data["generation_links"]) && data["generation_links"].length > 0) ||
+      whole(summary?.["generations_started"]) !== undefined ||
+      whole(summary?.["failed"]) !== undefined ||
+      text(data["test_run_id"], 128) !== undefined ||
+      text(data["test_invocation_id"], 128) !== undefined ||
+      (Array.isArray(data["test_run_ids"]) && data["test_run_ids"].length > 0) ||
+      (Array.isArray(data["test_invocation_ids"]) && data["test_invocation_ids"].length > 0))
+  )
 }
 
 /** The three generations share one behaviour: a line, a model and a number of takes. */
@@ -549,6 +599,330 @@ const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
       const batch = plannedTokenRequired(output, "batch")
       await runCommit(run, "agents_cancel_batch_call", { batch_id: batch }, "the batch call cancellation")
       return { account, batch, cancelled: true }
+    },
+  },
+  "elevenlabs.agent-update": {
+    operations: ["agents_update"],
+    async preview(input, account) {
+      const agent = requiredToken(input, "agent_id", "The agent")
+      const branch = token(input, "branch_id")
+      const name = optional(input, "name", 100)
+      const labels = tags(input, "tags")
+      if (name === undefined && labels === undefined) refuseInput(["name or tags must name a field to change"])
+      const scope = branch === undefined ? "the live agent" : `the branch ${branch}`
+      return {
+        output: {
+          account,
+          agent,
+          ...(branch === undefined ? {} : { branch }),
+          ...(name === undefined ? {} : { name }),
+          ...(labels === undefined ? {} : { tags: labels }),
+        },
+        changes: [
+          change(`Update ${scope} for agent ${agent}.`),
+          change(name === undefined ? "The agent's name stays as it is." : `The agent's name becomes "${name}".`),
+          change(labels === undefined ? "The agent's tags stay as they are." : `The agent's tags become: ${labels.join(", ")}.`),
+          change(branch === undefined ? "The live agent uses the change as soon as the update runs." : "The change is staged on that branch and reaches live traffic only when the branch is published."),
+        ],
+        cost: "Updating an agent is free; calls and tests still spend credits.",
+      }
+    },
+    async commit(account, output, run) {
+      const agent = plannedTokenRequired(output, "agent")
+      const branch = plannedToken(output, "branch")
+      const name = plannedOptional(output, "name", 100)
+      const labels = output["tags"]
+      let named: string[] | undefined
+      if (labels !== undefined) {
+        if (!Array.isArray(labels) || labels.length === 0 || labels.length > TAGS_MAX) refusePlan(`the stored plan's tags are not a list of 1 to ${TAGS_MAX} tags`)
+        named = []
+        for (const entry of labels) {
+          if (typeof entry !== "string" || entry.trim() === "") refusePlan("the stored plan has a tag that is not a non-empty string")
+          if (hasControl(entry)) refusePlan("the stored plan has a tag carrying a control character")
+          if (entry.trim().length > 64) refusePlan(`the stored plan has a tag of ${entry.trim().length} characters, over 64`)
+          named.push(entry.trim())
+        }
+      }
+      if (name === undefined && named === undefined) refusePlan("the stored plan names no name or tag to update")
+      await runCommit(
+        run,
+        "agents_update",
+        {
+          agent_id: agent,
+          ...(branch === undefined ? {} : { branch_id: branch }),
+          ...(name === undefined ? {} : { name }),
+          ...(named === undefined ? {} : { tags: named }),
+        },
+        "the agent update",
+      )
+      return { account, agent, branch: branch ?? null, name: name ?? null, tags: named ?? null, updated: true }
+    },
+  },
+  "elevenlabs.transcribe": {
+    operations: ["creative_transcribe_audio"],
+    async preview(input, account) {
+      const model = token(input, "model_id")
+      if (model === undefined) refuseInput(["model_id must name a transcription model"])
+      const flow = token(input, "flow_id")
+      const viewState = token(input, "view_state_id")
+      return {
+        output: {
+          account,
+          kind: "transcription",
+          model,
+          ...(flow === undefined ? {} : { flow }),
+          ...(viewState === undefined ? {} : { view_state: viewState }),
+        },
+        changes: [
+          change(`Transcribe audio with ${model}${flow === undefined ? " on a new Flow" : ` on the Flow ${flow}`}.`),
+          change("Nothing has been transcribed, charged or written yet; this preview does not call ElevenLabs' estimate_only path, which can create a flow and a node; the commit runs the confirmed tool once."),
+          change("Running the transcription spends ElevenLabs credits. The USD price is unknown and credits are never converted to dollars. The commit runs after confirmation."),
+        ],
+        cost: {
+          kind: "unknown",
+          unit: "credits",
+          note: `Transcribing audio with ${model} spends ElevenLabs credits; the USD price is unknown.`,
+        },
+      }
+    },
+    async commit(account, output, run) {
+      plannedKind(output, "transcription")
+      const model = plannedTokenRequired(output, "model")
+      const flow = plannedToken(output, "flow")
+      const viewState = plannedToken(output, "view_state")
+      const data = await runCommit(
+        run,
+        "creative_transcribe_audio",
+        {
+          model_id: model,
+          ...(flow === undefined ? {} : { flow_id: flow }),
+          ...(viewState === undefined ? {} : { view_state_id: viewState }),
+        },
+        "the transcription request",
+      )
+      if (!confirmedSpendData(data)) uncertainGeneration("transcription")
+      const links = linksOf(data)
+      const sessions = sessionsOf(data)
+      const summary = plain(data) && plain(data["summary"]) ? data["summary"] : undefined
+      const returnedFlow = plain(data) ? text(data["flow_id"], 128) : undefined
+      const counts = countsOf(data, links, sessions)
+      const confirmed =
+        returnedFlow !== undefined ||
+        sessions.length > 0 ||
+        links.length > 0 ||
+        (plain(data) && Array.isArray(data["generation_links"]) && data["generation_links"].length > 0) ||
+        whole(summary?.["generations_started"]) !== undefined ||
+        whole(summary?.["failed"]) !== undefined
+      if (!confirmed) uncertainGeneration("transcription")
+      return { account, kind: "transcription", flow: returnedFlow ?? null, session_ids: sessions, started: counts.started, failed: counts.failed, links }
+    },
+  },
+  "elevenlabs.image-edit": {
+    operations: ["creative_edit_image"],
+    async preview(input, account) {
+      const prompt = required(input, "prompt", "The prompt", PROMPT_LIMIT)
+      const model = token(input, "model_id") ?? "gpt-image-2.5-sunburst"
+      const generations = takes(input, "generations_count", 1, 4, 1)
+      const flow = token(input, "flow_id")
+      const work = `${generations} ${generations === 1 ? "take" : "takes"} of image editing`
+      return {
+        output: {
+          account,
+          kind: "image-edit",
+          prompt,
+          model,
+          generations,
+          ...(flow === undefined ? {} : { flow }),
+        },
+        changes: [
+          change(`Edit an image with ${model} for ${work}${flow === undefined ? "" : ` on the Flow ${flow}`}, from: ${prompt}`),
+          change("Nothing has been edited, charged or written yet; this preview does not call ElevenLabs' estimate_only path, which can create a flow and a node; the commit runs the confirmed tool once."),
+          change(`Editing the image spends ElevenLabs credits for ${work}. The USD price is unknown and credits are never converted to dollars. The commit runs after confirmation.`),
+        ],
+        cost: {
+          kind: "unknown",
+          unit: "credits",
+          note: "Editing an image spends ElevenLabs credits; the USD price is unknown.",
+        },
+      }
+    },
+    async commit(account, output, run) {
+      plannedKind(output, "image-edit")
+      const prompt = plannedString(output, "prompt", PROMPT_LIMIT)
+      const model = plannedTokenRequired(output, "model")
+      const generations = plannedTakes(output, "generations", 1, 4)
+      const flow = plannedToken(output, "flow")
+      const data = await runCommit(
+        run,
+        "creative_edit_image",
+        {
+          prompt,
+          model_id: model,
+          generations_count: generations,
+          ...(flow === undefined ? {} : { flow_id: flow }),
+        },
+        "the image edit request",
+      )
+      if (!confirmedSpendData(data)) uncertainGeneration("image edit")
+      const links = linksOf(data)
+      const sessions = sessionsOf(data)
+      const summary = plain(data) && plain(data["summary"]) ? data["summary"] : undefined
+      const returnedFlow = plain(data) ? text(data["flow_id"], 128) : undefined
+      const counts = countsOf(data, links, sessions)
+      const confirmed =
+        returnedFlow !== undefined ||
+        sessions.length > 0 ||
+        links.length > 0 ||
+        (plain(data) && Array.isArray(data["generation_links"]) && data["generation_links"].length > 0) ||
+        whole(summary?.["generations_started"]) !== undefined ||
+        whole(summary?.["failed"]) !== undefined
+      if (!confirmed) uncertainGeneration("image edit")
+      return { account, kind: "image-edit", flow: returnedFlow ?? null, session_ids: sessions, started: counts.started, failed: counts.failed, links }
+    },
+  },
+  "elevenlabs.voice-design": {
+    operations: ["creative_design_voice"],
+    async preview(input, account) {
+      const voiceDescription = required(input, "voice_description", "The voice description", VOICE_DESCRIPTION_LIMIT)
+      const textLine = required(input, "text", "The line to read", VOICE_TEXT_LIMIT)
+      const language = required(input, "language", "The language", LANGUAGE_LIMIT)
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(language)) refuseInput(["language must carry no whitespace or control characters"])
+      const model = token(input, "model_id")
+      return {
+        output: {
+          account,
+          voice_description: voiceDescription,
+          text: textLine,
+          language,
+          ...(model === undefined ? {} : { model }),
+        },
+        changes: [
+          change(`Design a voice from: ${voiceDescription}`),
+          change(`Have it read, in ${language}: ${textLine}`),
+          change("Nothing has been designed, charged or written yet; this preview calls no provider tool and runs the confirmed tool once after confirmation."),
+          change("Designing a voice spends ElevenLabs credits. The USD price is unknown and credits are never converted to dollars."),
+        ],
+        cost: {
+          kind: "unknown",
+          unit: "credits",
+          note: "Designing a voice spends ElevenLabs credits; the USD price is unknown.",
+        },
+      }
+    },
+    async commit(account, output, run) {
+      const voiceDescription = plannedString(output, "voice_description", VOICE_DESCRIPTION_LIMIT)
+      const textLine = plannedString(output, "text", VOICE_TEXT_LIMIT)
+      const language = plannedLanguage(output)
+      const model = plannedToken(output, "model")
+      const data = await runCommit(
+        run,
+        "creative_design_voice",
+        {
+          voice_description: voiceDescription,
+          text: textLine,
+          language,
+          ...(model === undefined ? {} : { model_id: model }),
+        },
+        "the voice design request",
+      )
+      if (!plain(data) || Object.keys(data).length === 0) uncertainGeneration("voice design")
+      const raw = plain(data) ? data["generated_voice_ids"] : undefined
+      const ids: string[] = []
+      if (Array.isArray(raw)) {
+        for (const entry of raw) {
+          const id = text(entry, 128)
+          if (id !== undefined) ids.push(id)
+          if (ids.length >= 8) break
+        }
+      }
+      const single = plain(data) ? text(data["generated_voice_id"], 128) : undefined
+      if (ids.length === 0 && single !== undefined) ids.push(single)
+      return { account, voice_description: voiceDescription, language, generated_voice_ids: ids }
+    },
+  },
+  "elevenlabs.voice-save": {
+    operations: ["creative_save_designed_voice"],
+    async preview(input, account) {
+      const generatedVoice = requiredToken(input, "generated_voice_id", "The generated voice")
+      const name = required(input, "name", "The name", 100)
+      const description = required(input, "description", "The description", VOICE_SAVE_DESCRIPTION_LIMIT)
+      return {
+        output: { account, generated_voice: generatedVoice, name, description },
+        changes: [
+          change(`Save the designed voice ${generatedVoice} as "${name}".`),
+          change(`Its description reads: ${description}`),
+          change("The saved voice joins the workspace and can be used by agents or speech generation."),
+        ],
+        cost: "Saving a designed voice is free; designing or using voices may spend credits.",
+      }
+    },
+    async commit(account, output, run) {
+      const generatedVoice = plannedTokenRequired(output, "generated_voice")
+      const name = plannedString(output, "name", 100)
+      const description = plannedString(output, "description", VOICE_SAVE_DESCRIPTION_LIMIT)
+      const data = await runCommit(
+        run,
+        "creative_save_designed_voice",
+        { generated_voice_id: generatedVoice, name, description },
+        "the designed voice save",
+      )
+      const voice = plain(data) ? (text(data["voice_id"], 128) ?? text(data["generated_voice_id"], 128)) : undefined
+      return { account, voice: voice ?? null, name, saved: true }
+    },
+  },
+  "elevenlabs.agent-test-run": {
+    operations: ["agents_run_tests"],
+    async preview(input, account) {
+      const agent = requiredToken(input, "agent_id", "The agent")
+      const rawTests = input["test_ids"]
+      if (!Array.isArray(rawTests) || rawTests.length === 0 || rawTests.length > TESTS_MAX) refuseInput([`test_ids must list 1 to ${TESTS_MAX} test ids`])
+      const tests: string[] = []
+      const seen = new Set<string>()
+      for (const entry of rawTests) {
+        if (typeof entry !== "string" || entry.trim() === "") refuseInput(["every test_ids entry must be a non-empty string"])
+        const tokenValue = entry.trim()
+        if (!TOKEN.test(tokenValue)) refuseInput(["every test_ids entry must be letters, digits, dots, dashes or underscores, starting with a letter or a digit"])
+        if (seen.has(tokenValue)) refuseInput(["test_ids repeats a test id"])
+        seen.add(tokenValue)
+        tests.push(tokenValue)
+      }
+      const work = `${tests.length} ${tests.length === 1 ? "test" : "tests"}`
+      return {
+        output: { account, agent, tests },
+        changes: [
+          change(`Run ${work} against agent ${agent}: ${tests.join(", ")}.`),
+          change("Nothing has run, charged or written yet; this preview calls no provider tool and runs the confirmed tool once after confirmation."),
+          change(`Running ${work} spends ElevenLabs credits. The USD price is unknown and credits are never converted to dollars.`),
+        ],
+        cost: {
+          kind: "unknown",
+          unit: "credits",
+          note: `Running ${work} against agent ${agent} spends ElevenLabs credits; the USD price is unknown.`,
+        },
+      }
+    },
+    async commit(account, output, run) {
+      const agent = plannedTokenRequired(output, "agent")
+      const tests = plannedTokens(output, "tests", TESTS_MAX)
+      const data = await runCommit(
+        run,
+        "agents_run_tests",
+        { agent_id: agent, body: { tests: tests.map((test_id) => ({ test_id })) } },
+        "the agent test run",
+      )
+      if (!plain(data) || Object.keys(data).length === 0) uncertainGeneration("test run")
+      const rawIds = plain(data)
+        ? (Array.isArray(data["test_run_ids"]) ? data["test_run_ids"] : Array.isArray(data["test_invocation_ids"]) ? data["test_invocation_ids"] : Array.isArray(data["run_ids"]) ? data["run_ids"] : [])
+        : []
+      const runIds: string[] = []
+      for (const entry of rawIds) {
+        const id = text(entry, 128)
+        if (id !== undefined) runIds.push(id)
+        if (runIds.length >= 20) break
+      }
+      const single = plain(data) ? (text(data["test_run_id"], 128) ?? text(data["test_invocation_id"], 128)) : undefined
+      if (runIds.length === 0 && single !== undefined) runIds.push(single)
+      return { account, agent, tests, ...(runIds.length === 0 ? {} : { run_ids: runIds }), started: true }
     },
   },
 }

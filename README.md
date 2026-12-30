@@ -38,22 +38,25 @@ plugin-contract · MCP · OpenMono docs
 ElevenLabs' hosted MCP server as an OpenCode plugin: voice and chat agents, the calls they took, and generated speech,
 images and video on Flows. It is for a person who runs an ElevenLabs workspace and works in OpenCode: ask an agent to
 find an agent, read what a caller said, or make a voice clip without leaving the session. Several workspaces can be
-signed in at once, one per alias, each with its own sign-in and its own region. On stock OpenCode, `status`,
-`accounts_list`, `probe`, `events_list`, the eight `plan_*` previews and all eight commits work through the contract's
-permission ask and plugin-local journal. Each charged generation preview carries the contract's unknown-price shape
-`{ kind: "unknown", unit: "credits", note }` and never a zero-dollar placeholder; every commit asks freshly with
-`metadata: { required: true, input }` and no saved answer. The raw-write permission hook asks on every direct call to the
-seven action-backed raw tools (the action shows more before the person decides), while a planned commit runs its own
-vendor tool under a fresh inner call id without a second question. Every other
-pass-through tool works by class: send, delete, export and spending calls ask every time, and ordinary non-spending
-writes follow the person's rules and the access level.
+signed in at once, one per alias, each with its own sign-in and its own region. Permissions are allow-by-default under
+`options.access: "all"`: every non-denied method and pass-through tool runs unless a user OpenCode rule, an operator
+policy, `effect: "deny"` or a narrower access level stops it. `ask-changes` asks before every mutating call and
+`read-only` denies every mutating call. On stock OpenCode, `status`, `accounts_list`, `probe`, `events_list`, the
+catalogue snapshots, the fourteen `plan_*` previews and all fourteen commits work through the contract's
+permission gate and plugin-local journal; under `ask-changes` a commit asks freshly with
+`metadata: { required: true, input }` and no saved answer. Each charged generation preview carries the contract's
+unknown-price shape `{ kind: "unknown", unit: "credits", note }` and never a zero-dollar placeholder. The raw-write
+permission hook still wraps the action-backed raw tools and checks a commit's fresh inner call id without a second
+question.
 
 ## What it does
 
-- Find and read the voice and chat agents in a workspace, with protected preview-then-commit actions for creating an
-  agent and attaching knowledge.
+- Find and read the voice and chat agents in a workspace, with protected preview-then-commit actions for creating and
+  updating an agent, attaching knowledge and running agent tests.
 - Read what callers said: the transcript, summary, score and feedback of the calls the agents took.
-- Make speech, images and video on Flows through protected actions, and read voices, models, guides and flow runs.
+- Read the workspace catalogues: agents, voices and knowledge-base documents as bounded free snapshots.
+- Make speech, images and video on Flows through protected actions, edit images, transcribe audio, design and save
+  voices, and read models, guides and flow runs.
 - Follow the calls a workspace took as a cursor-based feed, metadata only, for an automation to collect.
 - Save a generated file to disk from its signed link, so the bytes never enter the conversation.
 - Keep several workspaces apart, one alias and one sign-in each, in any of the five regions.
@@ -64,10 +67,10 @@ writes follow the person's rules and the access level.
   they took, and generated speech, images and video, with one alias and one sign-in per workspace.
 - **Not for:** the OpenCode host, the app or the vendor's service. OpenCode runs the host, `app` holds the app that uses
   the plugin, ElevenLabs runs its MCP server, and `plugin-contract` holds the plugin contract this repository builds on.
-- **Publishes:** `v0.0.14` is a release for OpenCode 2.6.7. Its bundle is `dist/index.js`; the package version is
-  `0.0.14`, the `capabilities` manifest is version `2`, and `tested` stays empty pending stock binary evidence.
+- **Publishes:** `v0.0.15` is a release for OpenCode 2.6.7. Its bundle is `dist/index.js`; the package version is
+  `0.0.15`, the `capabilities` manifest is version `2`, and `tested` stays empty pending stock binary evidence.
   Nothing is published to npm.
-- **Consumes:** `plugin-contract` at `v0.8.1`, pinned by tag in `package.json` and bundled into `dist/index.js`;
+- **Consumes:** `plugin-contract` at `v0.8.3`, pinned by tag in `package.json` and bundled into `dist/index.js`;
   `@opencode/plugin` and `@opencode/sdk` from the host and devDependencies; and ElevenLabs' hosted MCP server at its
   five region endpoints, on a `v1` API whose seven OAuth scopes are fixed in `src/provider/elevenlabs.ts`.
 - **Run by:** the OpenCode hosts that install it: a person's OpenCode, and the app's OpenCode host in `app`. `deploy`
@@ -77,7 +80,7 @@ writes follow the person's rules and the access level.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.1/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.3/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 Show only the scopes the current connection requests, then the scopes the provider actually grants.
 
@@ -85,39 +88,45 @@ Show only the scopes the current connection requests, then the scopes the provid
 
 - **ElevenLabs' own tools, unchanged.** All 245 tools of the hosted server are passed through and classified one by
   one: reads, writes, sends, deletes and one export.
-- **Eight preview-then-commit actions.** Every action has a title, description, input titles, a reversibility flag
+- **Fourteen preview-then-commit actions.** Every action has a title, description, input titles, a reversibility flag
   and a combined `effects` list. A preview binds its plan to the alias, region, active credential identity (or explicit
   unauthenticated state), local sign-in state and, when a host asserts one, the grant revision; it writes nothing, calls
-  no provider tool and charges nothing. The three generations are `spend` actions whose previews do not call
-  `estimate_only` (that vendor path can create a flow and a node), and their `cost` is the contract's unknown-price
-  shape in credits, never a zero-dollar amount; the agent and knowledge base writes are `local`, and the ticket comment
-  and batch cancel reach people (`notify`). Every own commit carries `effect: ask`, asks freshly with
-  `metadata: { required: true, input }` and no saved answer, takes only the `planId`, verifies the account binding and
-  any host-asserted grant revision, then runs one declared tool once through the raw-write guard's fresh inner call id.
-  On stock OpenCode, which asserts no grant revision, the account binding alone decides. When a host asserts grants, the
-  stored and current grant lists must match exactly or the commit fails closed. A known credential, account or region
-  change also refuses an old plan; unchanged connection metadata does not prove a credential unchanged across a
-  same-subject OAuth refresh. A commit that fails or is unclear after dispatch is uncertain: its plan is spent and it is
-  never repeated automatically. Only a genuine structural host `Permission.*` denial before dispatch is a definite
-  no-effect refusal; a vendor `Tool.Error` whose text says permission denied is uncertain.
-- **Protected writes.** Every pass-through tool works by class. The seven action-backed raw tools ask every time through
-  the raw-write permission hook (the action shows more before the person decides), while a commit's own fresh inner call
-  id runs without a second question.
-  Send, delete and export calls ask every time, and personal reads that carry `effect: ask` keep asking. The nineteen
-  billing tools also ask every time through the per-call classifier, including `creative_edit_image`,
-  `creative_design_voice`, `creative_execute_sandbox`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
-  `creative_transcribe_audio`, `creative_create_brand_kit_from_website`, `agents_outbound_call`,
-  `agents_submit_batch_call`, `agents_retry_batch_call`, `agents_run_tests`, `agents_run_attached_tests`,
-  `agents_generate`, `agents_generate_test_from_conversation`, `agents_compute_kb_rag_index` and
-  `agents_query_knowledge_base_rag`. Ordinary non-spending writes follow the person's rules and the access level, so an
-  allow rule can run them without a prompt. `read-only` denies every non-read call.
-- **A metadata-only conversations feed.** No caller, transcript, summary, score or feedback, so an automation can hold
-  the feed without holding a person's words.
+  no provider tool and charges nothing. The three generations plus transcription, image editing, voice design and agent
+  test runs are `spend` actions whose previews do not call `estimate_only` (that vendor path can create a flow and a
+  node), and their `cost` is the contract's unknown-price shape in credits, never a zero-dollar amount; the agent,
+  knowledge base and voice-save writes are `local`, and the ticket comment and batch cancel reach people (`notify`).
+  Every own commit is a single-use plan that takes only the `planId`, verifies the account binding and any
+  host-asserted grant revision, then runs one declared tool once through the raw-write guard's fresh inner call id.
+  Permissions are allow-by-default under `all`; under `ask-changes` a commit asks freshly with
+  `metadata: { required: true, input }` and no saved answer, and `read-only` denies it. On stock OpenCode, which asserts
+  no grant revision, the account binding alone decides. When a host asserts grants, the stored and current grant lists
+  must match exactly or the commit fails closed. A known credential, account or region change also refuses an old plan;
+  unchanged connection metadata does not prove a credential unchanged across a same-subject OAuth refresh. A commit that
+  fails or is unclear after dispatch is uncertain: its plan is spent and it is never repeated automatically. Only a
+  genuine structural host `Permission.*` denial before dispatch is a definite no-effect refusal; a vendor `Tool.Error`
+  whose text says permission denied is uncertain.
+- **Protected writes.** Every pass-through tool is classified by class. Under `all` every non-denied method runs without
+  a forced prompt; `ask-changes` asks before every mutating call and `read-only` denies every mutating call. A user
+  OpenCode rule (`ask` or `deny`) always applies. The raw-write permission hook wraps action-backed raw tools and checks
+  a commit's inner call id, while `classifyMcpCall` supplies the true class for the nineteen billing tools and high-risk
+  writes, including `creative_edit_image`, `creative_design_voice`, `creative_execute_sandbox`,
+  `creative_generate_in_flow`, `creative_run_flow_nodes`, `creative_transcribe_audio`,
+  `creative_create_brand_kit_from_website`, `agents_outbound_call`, `agents_submit_batch_call`,
+  `agents_retry_batch_call`, `agents_run_tests`, `agents_run_attached_tests`, `agents_generate`,
+  `agents_generate_test_from_conversation`, `agents_compute_kb_rag_index`, `agents_query_knowledge_base_rag`,
+  `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`, `agents_create_kb_url` and
+  `agents_create_kb_crawl`.
+- **Five free sources.** `elevenlabs.conversations` (metadata-only events) and `elevenlabs.conversations.list` (a list
+  snapshot), plus bounded catalogue snapshots: `elevenlabs.agents` (table), `elevenlabs.voices` (table) and
+  `elevenlabs.knowledge-base` (list).
+- **A metadata-only conversations feed, and free catalogue snapshots.** No caller, transcript, summary, score or
+  feedback, so an automation can hold the feed without holding a person's words; the catalogue snapshots read agents,
+  voices and knowledge-base documents as bounded tables or lists.
 - **One account per alias.** `elevenlabs` for the default, `elevenlabs-<alias>` for the others, each signed in through
   `/mcps` and each free to sit in a different region.
 - **One ceiling for everything.** `all`, `ask-changes` or `read-only` covers the plugin's methods and the pass-through
-  tools; own commits and sensitive reads or calls ask at the default and `ask-changes` levels, and `read-only` denies
-  every change.
+  tools: `all` allows non-denied methods by default, `ask-changes` asks before every mutating call, `read-only` denies
+  every mutating call, and a user OpenCode rule or `effect: "deny"` always applies.
 - **Scopes are not guessed.** `probe` and `status` report the alias owner and sign-in state only; the host connection
   screen shows the requested and granted scopes.
 - **No runtime dependencies.** The built entry is committed, so a Git tag installs without a build step.
@@ -128,7 +137,7 @@ Show only the scopes the current connection requests, then the scopes the provid
 
 ```sh
 # install the plugin, then open OpenCode, open /mcps, choose elevenlabs and sign in
-opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.14
+opencode plugin add github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.15
 opencode
 
 # ask: "Which of my agents spoke to callers this week, and what did they ask about?"
@@ -405,6 +414,9 @@ requested and granted scopes.
 | `mcp:creative_update_node` | write | none | `creative_update_node` |
 | `mcp:creative_upload_flow_reference` | write | none | `creative_upload_flow_reference` |
 | `mcp:get_more_tools` | write | none | `get_more_tools` |
+| `agents_read` | read | optional | `agents_list` |
+| `voices_read` | read | optional | `creative_list_voices` |
+| `knowledge_read` | read | optional | `agents_list_knowledge_base` |
 | `events_list` | read | optional | `agents_list_conversations`, `agents_list`, `agents_get` |
 | `probe` | read | optional | none |
 | `status` | read | none | none |
@@ -427,6 +439,18 @@ requested and granted scopes.
 | `commit_kb_attach` | write | none | `agents_attach_kb_document` |
 | `plan_batch_call_cancel` | read | optional | none |
 | `commit_batch_call_cancel` | write | none | `agents_cancel_batch_call` |
+| `plan_agent_update` | read | optional | none |
+| `commit_agent_update` | send | none | `agents_update` |
+| `plan_transcribe` | read | optional | none |
+| `commit_transcribe` | write | none | `creative_transcribe_audio` |
+| `plan_image_edit` | read | optional | none |
+| `commit_image_edit` | write | none | `creative_edit_image` |
+| `plan_voice_design` | read | optional | none |
+| `commit_voice_design` | write | none | `creative_design_voice` |
+| `plan_voice_save` | read | optional | none |
+| `commit_voice_save` | write | none | `creative_save_designed_voice` |
+| `plan_agent_test_run` | read | optional | none |
+| `commit_agent_test_run` | write | none | `agents_run_tests` |
 
 ### Sources
 
@@ -434,6 +458,9 @@ requested and granted scopes.
 |---|---|---|---|---|---|---|---|
 | `elevenlabs.conversations` | events | `session` | `events_list` | meeting | true | `agents_list_conversations`, `agents_list`, `agents_get` | free |
 | `elevenlabs.conversations.list` | snapshot | `list` | `events_list` | meeting | true | `agents_list_conversations` | free |
+| `elevenlabs.agents` | snapshot | `table` | `agents_read` | work | true | `agents_list` | free |
+| `elevenlabs.voices` | snapshot | `table` | `voices_read` | work | true | `creative_list_voices` | free |
+| `elevenlabs.knowledge-base` | snapshot | `list` | `knowledge_read` | document | true | `agents_list_knowledge_base` | free |
 
 ### Actions
 
@@ -447,6 +474,12 @@ requested and granted scopes.
 | `elevenlabs.ticket-comment` | notify | `plan_ticket_comment` | `commit_ticket_comment` |
 | `elevenlabs.kb-attach` | local | `plan_kb_attach` | `commit_kb_attach` |
 | `elevenlabs.batch-call-cancel` | notify | `plan_batch_call_cancel` | `commit_batch_call_cancel` |
+| `elevenlabs.agent-update` | local | `plan_agent_update` | `commit_agent_update` |
+| `elevenlabs.transcribe` | spend | `plan_transcribe` | `commit_transcribe` |
+| `elevenlabs.image-edit` | spend | `plan_image_edit` | `commit_image_edit` |
+| `elevenlabs.voice-design` | spend | `plan_voice_design` | `commit_voice_design` |
+| `elevenlabs.voice-save` | local | `plan_voice_save` | `commit_voice_save` |
+| `elevenlabs.agent-test-run` | spend | `plan_agent_test_run` | `commit_agent_test_run` |
 
 ### Bus events
 
@@ -501,7 +534,7 @@ the release steps.
 ## Release
 
 An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. Beta tags are immutable and never
-reused. A consumer installs `github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.14`.
+reused. A consumer installs `github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.15`.
 
 ## Licence
 

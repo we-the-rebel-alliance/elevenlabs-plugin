@@ -36,6 +36,12 @@ const inputs = {
   plan_ticket_comment: { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." },
   plan_kb_attach: { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" },
   plan_batch_call_cancel: { batch_id: "batch_1" },
+  plan_agent_update: { agent_id: "agent_1", name: "Support triage v2" },
+  plan_transcribe: { model_id: "scribe_v3" },
+  plan_image_edit: { prompt: "Remove the background and warm the product photo.", model_id: "gpt-image-2" },
+  plan_voice_design: { voice_description: "A calm, low narrator voice with a slow pace and a warm tone.", text: "Welcome to Acme support.", language: "en" },
+  plan_voice_save: { generated_voice_id: "voice_generated_1", name: "Narrator calm", description: "A calm, low narrator voice." },
+  plan_agent_test_run: { agent_id: "agent_1", test_ids: ["test_1", "test_2"] },
 }
 const fixture = syntheticProviderFixture({
   plugin: pkg.capabilities.plugin.name,

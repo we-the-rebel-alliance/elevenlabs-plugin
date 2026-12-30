@@ -76,6 +76,12 @@ describe("the conformance fixture", () => {
       "elevenlabs.ticket-comment",
       "elevenlabs.kb-attach",
       "elevenlabs.batch-call-cancel",
+      "elevenlabs.agent-update",
+      "elevenlabs.transcribe",
+      "elevenlabs.image-edit",
+      "elevenlabs.voice-design",
+      "elevenlabs.voice-save",
+      "elevenlabs.agent-test-run",
     ])
     for (const entry of fixture.actions) {
       const preview = entry.preview?.answer ?? {}
@@ -131,13 +137,19 @@ describe("the conformance fixture", () => {
     const fixture = recorded() as { rpc: { inputs: Record<string, Record<string, unknown>> } }
     expect(Object.keys(fixture.rpc.inputs).sort()).toEqual([
       "plan_agent_create",
+      "plan_agent_test_run",
+      "plan_agent_update",
       "plan_batch_call_cancel",
+      "plan_image_edit",
       "plan_image_generate",
       "plan_kb_attach",
       "plan_save_media",
       "plan_speech_generate",
       "plan_ticket_comment",
+      "plan_transcribe",
       "plan_video_generate",
+      "plan_voice_design",
+      "plan_voice_save",
     ])
   })
 })

@@ -181,8 +181,34 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
         if (refused !== undefined) throw new ProviderError("UNAVAILABLE", `ElevenLabs' ${tool} failed: ${refused}`, "Read the plugin's status, and follow its next step.")
         const key = `${alias}:${tool}`
         const loss = unknown.get(key)
-        if (tool === "agents_list") return { agents: [{ agent_id: "agent_checkout" }, { agent_id: "agent_support" }], has_more: false }
+        if (tool === "agents_list") {
+          return {
+            agents: [
+              { agent_id: "agent_checkout", name: "Checkout", tags: ["support"], archived: false, created_at_unix_secs: 1_794_900_000 },
+              { agent_id: "agent_support", name: "Support", tags: [], archived: false, created_at_unix_secs: 1_794_900_000 },
+            ],
+            has_more: false,
+          }
+        }
         if (tool === "agents_get") return { agent_id: String(input["agent_id"]), platform_settings: { privacy: { retention_days: 730 } } }
+        if (tool === "creative_list_voices") {
+          return {
+            voices: [
+              { voice_id: "voice_announcer", name: "Announcer", category: "professional", labels: { accent: "neutral" } },
+              { voice_id: "voice_custom", name: "Custom", category: "cloned", labels: {} },
+            ],
+            has_more: false,
+          }
+        }
+        if (tool === "agents_list_knowledge_base") {
+          return {
+            documents: [
+              { documentation_id: "doc_handover", name: "Handover guide", type: "text", created_at_unix_secs: 1_794_900_000 },
+              { documentation_id: "doc_faq", name: "FAQ", type: "url", created_at_unix_secs: 1_794_910_000 },
+            ],
+            has_more: false,
+          }
+        }
         if (tool === "agents_list_conversations") {
           const ordered = [...(rows.get(alias) ?? [])]
           if (input["sort_direction"] === "desc") ordered.reverse()
@@ -223,7 +249,14 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
             summary: { generations_started: chosen.length, failed: 0 },
           }
         }
-        if (tool === "agents_create" || tool === "agents_add_triage_ticket_comment" || tool === "agents_attach_kb_document" || tool === "agents_cancel_batch_call") {
+        if (
+          tool === "agents_create" ||
+          tool === "agents_add_triage_ticket_comment" ||
+          tool === "agents_attach_kb_document" ||
+          tool === "agents_cancel_batch_call" ||
+          tool === "agents_update" ||
+          tool === "creative_save_designed_voice"
+        ) {
           effects.push({ alias, tool, kind: "write", input })
           if (loss === "throw") throw new Error("connection reset after dispatch")
           if (loss === "empty") return {}
@@ -232,6 +265,46 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
         if (tool === "agents_add_triage_ticket_comment") return { issue_id: String(input["issue_id"]) }
         if (tool === "agents_attach_kb_document") return { agent_id: String(input["agent_id"]), document_id: String(input["document_id"]) }
         if (tool === "agents_cancel_batch_call") return { batch_id: String(input["batch_id"]) }
+        if (tool === "agents_update") return { agent_id: String(input["agent_id"]), name: input["name"] ?? null }
+        if (tool === "creative_save_designed_voice") return { voice_id: "voice_saved_1" }
+        if (tool === "creative_transcribe_audio") {
+          effects.push({ alias, tool, kind: "paid", input })
+          if (loss === "throw") throw new Error("connection reset after dispatch")
+          if (loss === "empty") return {}
+          const chosen = links.get(key) ?? [{ generation_id: "gen_transcription_1", kind: "audio", download_url: "https://elevenlabsusercontent.com/transcription-1" }]
+          return {
+            flow_id: `flow_${alias}`,
+            session_ids: ["session_transcription_1"],
+            generation_links: chosen,
+            summary: { generations_started: chosen.length, failed: 0 },
+          }
+        }
+        if (tool === "creative_edit_image") {
+          effects.push({ alias, tool, kind: "paid", input })
+          if (loss === "throw") throw new Error("connection reset after dispatch")
+          if (loss === "empty") return {}
+          const takes = typeof input["generations_count"] === "number" ? input["generations_count"] : 1
+          const sessions = Array.from({ length: takes }, (_, index) => `session_image_edit_${index + 1}`)
+          const chosen = links.get(key) ?? Array.from({ length: takes }, (_, index) => ({ generation_id: `gen_image_edit_${index + 1}`, kind: "image", download_url: `https://elevenlabsusercontent.com/image-edit-${index + 1}` }))
+          return {
+            flow_id: `flow_${alias}`,
+            session_ids: sessions,
+            generation_links: chosen,
+            summary: { generations_started: chosen.length, failed: 0 },
+          }
+        }
+        if (tool === "creative_design_voice") {
+          effects.push({ alias, tool, kind: "paid", input })
+          if (loss === "throw") throw new Error("connection reset after dispatch")
+          if (loss === "empty") return {}
+          return { generated_voice_ids: ["voice_generated_1"], previews: [{ generated_voice_id: "voice_generated_1" }] }
+        }
+        if (tool === "agents_run_tests") {
+          effects.push({ alias, tool, kind: "paid", input })
+          if (loss === "throw") throw new Error("connection reset after dispatch")
+          if (loss === "empty") return {}
+          return { test_run_ids: ["test_run_1"], status: "started" }
+        }
         throw new Error(`the fake provider has no ${tool}`)
       }
     },

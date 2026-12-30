@@ -57,54 +57,52 @@ same-subject OAuth refresh, so the cursor makes no such claim.
 
 ## Permissions and spend
 
-`access` is the ceiling the plugin installs into every agent. `all` runs ordinary reads; `ask-changes` asks for a
-change; `read-only` denies every change. A method `effect: ask` narrows the table: own commits, sensitive reads and
-bounded send, delete and export calls ask under `all` and `ask-changes`, and a non-read one is denied at
-`read-only`; a read with `effect: ask` asks at every level, including `read-only`. The seven action-backed raw vendor
-tools ask every time through the raw-write permission hook (the action shows more before the person decides), while a
-commit's own fresh inner call id runs without a second question. Other pass-through tools work by class: send, delete and
-export calls ask every time, and the
-nineteen billing tools also ask every time through `classifyMcpCall`, including `creative_edit_image`,
-`creative_transcribe_audio`, `creative_generate_in_flow`, `creative_run_flow_nodes`, `agents_generate`,
-`agents_run_tests`, `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call` and
-`agents_query_knowledge_base_rag`. `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`,
-`agents_create_kb_url` and `agents_create_kb_crawl` also ask every time through `classifyMcpCall`, even when a saved
-rule allows the plugin. Ordinary non-spending writes follow the person's rules and the access level. A
-per-tool rule still wins for ordinary writes, while the classifier keeps spending calls asking. The plugin sets no cap:
-the workspace's balance at ElevenLabs is the limit.
+`access` is the ceiling the plugin installs into every agent. Permissions are allow-by-default under `all`: every
+non-denied method and pass-through tool runs without a forced prompt. `ask-changes` asks before every mutating call and
+`read-only` denies every mutating call. A user OpenCode rule (`ask` or `deny`), an operator policy or a manifest
+`effect: "deny"` always applies. The action-backed raw vendor tools use the raw-write permission hook (the action shows
+more before the person decides), while a commit's own fresh inner call id runs without a second question.
+`classifyMcpCall` supplies the truthful class for the nineteen billing tools and high-risk writes, including
+`creative_edit_image`, `creative_design_voice`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
+`agents_generate`, `agents_run_tests`, `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`,
+`agents_query_knowledge_base_rag`, `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`,
+`creative_transcribe_audio`, `creative_execute_sandbox`, `agents_create_kb_url` and `agents_create_kb_crawl`. The plugin
+sets no cap: the workspace's balance at ElevenLabs is the limit.
 
-A generation's preview does not call ElevenLabs' `estimate_only` path, because that path can create a flow and a node
+A generation preview does not call ElevenLabs' `estimate_only` path, because that path can create a flow and a node
 in the workspace; the preview is effect-free and answers the contract's unknown-price `cost` shape
-`{ kind: "unknown", unit: "credits", note }`, never a zero-dollar placeholder. On stock OpenCode the commit works after
-the forced confirmation, with `metadata: { required: true, input }` and no saved answer. The RAG read
-(`agents_query_knowledge_base_rag`), the transcribing write (`creative_transcribe_audio`), the charged outbound and
-batch calls and every other billing tool ask freshly at every level through the per-call classifier.
+`{ kind: "unknown", unit: "credits", note }`, never a zero-dollar placeholder. Under `ask-changes`, a commit asks freshly
+with `metadata: { required: true, input }` and no saved answer; on stock OpenCode, which asserts no grant revision, the
+account binding alone decides. The RAG read (`agents_query_knowledge_base_rag`), the transcribing write
+(`creative_transcribe_audio`), the charged outbound and batch calls and every other billing tool are classified by
+`classifyMcpCall`, so they ask under `ask-changes` and are denied at `read-only`.
 
 Every own write is a preview and a commit: the preview writes nothing and calls no provider tool, binds its plan to the
 alias, region, active credential identity (or the explicit unauthenticated state), local sign-in state and, when the
 host supplies one, the host-asserted grant binding (the grant ids and revisions the host supplies on the call), and the
 commit takes only the `planId` the preview answered. On stock OpenCode, which asserts no grant revision, the account
-binding alone decides and every own commit, including `save_media`, works after the forced confirmation. When a host
-asserts grants, a commit requires the same current host-asserted grant revision; if it is absent or changed, the commit
-is refused with `ACCOUNT_MISMATCH` before any effect. A change to known connection metadata, such as the credential id,
-label, method or status, also bumps the local generation and refuses old plans; unchanged metadata never proves a
-credential unchanged across a same-subject OAuth refresh. The commit also re-checks every field of the stored plan,
-refuses a changed account or region (`ACCOUNT_MISMATCH`) or a plan whose method is not its own, and resolves the account
-from the plan. `probe` reports the unverified owner only and never reports requested OAuth scopes as granted; the host
-connection screen shows requested and granted scopes.
+binding alone decides and every own commit, including `save_media`, runs under allow-by-default; under `ask-changes` it
+asks with `metadata: { required: true, input }`. When a host asserts grants, a commit requires the same current
+host-asserted grant revision; if it is absent or changed, the commit is refused with `ACCOUNT_MISMATCH` before any
+effect. A change to known connection metadata, such as the credential id, label, method or status, also bumps the local
+generation and refuses old plans; unchanged metadata never proves a credential unchanged across a same-subject OAuth
+refresh. The commit also re-checks every field of the stored plan, refuses a changed account or region
+(`ACCOUNT_MISMATCH`) or a plan whose method is not its own, and resolves the account from the plan. `probe` reports the
+unverified owner only and never reports requested OAuth scopes as granted; the host connection screen shows requested
+and granted scopes.
 
 The 245 pass-through tools are classified in `capabilities.methods`: `agents_delete*` and `creative_delete*` are
 `delete`, the batch and outbound call tools and `agents_publish_draft` are `send`, `agents_get_signed_url` is `export`,
-and everything that spends or changes is `write` unless a name says otherwise. Send, delete, export and personal reads
-ask every time, spending writes and the charged RAG read ask every time through `classifyMcpCall` (including
-`agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`, `agents_query_knowledge_base_rag`,
-`creative_edit_image`, `creative_transcribe_audio` and `creative_execute_sandbox`), and ordinary non-spending writes
-follow the person's rules and the access level. A tool ElevenLabs adds later is not in the table: it asks every
-time, and `read-only` refuses it. A dispatched commit whose tool fails or answers without confirming the request is reported as an uncertain outcome:
-the plan is spent, the handler does not repeat the call, and the person checks ElevenLabs before a new plan. Only a genuine structural host `Permission.*` denial proven before dispatch, such as the
-host inner error carrying `Permission.BlockedError`, `Permission.DeclinedError` or `Permission.CorrectedError`, is a
-definite no-effect refusal. A vendor `Tool.Error` whose text says permission denied is a failure after dispatch, so its
-outcome is uncertain and it is never retried automatically. A refusal before dispatch made no effect.
+and everything that spends or changes is `write` unless a name says otherwise. Under `all` every non-denied method runs
+by default; `ask-changes` asks before every mutating call and `read-only` denies every mutating call, while a user rule
+or `effect: "deny"` always applies. A tool ElevenLabs adds later is not in the table: it is treated as an `admin` write,
+so a user rule still decides and `read-only` refuses it. A dispatched commit whose tool fails or answers without
+confirming the request is reported as an uncertain outcome: the plan is spent, the handler does not repeat the call, and
+the person checks ElevenLabs before a new plan. Only a genuine structural host `Permission.*` denial proven before
+dispatch, such as the host inner error carrying `Permission.BlockedError`, `Permission.DeclinedError` or
+`Permission.CorrectedError`, is a definite no-effect refusal. A vendor `Tool.Error` whose text says permission denied is
+a failure after dispatch, so its outcome is uncertain and it is never retried automatically. A refusal before dispatch
+made no effect.
 
 ## Files
 

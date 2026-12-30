@@ -2,8 +2,8 @@
 
 The plugin is a thin layer over ElevenLabs' hosted MCP server. OpenCode owns the transport, OAuth, credentials,
 permission prompts and tool output limits. The plugin registers one server per account alias, classifies the vendor's
-tools for the contract, adds six methods of its own, adds the fourteen plan and commit rows of its eight actions, reads
-conversations as an events source, and reports status.
+tools for the contract, adds eleven methods of its own, adds the twenty-six plan and commit rows of its fourteen actions,
+reads conversations as an events source and four free catalogue snapshots, and reports status.
 
 ## Layers
 
@@ -12,7 +12,7 @@ conversations as an events source, and reports status.
 | `src/index.ts` | The server part: `Plugin.define`, `assertHost`, one `register` call |
 | `src/manifest.ts` | The installed `capabilities` manifest and version, read from `package.json` |
 | `src/accounts.ts` | The per-alias MCP server registration, and the sign-in watcher that emits `account` and `status` |
-| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `plan_save_media`, `save_media`; `actions.ts` holds the seven plan and commit pairs of the other actions; `events.ts` holds the conversation logic and `schemas.ts` the input and output schemas the handlers share |
+| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `agents_read`, `voices_read`, `knowledge_read`, `plan_save_media`, `save_media`; `actions.ts` holds the thirteen plan and commit pairs of the other actions; `catalog.ts` holds the catalogue snapshots; `events.ts` holds the conversation logic and `schemas.ts` the input and output schemas the handlers share |
 | `src/provider/elevenlabs.ts` | The vendor client: the five region endpoints, the OAuth scope pin, the owner/status reads, the MCP tool executor each action's plan and commit run through, the media options |
 | `src/provider/media.ts`, `src/provider/media/policy.ts` | The signed-link download, the host and size checks, and the private file write |
 | `src/skills.ts` | Reads every `skills/*/SKILL.md`, parses its YAML frontmatter and registers it |
@@ -32,19 +32,19 @@ a source change and commit the result. `tsc` typechecks; vitest runs the tests.
 3. `registerFor` registers one vendor MCP server per alias through the contract's `accounts` module. The profile's
    `region` chooses the endpoint; each server carries the seven-scope OAuth pin. `probe` reports the owner only and
    never presents those requested scopes as granted.
-4. `register(ctx, manifest, handlers)` applies the `access` rules through the contract's `access` module, registers one
-   tool and one RPC method per own method, builds the bus, and returns the registration. Every own commit carries
-   `effect: ask`. The seven action-backed raw vendor tools ask every time through the shared action allowance (the
-   action shows more before the person decides), while a commit's fresh inner call id runs without a second question.
-   Send, delete and export
-   calls ask every time by class, and `src/mcp-classify.ts` forces a fresh question for the nineteen billing tools,
-   including the charged outbound call, batch submit, batch retry and RAG tools, so an allow rule cannot run one
-   silently. Ordinary non-spending writes follow the person's rules and the access level. The plugin wires no
-   action-grant verifier, so an RPC grant token fails `GRANT_INVALID`; no permission exemption or raw bypass is added.
+4. `register(ctx, manifest, handlers)` applies allow-by-default permissions through the contract's `access` module: under
+   `options.access: "all"` every non-denied method and pass-through tool runs, while `ask-changes` asks before every
+   mutating call, `read-only` denies every mutating call, and a user OpenCode rule or `effect: "deny"` always applies.
+   The action-backed raw vendor tools use the shared action allowance (the action shows more before the person decides),
+   while a commit's fresh inner call id runs without a second question. `src/mcp-classify.ts` supplies the truthful
+   class for the nineteen billing tools and high-risk writes, including the outbound call, batch submit, batch retry
+   and RAG tools. The plugin wires no action-grant verifier, so an RPC grant token fails `GRANT_INVALID`; no permission
+   exemption or raw bypass is added.
 5. Every preview records a private binding of alias, region, active credential identity, local sign-in generation and,
    when the host supplies one, the host-asserted grant binding (grant ids and revisions from `ctx.principal`). On stock
-   OpenCode 2.6.7, which asserts no grant revision, the account binding alone decides and all eight commits run after
-   the forced confirmation. When a host asserts grants, a commit requires the same non-empty host-asserted grant revision
+   OpenCode 2.6.7, which asserts no grant revision, the account binding alone decides and all fourteen commits run; under
+   `ask-changes`, a host asks freshly with `metadata: { required: true, input }`. When a host asserts grants, a commit
+   requires the same non-empty host-asserted grant revision
    and refuses an absent, changed or unproven binding with `ACCOUNT_MISMATCH` before any effect. A known connection
    metadata change bumps the local generation as a change detector; unchanged metadata never proves a credential
    unchanged across a same-subject OAuth refresh. `save_media` passes the reviewed `overwrite` flag through the provider,
