@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.0.16] - 2026-12-30
+
+- **Skills:** adds `elevenlabs.knowledge-base` and documents all five declared sources (`elevenlabs.conversations`,
+  `elevenlabs.conversations.list`, `elevenlabs.agents`, `elevenlabs.voices` and `elevenlabs.knowledge-base`) and all
+  fourteen declared actions across the three skills, with updated frontmatter descriptions.
+- **Permission copy:** removes stale unconditional-ask wording from the README, docs and skills, so every page states
+  allow-by-default under `options.access: "all"`, `ask-changes` asks mutating calls, `read-only` denies them and
+  explicit user rules always apply.
+- **README:** keeps the canonical ten sections in order and updates the release pin to `v0.0.16`.
+- **Version:** bumps `package.json`, `package-lock.json`, the committed bundle and the conformance fixture to `0.0.16`.
+
 ## [0.0.15] - 2026-12-30
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`) and rebuilds `dist/index.js`.

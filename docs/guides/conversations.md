@@ -8,8 +8,8 @@ poll with the cursor or read the snapshot on demand. A call is its id, its agent
 There is no caller's name or number, no transcript, no summary, no score and no feedback, and the event's `text` stays
 empty. Provider rows carrying those extra fields are still reduced to this metadata. Pass-through reads of conversation
 content, audio, summaries, search results and batch-call details follow the plugin's permissions: allow-by-default under
-`all`, ask before every mutating or `ask-changes` call, and denied at `read-only` unless a user rule allows them; do not
-return people's words silently.
+`all`, while `ask-changes` asks before every mutating call, `read-only` denies every mutating call, and a user OpenCode
+rule (`ask` or `deny`) or `effect: "deny"` always applies; do not return people's words silently.
 
 `events_list` reads the feed, oldest first, and answers a cursor bound to the plugin, source and account. It reads only
 `agents_list_conversations` (the calls), `agents_list` and `agents_get` (each agent's retention, which decides the page's

@@ -14,9 +14,11 @@ The preview takes the optional account, so with several aliases it names the one
 binds the plan to the current identity, local sign-in state and any host-asserted grant revision. The preview fetches
 nothing, writes nothing and records the exact `overwrite` choice. The commit takes only the `planId`, re-checks that
 binding and the reviewed overwrite flag, and answers the file's path, size, sha256 and, when the file states one, its
-duration. Under `ask-changes` it asks freshly with `metadata: { required: true, input }` and no saved answer. On stock OpenCode, which asserts
-no grant revision, the commit works; when a host asserts grants, the stored and current grant revisions must match or
-the commit refuses with `ACCOUNT_MISMATCH` before fetching or writing. There is no permission exemption or raw bypass.
+duration. Under allow-by-default (`all`) the commit runs; under `ask-changes` it asks freshly with
+`metadata: { required: true, input }` and no saved answer; under `read-only` it is denied. On stock OpenCode, which
+asserts no grant revision, the account binding alone decides; when a host asserts grants, the stored and current grant
+revisions must match or the commit refuses with `ACCOUNT_MISMATCH` before fetching or writing. There is no permission
+exemption or raw bypass.
 The action is `local`; it makes no MCP API call, but it does download the one signed link over HTTPS under
 `maxMediaBytes`. A file is replaced only when the preview showed it and the person approved that plan.
 

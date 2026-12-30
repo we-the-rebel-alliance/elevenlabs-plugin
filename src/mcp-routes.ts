@@ -1,9 +1,10 @@
 /**
  * Routes for ElevenLabs' action-backed pass-through MCP tools.
  *
- * Each raw ElevenLabs tool that backs a declared action is mapped to that action, so the shared MCP guard asks every
- * time on a direct raw call (the action shows more before the person decides). A commit's own fresh inner call is
- * allowed through `McpActionAllowance.dispatch` while the commit is in flight, so the commit asks once in total.
+ * Each raw ElevenLabs tool that backs a declared action is mapped to that action, so the shared MCP guard applies the
+ * access level on a direct raw call: allow by default under `all`, ask under `ask-changes` and deny at `read-only`,
+ * with a user rule always applied. A commit's own fresh inner call is allowed through `McpActionAllowance.dispatch`
+ * while the commit is in flight, so the commit asks once in total at `ask-changes`.
  */
 export const MCP_ROUTES: Readonly<Record<string, string>> = {
   creative_generate_speech: "elevenlabs.speech-generate",

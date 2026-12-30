@@ -51,5 +51,5 @@ commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`. Move the pin with the contrac
 
 ## Releasing
 
-An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. `v0.0.15` is a release for
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. `v0.0.16` is a release for
 OpenCode 2.6.7.

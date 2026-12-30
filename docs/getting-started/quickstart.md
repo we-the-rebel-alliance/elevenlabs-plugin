@@ -48,8 +48,9 @@ A generated file is saved with the plugin's own action. Its preview takes the op
 several aliases, fetches nothing and writes nothing, binds the plan to the current identity, local sign-in state and
 any host-asserted grant revision, and records the reviewed `overwrite` choice. The commit takes only the planId,
 re-checks it and any host-asserted grant revision, and downloads the one signed link on `elevenlabsusercontent.com`
-over HTTPS under `maxMediaBytes`. On stock OpenCode, which asserts no grant revision, the `save_media` commit works
-after confirmation; when a host asserts grants, the stored and current grant revisions must match.
+over HTTPS under `maxMediaBytes`. On stock OpenCode, which asserts no grant revision, the `save_media` commit runs under
+allow-by-default and asks under `ask-changes`; under `read-only` it is denied; when a host asserts grants, the stored and
+current grant revisions must match.
 
 ```js
 const plan = await tools.elevenlabs.plan_save_media({ url: "https://elevenlabsusercontent.com/...", account: "work" })

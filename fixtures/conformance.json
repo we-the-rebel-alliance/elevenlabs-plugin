@@ -444,7 +444,7 @@
     ],
     "status": {
       "name": "elevenlabs",
-      "version": "0.0.15",
+      "version": "0.0.16",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

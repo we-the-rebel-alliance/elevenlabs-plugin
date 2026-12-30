@@ -392,9 +392,10 @@ sends, deletes and one export. The plugin does not register or proxy them; the v
 OpenCode names them `<server>_<tool>`, such as `elevenlabs_agents_list` for `default`, `elevenlabs-work_agents_list`
 for the alias `work`, and so on. Permissions are allow-by-default under `all`: every non-denied method and pass-through
 tool runs, while `ask-changes` asks before every mutating call, `read-only` denies every mutating call, and a user
-OpenCode rule or `effect: "deny"` always applies. The action-backed raw vendor tools use the raw-write permission hook
-(the action shows more before the person decides), while a commit's own fresh inner call id runs without a second
-question; `classifyMcpCall` supplies the truthful class for the nineteen billing tools and high-risk writes, including
+OpenCode rule or `effect: "deny"` always applies. The action-backed raw vendor tools use the raw-write permission hook,
+so they run by default under `all`, ask under `ask-changes` and are denied at `read-only`, while a commit's own fresh
+inner call id runs without a second question; `classifyMcpCall` supplies the truthful class for the nineteen billing
+tools and high-risk writes, including
 `creative_edit_image`, `creative_transcribe_audio`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
 `agents_generate`, `agents_run_tests`, `creative_execute_sandbox`, `agents_outbound_call`,
 `agents_submit_batch_call`, `agents_retry_batch_call` and `agents_query_knowledge_base_rag`. Bounded send, delete,

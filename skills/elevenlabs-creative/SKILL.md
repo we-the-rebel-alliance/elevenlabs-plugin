@@ -1,6 +1,6 @@
 ---
 name: elevenlabs-creative
-description: "Generate and keep speech, images and video, edit images, transcribe audio and design voices with ElevenLabs' protected actions. Every charged run is previewed effect-free; commits work on stock OpenCode. Not for agents (elevenlabs), raw creative writes or meeting notes."
+description: "Generate and keep speech, images and video, edit images, transcribe audio and design and save voices with ElevenLabs' protected actions. Charged runs preview effect-free; commits work on stock OpenCode. Not for agents (elevenlabs), raw creative writes or meeting notes."
 license: MIT
 ---
 
@@ -22,9 +22,10 @@ lists every alias, sign-in state, owner and shortfall; `voices_read` lists voice
 
 ## Own creation actions
 
-The plugin's create and edit actions are `elevenlabs.speech-generate`, `elevenlabs.image-generate`,
-`elevenlabs.video-generate`, `elevenlabs.transcribe`, `elevenlabs.image-edit` and `elevenlabs.voice-design`; the
-generation actions are `spend` writes. Permissions are allow-by-default under `access: "all"`: every non-denied method
+The eight creative and media actions are `elevenlabs.speech-generate`, `elevenlabs.image-generate`,
+`elevenlabs.video-generate`, `elevenlabs.transcribe`, `elevenlabs.image-edit`, `elevenlabs.voice-design`,
+`elevenlabs.voice-save` and `elevenlabs.media.save`. The generation, transcription, image-edit and voice-design actions
+are `spend` writes; voice-save and media-save are `local`. Permissions are allow-by-default under `access: "all"`: every non-denied method
 runs unless a user OpenCode rule (`ask` or `deny`), an operator policy or `effect: "deny"` stops it. Under
 `access: "ask-changes"` a commit asks freshly with `metadata: { required: true, input }` and no saved answer;
 `read-only` denies every mutating call. Their previews write nothing, call no provider tool and are effect-free: they do
@@ -32,8 +33,8 @@ runs unless a user OpenCode rule (`ask` or `deny`), an operator policy or `effec
 preview therefore shows the contract's unknown-price `cost` shape `{ kind: "unknown", unit: "credits", note }`, never a
 zero-dollar amount; tell the person the run spends credits and the USD price is unknown. On stock OpenCode, every own
 commit runs under allow-by-default and asks under `ask-changes`, and runs the one declared tool once through the
-raw-write guard's fresh inner call id; the action-backed raw vendor tools use the raw-write permission hook (the action
-shows more before the person decides). A failed or unclear commit is uncertain: its plan is spent, it may have started
+raw-write guard's fresh inner call id; the action-backed raw vendor tools use the raw-write permission hook, so they run
+by default under `all`, ask under `ask-changes` and are denied at `read-only`. A failed or unclear commit is uncertain: its plan is spent, it may have started
 and charged credits, and it is never retried automatically. Tell the person what is known, check the flow or workspace,
 and plan a new run only when they ask. Only a genuine structural host `Permission.*` denial proven before dispatch made
 no effect; a vendor `Tool.Error` whose text says permission denied is a failure after dispatch, so it is uncertain and
@@ -64,9 +65,9 @@ These reads are free and allowed: `creative_list_voices`, `creative_list_flows`,
 `creative_get_flow_node`, `creative_get_flow_node_types`, `creative_get_flow_run_status`, `creative_get_generations`,
 `creative_get_guide`, `creative_get_model_guide`, `creative_get_model_schema`, `creative_get_available_assets`,
 `creative_get_brand_kit`, `creative_list_brand_kits`, `creative_get_view_state` and `creative_show_flow_results`.
-`tools.elevenlabs.agents_read`, `voices_read` and `knowledge_read` read free bounded workspace snapshots.
-
-Conversation reads are covered in `elevenlabs-calls`. All permissions are allow-by-default under `all`; under
+`tools.elevenlabs.agents_read`, `voices_read` and `knowledge_read` read the free bounded workspace snapshots
+`elevenlabs.agents`, `elevenlabs.voices` and `elevenlabs.knowledge-base`. `elevenlabs.conversations` and
+`elevenlabs.conversations.list` are covered in `elevenlabs-calls`. All permissions are allow-by-default under `all`; under
 `ask-changes` every mutating call asks and at `read-only` every mutating call is denied, with a user OpenCode rule
 (`ask` or `deny`) or `effect: "deny"` always applied. Send, delete and export calls are classified by class:
 `agents_publish_draft`, the deletes and `agents_get_signed_url`. `classifyMcpCall` supplies the truthful class for the
@@ -98,8 +99,8 @@ Speech defaults to two takes and each is charged. The image and video actions ta
 `bytedance-seedance-v2.5` is the video default. `elevenlabs.image-edit` edits an existing image on ElevenLabs from a
 `prompt` with an optional `model_id`, `generations_count` and `flow_id`. `creative_get_model_guide` and
 `creative_get_model_schema` describe a model's prompt and parameters; `creative_get_flow_node_types` lists workspace node
-types. Raw generation tools use the raw-write permission hook and are classified by class; the own actions show more
-before the person decides.
+types. Raw generation tools use the raw-write permission hook and are classified by class: they run by default under
+`all`, ask under `ask-changes` and are denied at `read-only`, and a user OpenCode rule always applies.
 
 `elevenlabs.transcribe` wraps `creative_transcribe_audio`: give it a `model_id` (such as `scribe_v3`) and optionally a
 `flow_id` and `view_state_id`; its preview binds the exact call and spends credits only on commit. `elevenlabs.voice-design`
