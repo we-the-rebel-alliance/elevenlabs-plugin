@@ -42,7 +42,7 @@ signed in at once, one per alias, each with its own sign-in and its own region. 
 `options.access: "all"`: every non-denied method and pass-through tool runs unless a user OpenCode rule, an operator
 policy, `effect: "deny"` or a narrower access level stops it. `ask-changes` asks before every mutating call and
 `read-only` denies every mutating call. On stock OpenCode, `status`, `accounts_list`, `probe`, `events_list`, the
-catalog snapshots, the fourteen `plan_*` previews and all fourteen commits work through the contract's
+catalogue snapshots, the fourteen `plan_*` previews and all fourteen commits work through the contract's
 permission gate and plugin-local journal; under `ask-changes` a commit asks freshly with
 `metadata: { required: true, input }` and no saved answer. Each charged generation preview carries the contract's
 unknown-price shape `{ kind: "unknown", unit: "credits", note }` and never a zero-dollar placeholder. The raw-write
@@ -54,7 +54,7 @@ question.
 - Find and read the voice and chat agents in a workspace, with protected preview-then-commit actions for creating and
   updating an agent, attaching knowledge and running agent tests.
 - Read what callers said: the transcript, summary, score and feedback of the calls the agents took.
-- Read the workspace catalogs: agents, voices and knowledge-base documents as bounded free snapshots.
+- Read the workspace catalogues: agents, voices and knowledge-base documents as bounded free snapshots.
 - Make speech, images and video on Flows through protected actions, edit images, transcribe audio, design and save
   voices, and read models, guides and flow runs.
 - Follow the calls a workspace took as a cursor-based feed, metadata only, for an automation to collect.
@@ -117,10 +117,10 @@ Show only the scopes the current connection requests, then the scopes the provid
   `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`, `agents_create_kb_url` and
   `agents_create_kb_crawl`.
 - **Five free sources.** `elevenlabs.conversations` (metadata-only events) and `elevenlabs.conversations.list` (a list
-  snapshot), plus bounded catalog snapshots: `elevenlabs.agents` (table), `elevenlabs.voices` (table) and
+  snapshot), plus bounded catalogue snapshots: `elevenlabs.agents` (table), `elevenlabs.voices` (table) and
   `elevenlabs.knowledge-base` (list).
-- **A metadata-only conversations feed, and free catalog snapshots.** No caller, transcript, summary, score or
-  feedback, so an automation can hold the feed without holding a person's words; the catalog snapshots read agents,
+- **A metadata-only conversations feed, and free catalogue snapshots.** No caller, transcript, summary, score or
+  feedback, so an automation can hold the feed without holding a person's words; the catalogue snapshots read agents,
   voices and knowledge-base documents as bounded tables or lists.
 - **One account per alias.** `elevenlabs` for the default, `elevenlabs-<alias>` for the others, each signed in through
   `/mcps` and each free to sit in a different region.

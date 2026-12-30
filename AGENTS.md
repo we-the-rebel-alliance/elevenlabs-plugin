@@ -10,7 +10,7 @@ ElevenLabs' hosted MCP server as an OpenCode plugin: voice and chat agents, the 
 video on Flows. Accounts are held by the **mcp** mechanism: one vendor MCP server per alias, each with its own OAuth and
 its own `region`. The plugin adds eleven methods of its own (`status`, `probe`, `events_list`, `agents_read`,
 `voices_read`, `knowledge_read`, `accounts_list`, `accounts_add`, `accounts_remove`, `plan_save_media`, `save_media`),
-twenty-six plan and commit methods for the thirteen own writes, reads the conversations source and four free catalog
+twenty-six plan and commit methods for the thirteen own writes, reads the conversations source and four free catalogue
 snapshots, declares fourteen actions, and classifies the vendor's 245 pass-through tools.
 
 ## Names
@@ -43,7 +43,7 @@ src/
   index.ts                 one Plugin.define and one register call
   manifest.ts              the installed capabilities and version
   accounts.ts              per-alias server registration, and the sign-in watcher
-  handlers/                status, probe, events-list, catalog (three snapshots), plan-save-media, save-media, actions (thirteen pairs), events, schemas, index
+  handlers/                status, probe, events-list, `catalog.ts` (three snapshots), plan-save-media, save-media, actions (thirteen pairs), events, schemas, index
   provider/                elevenlabs.ts (endpoints, owner, status, MCP tools), media.ts and media/policy.ts
 test/
   unit/                    handlers, provider, accounts, manifest, fixture, repository style
@@ -94,7 +94,7 @@ assets/                    icon.svg, icon-128.png, icon-256.png
 - Both conversations sources are `private: true`, `category: "meeting"` metadata only: no caller, transcript, summary, score or feedback, and an empty `text`. They read only `agents_list_conversations`, `agents_list` and `agents_get`, all free, and advertise no push signal. `elevenlabs.agents` (`agents_list`), `elevenlabs.voices` (`creative_list_voices`) and `elevenlabs.knowledge-base` (`agents_list_knowledge_base`) are free private snapshots with authority-bound params. `probe` reports the unverified host credential owner only and never claims requested OAuth scopes as granted; the host connection screen owns scope display.
 - The manifest's `plugin.summary` is capped at 300 characters, and it counters the server's unpinned `npx … @latest` setup: setup runs only when the user asks.
 - `elevenlabs.media.save` previews the folder, file name and exact `overwrite` choice in `plan_save_media` without fetching, binds that plan to identity, alias, region, local sign-in state and any host-asserted grant revision, and its `save_media` commit re-checks the binding (and matching grant revision when the host asserts one) and overwrite flag, writes only under `mediaRoot`, downloads only `https` links on `elevenlabsusercontent.com` or a subdomain with every redirect checked, and asserts OpenCode's `external_directory` rule before it fetches anything. On stock OpenCode 2.6.7, which asserts no grant revision, the commit runs under allow-by-default; under `ask-changes` it asks with `metadata: { required: true, input }`.
-- The thirteen own writes live in `src/handlers/actions.ts`. A preview writes nothing, calls no provider tool and charges nothing; it never calls `estimate_only` because that path can create a flow and node. A commit takes only the `planId`, checks the stored plan's method, account, kind, identity/region/sign-in binding and any host-asserted grant revision, every field and id against the bounded token rule, filters signed links to `elevenlabsusercontent.com`, and runs the one live tool once (once in total). A dispatched commit whose outcome is failed or unclear is uncertain (`UNAVAILABLE`) and never retried. No action applies to a declared source, so no commit emits `changed`. `test/unit/actions.test.ts` proves all thirteen through the handlers, the register and a signed-grant `act`; `test/unit/catalog.test.ts` proves the three catalog snapshots.
+- The thirteen own writes live in `src/handlers/actions.ts`. A preview writes nothing, calls no provider tool and charges nothing; it never calls `estimate_only` because that path can create a flow and node. A commit takes only the `planId`, checks the stored plan's method, account, kind, identity/region/sign-in binding and any host-asserted grant revision, every field and id against the bounded token rule, filters signed links to `elevenlabsusercontent.com`, and runs the one live tool once (once in total). A dispatched commit whose outcome is failed or unclear is uncertain (`UNAVAILABLE`) and never retried. No action applies to a declared source, so no commit emits `changed`. `test/unit/actions.test.ts` proves all thirteen through the handlers, the register and a signed-grant `act`; `test/unit/catalog.test.ts` proves the three catalogue snapshots.
 
 ## Docs
 

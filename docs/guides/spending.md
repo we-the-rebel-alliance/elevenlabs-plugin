@@ -53,9 +53,9 @@ never retried.
 
 ## What is free
 
-The conversations feed reads only free tools: `agents_list_conversations`, `agents_list` and `agents_get`. The catalog
+The conversations feed reads only free tools: `agents_list_conversations`, `agents_list` and `agents_get`. The catalogue
 snapshots read `agents_list`, `creative_list_voices` and `agents_list_knowledge_base`, all free. `status`, `probe` and
-every preview call no provider tool and spend no credits. A listing in the feed or a catalog snapshot spends no
+every preview call no provider tool and spend no credits. A listing in the feed or a catalogue snapshot spends no
 credits, however often an automation runs it.
 
 ## What asks and what follows the rules

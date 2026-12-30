@@ -1,7 +1,7 @@
 # Conversations
 
 The plugin declares five sources: the two conversation sources `elevenlabs.conversations` (events) and
-`elevenlabs.conversations.list` (a list snapshot), plus the free workspace catalog snapshots `elevenlabs.agents`,
+`elevenlabs.conversations.list` (a list snapshot), plus the free workspace catalogue snapshots `elevenlabs.agents`,
 `elevenlabs.voices` and `elevenlabs.knowledge-base`. Both conversation sources are `private: true`,
 `category: "meeting"` metadata only and take whole-source consent: they declare no content filter and no push signal, so
 poll with the cursor or read the snapshot on demand. A call is its id, its agent, when it happened and how it ended.

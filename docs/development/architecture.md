@@ -3,7 +3,7 @@
 The plugin is a thin layer over ElevenLabs' hosted MCP server. OpenCode owns the transport, OAuth, credentials,
 permission prompts and tool output limits. The plugin registers one server per account alias, classifies the vendor's
 tools for the contract, adds eleven methods of its own, adds the twenty-six plan and commit rows of its fourteen actions,
-reads conversations as an events source and four free catalog snapshots, and reports status.
+reads conversations as an events source and four free catalogue snapshots, and reports status.
 
 ## Layers
 
@@ -12,7 +12,7 @@ reads conversations as an events source and four free catalog snapshots, and rep
 | `src/index.ts` | The server part: `Plugin.define`, `assertHost`, one `register` call |
 | `src/manifest.ts` | The installed `capabilities` manifest and version, read from `package.json` |
 | `src/accounts.ts` | The per-alias MCP server registration, and the sign-in watcher that emits `account` and `status` |
-| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `agents_read`, `voices_read`, `knowledge_read`, `plan_save_media`, `save_media`; `actions.ts` holds the thirteen plan and commit pairs of the other actions; `catalog.ts` holds the catalog snapshots; `events.ts` holds the conversation logic and `schemas.ts` the input and output schemas the handlers share |
+| `src/handlers/` | One handler per own method: `status`, `probe`, `events_list`, `agents_read`, `voices_read`, `knowledge_read`, `plan_save_media`, `save_media`; `actions.ts` holds the thirteen plan and commit pairs of the other actions; `catalog.ts` holds the catalogue snapshots; `events.ts` holds the conversation logic and `schemas.ts` the input and output schemas the handlers share |
 | `src/provider/elevenlabs.ts` | The vendor client: the five region endpoints, the OAuth scope pin, the owner/status reads, the MCP tool executor each action's plan and commit run through, the media options |
 | `src/provider/media.ts`, `src/provider/media/policy.ts` | The signed-link download, the host and size checks, and the private file write |
 | `src/skills.ts` | Reads every `skills/*/SKILL.md`, parses its YAML frontmatter and registers it |
