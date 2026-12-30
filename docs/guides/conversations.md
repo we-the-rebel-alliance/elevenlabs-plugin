@@ -1,12 +1,15 @@
 # Conversations
 
-The plugin declares two sources: `elevenlabs.conversations` (events) and `elevenlabs.conversations.list` (a list
-snapshot). Both are `private: true`, `category: "meeting"` metadata only and take whole-source consent: they declare
-no content filter and no push signal, so poll with the cursor or read the snapshot on demand. A call is its id, its
-agent, when it happened and how it ended. There is no caller's name or number, no transcript, no summary, no score and
-no feedback, and the event's `text` stays empty. Provider rows carrying those extra fields are still reduced to this
-metadata. Pass-through reads of conversation content, audio, summaries, search results and batch-call details carry
-`effect: ask`, so they ask at every access level, including `read-only`, rather than returning people's words silently.
+The plugin declares five sources: the two conversation sources `elevenlabs.conversations` (events) and
+`elevenlabs.conversations.list` (a list snapshot), plus the free workspace catalog snapshots `elevenlabs.agents`,
+`elevenlabs.voices` and `elevenlabs.knowledge-base`. Both conversation sources are `private: true`,
+`category: "meeting"` metadata only and take whole-source consent: they declare no content filter and no push signal, so
+poll with the cursor or read the snapshot on demand. A call is its id, its agent, when it happened and how it ended.
+There is no caller's name or number, no transcript, no summary, no score and no feedback, and the event's `text` stays
+empty. Provider rows carrying those extra fields are still reduced to this metadata. Pass-through reads of conversation
+content, audio, summaries, search results and batch-call details follow the plugin's permissions: allow-by-default under
+`all`, ask before every mutating or `ask-changes` call, and denied at `read-only` unless a user rule allows them; do not
+return people's words silently.
 
 `events_list` reads the feed, oldest first, and answers a cursor bound to the plugin, source and account. It reads only
 `agents_list_conversations` (the calls), `agents_list` and `agents_get` (each agent's retention, which decides the page's

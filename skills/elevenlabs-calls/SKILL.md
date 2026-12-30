@@ -14,11 +14,11 @@ A conversation holds a real person's words, the identifier your integration gave
 
 ## Accounts
 
-The `elevenlabs` server is the `default` account; `elevenlabs-<alias>` is another. A pass-through tool's own name is `<server>_<tool>`, such as `elevenlabs_agents_list_conversations` or `elevenlabs-work_agents_list_conversations`; in Code Mode the plugin's own methods are `tools.elevenlabs.<method>`. `tools.elevenlabs.events_list({ account })` and `tools.elevenlabs.probe({ account })` take the alias directly; `tools.elevenlabs.status()` lists aliases, sign-in states, owners and shortfalls. Status and probe do not report requested or granted scopes; the host connection screen shows those. A cursor is bound to the account and credential id, so a cursor from before a sign-in as another credential is refused with `ACCOUNT_MISMATCH`; connection metadata does not prove a credential unchanged across a same-subject OAuth refresh. A plan also binds the host-asserted grant revision when the host supplies one; commits work on stock OpenCode, and when a host asserts grants it must match the same current proof.
+The `elevenlabs` server is the `default` account; `elevenlabs-<alias>` is another. A pass-through tool's own name is `<server>_<tool>`, such as `elevenlabs_agents_list_conversations` or `elevenlabs-work_agents_list_conversations`; in Code Mode the plugin's own methods are `tools.elevenlabs.<method>`. `tools.elevenlabs.events_list({ account })` and `tools.elevenlabs.probe({ account })` take the alias directly; `tools.elevenlabs.status()` lists aliases, sign-in states, owners and shortfalls. Status and probe do not report requested or granted scopes; the host connection screen shows those. A cursor is bound to the account and credential id, so a cursor from before a sign-in as another credential is refused with `ACCOUNT_MISMATCH`; connection metadata does not prove a credential unchanged across a same-subject OAuth refresh. A plan also binds the host-asserted grant revision when the host supplies one; commits run under allow-by-default on stock OpenCode, ask under `ask-changes`, and when a host asserts grants the current proof must match.
 
 ## Reading
 
-These reads return personal data and carry `effect: ask`: they ask at every access level, including `"read-only"`. Never bypass the ask.
+These reads return personal data. Permissions are allow-by-default under `all`: a user OpenCode rule (`ask` or `deny`), `ask-changes`, `read-only` or a manifest `effect: "deny"` always applies. Treat every call as personal data whether or not a prompt appears, and never bypass a refusal.
 
 - `agents_list_conversations` for the calls themselves: agent, time, duration, outcome. Start here.
 - `agents_get_conversation` with a `conversation_id` for one call: the transcript turns, the post-call summary, the extracted fields, and `cost` in credits beside `cost_fiat` in dollars.
@@ -27,7 +27,7 @@ These reads return personal data and carry `effect: ask`: they ask at every acce
 - `agents_get_conversation_audio_url` returns a link to a recording that works for 15 minutes. Give the link to the user; never fetch it, and never pass it to another tool.
 - `agents_query_workspace_conversations` counts calls, minutes and credits across agents, without anyone's words.
 - `agents_list_batch_calls` and `agents_get_batch_call` show outbound batches: each recipient's status and the `conversation_id` of each call made.
-- `agents_get_summaries`, `agents_get_insights_report`, `agents_get_topics` and `agents_get_topics_summary` read derived call data and also ask.
+- `agents_get_summaries`, `agents_get_insights_report`, `agents_get_topics` and `agents_get_topics_summary` read derived call data.
 
 Ids such as `conversation_id` and `agent_id` only ever come from a tool result or the user; never guess, shorten or rebuild one.
 
@@ -44,7 +44,7 @@ Ids such as `conversation_id` and `agent_id` only ever come from a tool result o
 
 ## Cost and access
 
-A conversation's `cost` is ElevenLabs credits, and `cost_fiat` is dollars. Report credits as credits; never convert one to the other. The billed RAG read `agents_query_knowledge_base_rag` asks every time through the per-call classifier. The charged outbound and batch call tools (`agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`) are send calls and ask every time too. `creative_transcribe_audio` is a billed raw write and asks every time. Action-backed raw duplicates ask every time through the raw-write permission hook (the action shows more before the person decides), while typed commits work on stock OpenCode after forced confirmation; ordinary non-spending writes follow the person's rules and the access level. Do not take another route. A vendor `Tool.Error` whose text says permission denied is uncertain after dispatch and is never retried, while a structural host `Permission.*` denial before dispatch made no effect. If a call is refused, say which rule or access level stopped it, and do not take another route to the same words.
+A conversation's `cost` is ElevenLabs credits, and `cost_fiat` is dollars. Report credits as credits; never convert one to the other. Permissions are allow-by-default under `all`; `ask-changes` asks before every mutating call and `read-only` denies every mutating call, with a user OpenCode rule or `effect: "deny"` always applied. `classifyMcpCall` supplies the truthful class for the nineteen billing tools and high-risk writes, including the billed RAG read `agents_query_knowledge_base_rag`, the charged outbound and batch call tools (`agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`) and `creative_transcribe_audio`. The action-backed raw duplicates use the raw-write permission hook, while a commit's own fresh inner call id runs without a second question; on stock OpenCode typed commits run under allow-by-default and ask under `ask-changes`. Do not take another route. A vendor `Tool.Error` whose text says permission denied is uncertain after dispatch and is never retried, while a structural host `Permission.*` denial before dispatch made no effect. If a call is refused, say which rule or access level stopped it, and do not take another route to the same words.
 
 ## Not this skill
 

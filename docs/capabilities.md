@@ -252,6 +252,9 @@ Every method, source, action and bus event the manifest declares.
 | `mcp:creative_update_node` | write | none | `creative_update_node` |
 | `mcp:creative_upload_flow_reference` | write | none | `creative_upload_flow_reference` |
 | `mcp:get_more_tools` | write | none | `get_more_tools` |
+| `agents_read` | read | optional | `agents_list` |
+| `voices_read` | read | optional | `creative_list_voices` |
+| `knowledge_read` | read | optional | `agents_list_knowledge_base` |
 | `events_list` | read | optional | `agents_list_conversations`, `agents_list`, `agents_get` |
 | `probe` | read | optional | none |
 | `status` | read | none | none |
@@ -274,6 +277,18 @@ Every method, source, action and bus event the manifest declares.
 | `commit_kb_attach` | write | none | `agents_attach_kb_document` |
 | `plan_batch_call_cancel` | read | optional | none |
 | `commit_batch_call_cancel` | write | none | `agents_cancel_batch_call` |
+| `plan_agent_update` | read | optional | none |
+| `commit_agent_update` | send | none | `agents_update` |
+| `plan_transcribe` | read | optional | none |
+| `commit_transcribe` | write | none | `creative_transcribe_audio` |
+| `plan_image_edit` | read | optional | none |
+| `commit_image_edit` | write | none | `creative_edit_image` |
+| `plan_voice_design` | read | optional | none |
+| `commit_voice_design` | write | none | `creative_design_voice` |
+| `plan_voice_save` | read | optional | none |
+| `commit_voice_save` | write | none | `creative_save_designed_voice` |
+| `plan_agent_test_run` | read | optional | none |
+| `commit_agent_test_run` | write | none | `agents_run_tests` |
 
 ### Sources
 
@@ -281,6 +296,9 @@ Every method, source, action and bus event the manifest declares.
 |---|---|---|---|---|---|---|---|
 | `elevenlabs.conversations` | events | `session` | `events_list` | meeting | true | `agents_list_conversations`, `agents_list`, `agents_get` | free |
 | `elevenlabs.conversations.list` | snapshot | `list` | `events_list` | meeting | true | `agents_list_conversations` | free |
+| `elevenlabs.agents` | snapshot | `table` | `agents_read` | work | true | `agents_list` | free |
+| `elevenlabs.voices` | snapshot | `table` | `voices_read` | work | true | `creative_list_voices` | free |
+| `elevenlabs.knowledge-base` | snapshot | `list` | `knowledge_read` | document | true | `agents_list_knowledge_base` | free |
 
 ### Actions
 
@@ -294,6 +312,12 @@ Every method, source, action and bus event the manifest declares.
 | `elevenlabs.ticket-comment` | notify | `plan_ticket_comment` | `commit_ticket_comment` |
 | `elevenlabs.kb-attach` | local | `plan_kb_attach` | `commit_kb_attach` |
 | `elevenlabs.batch-call-cancel` | notify | `plan_batch_call_cancel` | `commit_batch_call_cancel` |
+| `elevenlabs.agent-update` | local | `plan_agent_update` | `commit_agent_update` |
+| `elevenlabs.transcribe` | spend | `plan_transcribe` | `commit_transcribe` |
+| `elevenlabs.image-edit` | spend | `plan_image_edit` | `commit_image_edit` |
+| `elevenlabs.voice-design` | spend | `plan_voice_design` | `commit_voice_design` |
+| `elevenlabs.voice-save` | local | `plan_voice_save` | `commit_voice_save` |
+| `elevenlabs.agent-test-run` | spend | `plan_agent_test_run` | `commit_agent_test_run` |
 
 ### Bus events
 
@@ -308,28 +332,37 @@ Every method, source, action and bus event the manifest declares.
   marked `verified: false` because ElevenLabs names no account. It calls ElevenLabs for nothing and does not report
   requested or granted scopes; the host connection screen shows those.
 - **`events_list`** reads `elevenlabs.conversations`: calls as metadata-only events, oldest first, with a cursor bound
-  to the plugin, source and account. Its `list: "conversations"` input reads
-  `elevenlabs.conversations.list`, a 50-item list snapshot for an app; that form is an RPC read and a model tool refuses it.
+  to the plugin, source and account. Its `list: "conversations"` input reads `elevenlabs.conversations.list`, a 50-item
+  list snapshot for an app; that form is an RPC read and a model tool refuses it.
+- **`agents_read`** reads `elevenlabs.agents`, a bounded `table` snapshot for `agents_list` with optional `search`,
+  `include_archived` and `limit` params.
+- **`voices_read`** reads `elevenlabs.voices`, a bounded `table` snapshot for `creative_list_voices` with optional
+  `search` and `limit` params.
+- **`knowledge_read`** reads `elevenlabs.knowledge-base`, a bounded `list` snapshot for `agents_list_knowledge_base`
+  with optional `search` and `limit` params.
 - **`plan_save_media`** previews `elevenlabs.media.save`: it checks the link and names the folder, file and exact
   `overwrite` choice the commit will use, without fetching or writing anything. It binds the plan to the alias,
   region, active credential identity (or explicit unauthenticated state), local sign-in state and any host-asserted
   grant revision; its optional account names the alias.
 - **`save_media`** commits the previewed save: it re-checks the plan's binding, any host-asserted grant revision and
   the reviewed overwrite flag, downloads the generated file from the signed `elevenlabsusercontent.com` link and writes
-  it under `mediaRoot` within `maxMediaBytes`. It is the action's `export` commit and carries `effect: ask`; the plugin
-  makes no API call, and the file is the only thing that leaves the model's reach. On stock OpenCode the commit works
-  after confirmation; when a host asserts grants, the stored and current grant revisions must match.
-## The seven own writes
+  it under `mediaRoot` within `maxMediaBytes`. It is the action's `export` commit; the plugin makes no API call, and the
+  file is the only thing that leaves the model's reach. On stock OpenCode the commit runs under allow-by-default; under
+  `ask-changes` it asks with `metadata: { required: true, input }`; when a host asserts grants, the stored and current
+  grant revisions must match.
+
+## The thirteen own writes
 
 Each is a planning read and a commit, over one of ElevenLabs' own live tools. A preview binds the plan to the alias,
 region, active credential identity (or explicit unauthenticated state), local sign-in state and any host-asserted
-grant revision; it writes nothing, calls no provider tool and charges nothing. A commit carries `effect: ask`, asks
-freshly with `metadata: { required: true, input }` and no saved answer, takes only the `planId` the register minted,
-verifies the account binding and any host-asserted grant revision, re-checks every field of the stored plan, and runs
-the one declared tool once through the raw-write guard's fresh inner call id. Connection metadata changes are only a
-local change detector; unchanged metadata never proves a credential unchanged across a same-subject OAuth refresh. On
-stock OpenCode every own commit works after confirmation; when a host asserts grants, the stored and current grant
-revisions must match or the commit refuses with `ACCOUNT_MISMATCH`.
+grant revision; it writes nothing, calls no provider tool and charges nothing. Under `ask-changes` a commit asks freshly
+with `metadata: { required: true, input }` and no saved answer; under allow-by-default (`all`) it runs; `read-only`
+denies it. A commit takes only the `planId` the register minted, verifies the account binding and any host-asserted
+grant revision, re-checks every field of the stored plan, and runs the one declared tool once through the raw-write
+guard's fresh inner call id. Connection metadata changes are only a local change detector; unchanged metadata never
+proves a credential unchanged across a same-subject OAuth refresh. On stock OpenCode every own commit runs under
+allow-by-default; under `ask-changes` it asks, and when a host asserts grants the stored and current grant revisions
+must match or the commit refuses with `ACCOUNT_MISMATCH`.
 | Action | Effects | Plan | Commit | Live tool |
 |---|---|---|---|---|
 | `elevenlabs.speech-generate` | spend | `plan_speech_generate` | `commit_speech_generate` | `creative_generate_speech` |
@@ -339,38 +372,44 @@ revisions must match or the commit refuses with `ACCOUNT_MISMATCH`.
 | `elevenlabs.ticket-comment` | notify | `plan_ticket_comment` | `commit_ticket_comment` | `agents_add_triage_ticket_comment` |
 | `elevenlabs.kb-attach` | local | `plan_kb_attach` | `commit_kb_attach` | `agents_attach_kb_document` |
 | `elevenlabs.batch-call-cancel` | notify | `plan_batch_call_cancel` | `commit_batch_call_cancel` | `agents_cancel_batch_call` |
+| `elevenlabs.agent-update` | local | `plan_agent_update` | `commit_agent_update` | `agents_update` |
+| `elevenlabs.transcribe` | spend | `plan_transcribe` | `commit_transcribe` | `creative_transcribe_audio` |
+| `elevenlabs.image-edit` | spend | `plan_image_edit` | `commit_image_edit` | `creative_edit_image` |
+| `elevenlabs.voice-design` | spend | `plan_voice_design` | `commit_voice_design` | `creative_design_voice` |
+| `elevenlabs.voice-save` | local | `plan_voice_save` | `commit_voice_save` | `creative_save_designed_voice` |
+| `elevenlabs.agent-test-run` | spend | `plan_agent_test_run` | `commit_agent_test_run` | `agents_run_tests` |
 
-A generation's preview does not call the vendor's `estimate_only` path: that path can create a flow and a node, so it
-is not effect-free and cannot run in a preview. Its `cost` is the contract's unknown-price shape
-`{ kind: "unknown", unit: "credits", note }`, never a zero-dollar amount; its commit works after confirmation. No action
-applies to a declared source: `elevenlabs.ticket-comment` comments on a triage ticket, which is neither a conversation
-nor a conversation list, so no commit emits `changed`.
+A charged preview does not call the vendor's `estimate_only` path: that path can create a flow and a node, so it is not
+effect-free and cannot run in a preview. Its `cost` is the contract's unknown-price shape
+`{ kind: "unknown", unit: "credits", note }`, never a zero-dollar amount. No action applies to a declared source:
+`elevenlabs.ticket-comment` comments on a triage ticket, which is neither a conversation nor a conversation list, so no
+commit emits `changed`.
 
 ## Pass-through methods
 
 The 245 `mcp:<tool>` rows are ElevenLabs' own hosted tools, classified from their names and descriptions: reads, writes,
 sends, deletes and one export. The plugin does not register or proxy them; the vendor's MCP server owns them, and
 OpenCode names them `<server>_<tool>`, such as `elevenlabs_agents_list` for `default`, `elevenlabs-work_agents_list`
-for the alias `work`, and so on. The seven action-backed raw vendor tools ask every time through the raw-write
-permission hook (the action shows more before the person decides), while a commit's own fresh inner call id runs without
-a second question; the plugin's own commit
-actions work on stock OpenCode after forced confirmation. Other pass-through tools work by class: send, delete and
-export calls ask every time, and spending writes and the charged RAG read ask every time through `classifyMcpCall`,
-including `creative_edit_image`, `creative_transcribe_audio`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
+for the alias `work`, and so on. Permissions are allow-by-default under `all`: every non-denied method and pass-through
+tool runs, while `ask-changes` asks before every mutating call, `read-only` denies every mutating call, and a user
+OpenCode rule or `effect: "deny"` always applies. The action-backed raw vendor tools use the raw-write permission hook
+(the action shows more before the person decides), while a commit's own fresh inner call id runs without a second
+question; `classifyMcpCall` supplies the truthful class for the nineteen billing tools and high-risk writes, including
+`creative_edit_image`, `creative_transcribe_audio`, `creative_generate_in_flow`, `creative_run_flow_nodes`,
 `agents_generate`, `agents_run_tests`, `creative_execute_sandbox`, `agents_outbound_call`,
-`agents_submit_batch_call`, `agents_retry_batch_call` and `agents_query_knowledge_base_rag`. Ordinary non-spending
-writes follow the person's rules and the access level, and `read-only` denies every non-read call.
-Bounded send, delete, export and personal reads carry `effect: ask`: `agents_publish_draft`,
-`agents_request_merge_proposal_review` and `agents_update_whatsapp_account` are `send`; `agents_get_signed_url` is the
-one `export`; `agents_delete*` and `creative_delete*` are `delete`; personal reads such as
-`agents_get_conversation` and `agents_list_conversations` ask. Other personal conversation reads are covered in the
-`elevenlabs-calls` skill.
+`agents_submit_batch_call`, `agents_retry_batch_call` and `agents_query_knowledge_base_rag`. Bounded send, delete,
+export and personal reads are classified by class: `agents_publish_draft`, `agents_request_merge_proposal_review` and
+`agents_update_whatsapp_account` are `send`; `agents_get_signed_url` is the one `export`; `agents_delete*` and
+`creative_delete*` are `delete`; personal reads include `agents_get_conversation` and `agents_list_conversations`.
+Other personal conversation reads are covered in the `elevenlabs-calls` skill.
 
 ## Sources
 
 `elevenlabs.conversations` reads `agents_list_conversations` (the calls), `agents_list` and `agents_get` (each agent's
 retention, which decides the page's one `gap`). All three are free reads. `elevenlabs.conversations.list` reads only
-`agents_list_conversations`.
+`agents_list_conversations`. `elevenlabs.agents` reads only `agents_list`, `elevenlabs.voices` reads only
+`creative_list_voices`, and `elevenlabs.knowledge-base` reads only `agents_list_knowledge_base`; each is a free, bounded,
+private snapshot with authority-bound params.
 
 ## Bus
 

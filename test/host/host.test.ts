@@ -15,7 +15,7 @@ import { manifest } from "../../src/manifest.ts"
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const options = { access: "all", accounts: { work: {}, personal: {} } } as const
 
-/** Every method the plugin's own handlers serve, sorted: the six reads and the fourteen plan and commit rows. */
+/** Every method the plugin's own handlers serve, sorted. */
 const OWN = Object.keys(manifest.methods)
   .filter((method) => !method.startsWith("mcp:"))
   .sort()
@@ -152,7 +152,7 @@ function rpcVendorProxy(context: Plugin.Context, now: number): Plugin.Context {
 }
 
 describe("the built bundle on OpenCode 2.6.7", () => {
-  test("registers the twenty own methods on every door, in the plugin's namespace, with the declared bus events", async () => {
+  test("registers every own method on every door, in the plugin's namespace, with the declared bus events", async () => {
     const run = await createHost({ directory: root, version: "2.6.7", pluginId: "elevenlabs", options })
     try {
       expect(run.failure).toBeUndefined()
@@ -182,20 +182,22 @@ describe("the built bundle on OpenCode 2.6.7", () => {
         const build = run.agents.find((agent) => agent.id === "build")
         expect(build).toBeDefined()
         const rules = build!.permissions
-        const strain = level === "read-only" ? "deny" : "ask"
-        const ordinaryWrite = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
+        const mutation = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
         const want = {
           "elevenlabs.events_list": "allow",
+          "elevenlabs.agents_read": "allow",
           "elevenlabs.plan_speech_generate": "allow",
-          "elevenlabs.commit_speech_generate": strain,
-          "elevenlabs.commit_ticket_comment": strain,
-          "elevenlabs.save_media": strain,
-          "elevenlabs-work_agents_update": strain,
-          "elevenlabs-work_agents_resolve_conversation": ordinaryWrite,
-          "elevenlabs-work_agents_query_knowledge_base_rag": "ask",
-          "elevenlabs-work_creative_transcribe_audio": ordinaryWrite,
-          "elevenlabs-work_creative_generate_speech": strain,
-          "elevenlabs-work_agents_delete": strain,
+          "elevenlabs.plan_agent_update": "allow",
+          "elevenlabs.commit_speech_generate": mutation,
+          "elevenlabs.commit_ticket_comment": mutation,
+          "elevenlabs.commit_agent_update": mutation,
+          "elevenlabs.save_media": mutation,
+          "elevenlabs-work_agents_update": mutation,
+          "elevenlabs-work_agents_resolve_conversation": mutation,
+          "elevenlabs-work_agents_query_knowledge_base_rag": "allow",
+          "elevenlabs-work_creative_transcribe_audio": mutation,
+          "elevenlabs-work_creative_generate_speech": mutation,
+          "elevenlabs-work_agents_delete": mutation,
         }
         const got = Object.fromEntries(Object.keys(want).map((action) => [action, evaluate(rules, action, "*")]))
         expect(got).toEqual(want)

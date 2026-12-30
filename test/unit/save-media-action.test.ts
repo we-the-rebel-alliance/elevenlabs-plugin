@@ -14,8 +14,8 @@ const handlers = (provider = createFakeProvider()) =>
   createHandlers({ manifest, options, provider, hostVersion: "2.6.7", accountProblems: [], now: () => Date.parse("2026-12-06T12:00:00.000Z") })
 
 describe("the elevenlabs.media.save action", () => {
-  test("declares the media save as one of the eight actions, with complete metadata and its own preview and commit", () => {
-    expect(manifest.actions).toHaveLength(8)
+  test("declares the media save as one of the fourteen actions, with complete metadata and its own preview and commit", () => {
+    expect(manifest.actions).toHaveLength(14)
     expect(manifest.actions[0]).toMatchObject({
       id: "elevenlabs.media.save",
       title: "Save generated media",
@@ -121,7 +121,7 @@ describe("the elevenlabs.media.save action", () => {
         throw new Error(`unexpected method ${method}`)
       },
     }
-    const installed = readInstalledManifest(root, { version: "0.0.14" })
+    const installed = readInstalledManifest(root, { version: "0.0.15" })
     expect(installed.ok).toBe(true)
     if (!installed.ok) return
     const grant = { consumer: "consumer:test", action: "elevenlabs.media.save", account: "work", manifestHash: installed.value.hash }

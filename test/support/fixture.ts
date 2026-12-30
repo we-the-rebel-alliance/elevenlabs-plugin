@@ -48,7 +48,7 @@ function redactSynthetic(value: unknown): unknown {
   return result
 }
 
-/** The invented input each of the seven own writes is previewed with, as a person would enter it. */
+/** The invented input each of the thirteen own writes is previewed with, as a person would enter it. */
 const ACTION_INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   "elevenlabs.speech-generate": { prompt: "The queue migration is complete.", voice_id: "voice_announcer", generations_count: 2 },
   "elevenlabs.image-generate": { prompt: "A hand-drawn diagram of three queues merging into one.", model_id: "gpt-image-2" },
@@ -57,6 +57,12 @@ const ACTION_INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "elevenlabs.ticket-comment": { issue_id: "ticket_1", comment: "The caller could not hear the agent after the second transfer." },
   "elevenlabs.kb-attach": { agent_id: "agent_1", branch_id: "main", document_id: "doc_handover", name: "Handover guide" },
   "elevenlabs.batch-call-cancel": { batch_id: "batch_1" },
+  "elevenlabs.agent-update": { agent_id: "agent_1", name: "Support triage v2", tags: ["support"] },
+  "elevenlabs.transcribe": { model_id: "scribe_v3" },
+  "elevenlabs.image-edit": { prompt: "Remove the background and warm the product photo.", model_id: "gpt-image-2" },
+  "elevenlabs.voice-design": { voice_description: "A calm, low narrator voice with a slow pace and a warm tone.", text: "Welcome to Acme support.", language: "en" },
+  "elevenlabs.voice-save": { generated_voice_id: "voice_generated_1", name: "Narrator calm", description: "A calm, low narrator voice." },
+  "elevenlabs.agent-test-run": { agent_id: "agent_1", test_ids: ["test_1", "test_2"] },
 }
 
 /** A host whose event stream never yields until it is stopped; `watchAccounts.check()` drives the recording. */
@@ -183,6 +189,9 @@ async function recordFixture(accountEvents: string) {
   const empty = await handlers.events_list!.run({ source: "elevenlabs", cursor: (page as { cursor: string }).cursor, account: "work" }, iAm("work"))
   const personal = await handlers.events_list!.run({ source: "elevenlabs", since: "2026-11-17T00:00:00Z", account: "personal" }, iAm("personal"))
   const snapshot = await handlers.events_list!.run({ source: "elevenlabs", list: "conversations", account: "work" }, iAm("work"))
+  const agentsSnapshot = await handlers.agents_read!.run({ source: "elevenlabs", account: "work" }, iAm("work"))
+  const voicesSnapshot = await handlers.voices_read!.run({ source: "elevenlabs", account: "work" }, iAm("work"))
+  const knowledgeSnapshot = await handlers.knowledge_read!.run({ source: "elevenlabs", account: "work" }, iAm("work"))
   const probe = await handlers.probe!.run({}, iAm("work"))
   const status = await handlers.status!.run({}, iAm("work"))
 
@@ -240,7 +249,7 @@ async function recordFixture(accountEvents: string) {
 
   const fixture = {
     $comment:
-      "Recorded from the plugin's own handlers against a deterministic two-account provider: two MCP aliases, the conversations events source and its list snapshot, probe, status, the eight actions and their grant cases. No real person, call or credential appears.",
+      "Recorded from the plugin's own handlers against a deterministic two-account provider: two MCP aliases, the conversations events source and its list snapshot, the agents, voices and knowledge-base snapshots, probe, status, the fourteen actions and their grant cases. No real person, call or credential appears.",
     plugin: PACKAGE,
     namespace: manifest.plugin.summary,
     accounts: {
@@ -276,6 +285,9 @@ async function recordFixture(accountEvents: string) {
         snapshot: { answer: snapshot },
         probe: { answer: probe },
       },
+      "elevenlabs.agents": { snapshot: { answer: agentsSnapshot }, probe: { answer: probe } },
+      "elevenlabs.voices": { snapshot: { answer: voicesSnapshot }, probe: { answer: probe } },
+      "elevenlabs.knowledge-base": { snapshot: { answer: knowledgeSnapshot }, probe: { answer: probe } },
     },
     events: { emitted, status },
     actions,

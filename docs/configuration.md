@@ -19,7 +19,7 @@ The options and their defaults, generated from `capabilities.options`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.14",
+      "package": "github:we-the-rebel-alliance/elevenlabs-plugin#v0.0.15",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": { "region": "eu" }, "personal": { "region": "global" } },
@@ -33,31 +33,30 @@ The options and their defaults, generated from `capabilities.options`.
 
 ## Access
 
-`access` is the ceiling the plugin installs into every agent after its base allow:
+`access` is the ceiling the plugin installs into every agent after its base rules. Permissions are allow-by-default
+under `all`: every non-denied method and pass-through tool runs without a forced prompt. `ask-changes` asks before
+every mutating call, `read-only` denies every mutating call, and a user OpenCode rule (`ask` or `deny`), an operator
+policy or a manifest `effect: "deny"` always applies.
 
-| Level | Ordinary reads | Reads with `effect: ask` | Own commits and `ask` calls | Spending and strict-class calls |
-|---|---|---|---|---|
-| `all` (default) | run | ask first | ask first | ask first |
-| `ask-changes` | run | ask first | ask first | ask first |
-| `read-only` | run | ask first | denied | denied for non-reads |
+| Level | Reads | Writes, sends, shares, deletes, exports and admin calls |
+|---|---|---|
+| `all` (default) | allow | allow |
+| `ask-changes` | allow | ask |
+| `read-only` | allow | deny |
 
-Every own action commit (`commit_*` and `save_media`) carries `effect: ask`, so under the default `all` and under
-`ask-changes` the host asks freshly with `metadata: { required: true, input }` and no saved answer, and under
-`read-only` it is denied. On stock OpenCode, which asserts no grant revision, own commits work after that confirmation;
-when a host asserts grants, the stored and current host-asserted grant revisions must match or the commit refuses with
-`ACCOUNT_MISMATCH`. Sensitive personal reads also carry `effect: ask`; a read with it asks at every level, including
-`read-only`, while a non-read call is denied at `read-only`. The seven action-backed raw vendor tools ask every time
-through the raw-write permission hook (the action shows more before the person decides), while a commit's own fresh
-inner call id runs without a second question. Send,
-delete and export calls ask every time, and the nineteen billing tools listed in `classifyMcpCall` ask every time too,
-including `agents_outbound_call`, `agents_submit_batch_call`, `agents_retry_batch_call`,
-`agents_query_knowledge_base_rag`, `creative_edit_image` and `creative_transcribe_audio`, and so do
+Under `ask-changes`, every own action commit (`commit_*` and `save_media`) asks freshly with
+`metadata: { required: true, input }` and no saved answer, and under `read-only` it is denied. On stock OpenCode, which
+asserts no grant revision, own commits run under allow-by-default; when a host asserts grants, the stored and current
+host-asserted grant revisions must match or the commit refuses with `ACCOUNT_MISMATCH`. The action-backed raw vendor
+tools use the raw-write permission hook while a commit's own fresh inner call id runs without a second question.
+`classifyMcpCall` supplies the truthful class for the nineteen billing tools and high-risk writes, including
+`creative_edit_image`, `creative_design_voice`, `creative_transcribe_audio`, `agents_outbound_call`,
+`agents_submit_batch_call`, `agents_retry_batch_call`, `agents_query_knowledge_base_rag`, `agents_run_tests`,
 `agents_create_code_tool`, `agents_create_mcp_server`, `agents_create_secret`, `agents_create_kb_url` and
-`agents_create_kb_crawl`. Ordinary non-spending writes
-follow the person's rules. A generation preview answers the contract's unknown-price `cost` shape in credits, never a
-zero-dollar placeholder, and its commit works after confirmation.
-A per-tool rule in `opencode.json` or a session's own rules wins for one method. An agent that appears after the plugin
-loads does not receive the rules and is named in `status.unguardedAgents`.
+`agents_create_kb_crawl`. Ordinary non-spending writes follow the person's rules. A generation preview answers the
+contract's unknown-price `cost` shape in credits, never a zero-dollar placeholder. A per-tool rule in `opencode.json`
+or a session's own rules wins for one method. An agent that appears after the plugin loads does not receive the rules
+and is named in `status.unguardedAgents`.
 
 ## Accounts
 

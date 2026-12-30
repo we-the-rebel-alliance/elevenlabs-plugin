@@ -10,6 +10,7 @@ import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/regist
 import type { Provider } from "../provider/elevenlabs.ts"
 import { accountsAddHandler, accountsHandler, accountsRemoveHandler } from "./accounts.ts"
 import { actionHandlers } from "./actions.ts"
+import { agentsReadHandler, knowledgeReadHandler, voicesReadHandler } from "./catalog.ts"
 import type { ProfileOf } from "./binding.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { planSaveMediaHandler } from "./plan-save-media.ts"
@@ -50,6 +51,9 @@ export function createHandlers(deps: HandlerDeps): HandlerTable {
     accounts_remove: accountsRemoveHandler(deps.dynamicAccounts),
     probe: probeHandler(deps.provider),
     events_list: eventsListHandler(deps.provider, deps.now ?? Date.now),
+    agents_read: agentsReadHandler(deps.provider, deps.now ?? Date.now),
+    voices_read: voicesReadHandler(deps.provider, deps.now ?? Date.now),
+    knowledge_read: knowledgeReadHandler(deps.provider, deps.now ?? Date.now),
     plan_save_media: planSaveMediaHandler(deps.provider, profileOf),
     save_media: saveMediaHandler(deps.provider, profileOf),
     ...actionHandlers(deps.manifest, deps.provider, profileOf),

@@ -1,13 +1,14 @@
 /**
- * Per-call classification for ElevenLabs' spending pass-through tools.
+ * Per-call classification for ElevenLabs' spending and high-risk pass-through tools.
  *
- * The vendor bills workspace credits for these raw tools, but their manifest rows are not declared spend actions
- * (the three generation writes are routed to their typed actions instead). A spending call must never run silently
- * under an allow rule, so each one is classified as forced: the shared MCP guard asks freshly for every call.
+ * The vendor bills workspace credits for these raw tools, or they run code, connect external servers, store secrets or
+ * fetch external URLs. Under `access: "all"` permissions are allow-by-default; `ask-changes` asks before every
+ * mutating call and `read-only` denies every mutating call, so the class this classifier returns is what separates a
+ * spend or forced write from an ordinary read or write at those levels.
  *
- * The list is the same nineteen billing tools the previous release documented: the three action-backed generation
- * writes, the creative tools, the outbound and batch calls, the paid agent generation and test runs, the RAG routes,
- * sandbox execution and brand kit extraction.
+ * The list covers the billing tools and high-risk writes: the action-backed generation, transcription, image-edit,
+ * voice-design and test-run tools, the other creative tools, the outbound and batch calls, the paid agent generation
+ * and test runs, the RAG routes, sandbox execution and brand kit extraction.
  */
 type MethodClass = "read" | "write" | "send" | "share" | "delete" | "admin" | "export"
 
@@ -52,10 +53,10 @@ function bareName(toolName: string): string {
   return toolName.replace(SERVER_PREFIX, "")
 }
 
-/** Classify one forced raw tool, so a rule alone never runs it silently. */
-export function classifyMcpCall(toolName: string): { readonly class: MethodClass; readonly forced: true } | undefined {
+/** Classify one spending or high-risk raw tool by its manifest class, or undefined for an ordinary tool. */
+export function classifyMcpCall(toolName: string): { readonly class: MethodClass } | undefined {
   const bare = bareName(toolName)
-  if (FORCED_WRITE_TOOLS.has(toolName) || FORCED_WRITE_TOOLS.has(bare)) return { class: "write", forced: true }
+  if (FORCED_WRITE_TOOLS.has(toolName) || FORCED_WRITE_TOOLS.has(bare)) return { class: "write" }
   const cls = SPENDING_CLASSES[toolName] ?? SPENDING_CLASSES[bare]
-  return cls === undefined ? undefined : { class: cls, forced: true }
+  return cls === undefined ? undefined : { class: cls }
 }

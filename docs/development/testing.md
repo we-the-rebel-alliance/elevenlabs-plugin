@@ -30,7 +30,7 @@ docs site builds. CI runs both.
 
 | Suite | Proves |
 | --- | --- |
-| `test/unit` | the manifest against the recorded 245-tool list and its class policy for every raw pass-through tool, the forced classifier for every billing tool, the outbound, batch and RAG routes, the provider's names and error codes, structural host `Permission.*` denial as a definite `PERMISSION_DENIED` refusal and vendor `Tool.Error` permission text as post-dispatch uncertain no-retry, charged commits running once on stock OpenCode after forced confirmation, the conversations page and its cursor and snapshot bounds, probe without scope overclaiming, status, accounts, plan binding invalidation on known identity, region, metadata and sign-in changes and matching host-asserted grant revisions when supplied, the eight actions and their grant cases through the handlers, the register and `act`, reviewed overwrite delivery and media checks, the synthetic beta route and screen fixtures, the skills loader, NOTICE and the docs site |
+| `test/unit` | the manifest against the recorded 245-tool list and its allow-by-default class policy for every raw pass-through tool, the class classifier for every billing and high-risk tool, the outbound, batch and RAG routes, the provider's names and error codes, structural host `Permission.*` denial as a definite `PERMISSION_DENIED` refusal and vendor `Tool.Error` permission text as post-dispatch uncertain no-retry, charged commits running once on stock OpenCode and asking under `ask-changes` with `metadata: { required: true, input }`, the conversations page and its cursor and snapshot bounds, the agents, voices and knowledge-base snapshots, probe without scope overclaiming, status, accounts, plan binding invalidation on known identity, region, metadata and sign-in changes and matching host-asserted grant revisions when supplied, the fourteen actions and their grant cases through the handlers, the register and `act`, reviewed overwrite delivery and media checks, the synthetic beta route and screen fixtures, the skills loader, NOTICE and the docs site |
 | `test/host` | the built bundle in the real OpenCode 2.6.7 host: id, namespace, tools, RPC, status, the access rules and the skills list in an empty project |
 | `test/pack` | the tarball `npm pack` builds, and that its entry loads in OpenCode 2.6.7 |
 
@@ -54,8 +54,8 @@ used, `plugin-kit record` redacts credentials, emails, phone numbers and home di
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1`, and
-`package-lock.json` resolves it to `ac7885054679c116c4df5633dfd6a258063fd324`. Move the pin to the contract's next
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3`, and
+`package-lock.json` resolves it to `cccf84a31421717b335bde9f7d06bf86e5a863ec`. Move the pin to the contract's next
 release tag; never follow a branch, and never copy a contract module into this repository.
 
 The lock records the contract's repository over `git+https`, so CI and a person's `npm ci` both reach it without an SSH

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.0.15] - 2026-12-30
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`) and rebuilds `dist/index.js`.
+- **Permissions:** adopts allow-by-default permissions under `options.access: "all"`: declared methods and pass-through
+  MCP tools run unless a user OpenCode rule, operator policy or manifest `effect: "deny"` narrows them. `ask-changes`
+  asks before every mutating call, `read-only` denies every mutating call, and stale `effect: "ask"` declarations are
+  removed. `classifyMcpCall` now supplies the truthful class without forced-ask flags.
+- **Added sources:** `elevenlabs.agents` (`agents_read`, free `table` over `agents_list`), `elevenlabs.voices`
+  (`voices_read`, free `table` over `creative_list_voices`) and `elevenlabs.knowledge-base` (`knowledge_read`, free
+  `list` over `agents_list_knowledge_base`), each private, bounded at 64 KB and with authority-bound `search` and
+  `limit` params.
+- **Added actions:** `elevenlabs.agent-update` over `agents_update`, `elevenlabs.transcribe` over
+  `creative_transcribe_audio`, `elevenlabs.image-edit` over `creative_edit_image`, `elevenlabs.voice-design` over
+  `creative_design_voice`, `elevenlabs.voice-save` over `creative_save_designed_voice` and `elevenlabs.agent-test-run`
+  over `agents_run_tests`. Spend previews are effect-free and carry the contract's unknown-price credits cost shape;
+  every new commit is single-use, plan-bound and re-checks every field.
+- **Docs and tests:** refreshes the README, docs, skills, generated capability tables, conformance fixture and tests for
+  the new sources, actions and permissions model.
+
 ## 0.0.14 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.1` (commit `ac7885054679c116c4df5633dfd6a258063fd324`) and rebuilds `dist/index.js`.
