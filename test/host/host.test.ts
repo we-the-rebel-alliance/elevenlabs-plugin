@@ -255,7 +255,7 @@ describe("the built bundle on OpenCode 2.6.7", () => {
     try {
       const location = { directory: work }
       const session = await quietClient.sessions.create({ agent: "build", location })
-      await quietClient.sessions.prompt({ sessionID: session.id, text: "activate the quiet skills test", delivery: "queue" }).catch(() => undefined)
+      await quietClient.sessions.prompt({ sessionID: session.id, text: "activate the quiet skills test", delivery: "queue", resume: false })
       await waitForActivation({
         isActive: async () => {
           const { data } = (await quietClient.plugin.list({ location })) as { data: { id?: string; state?: { status: string; error?: string } }[] }
@@ -287,7 +287,7 @@ describe("the built bundle on OpenCode 2.6.7", () => {
     try {
       const location = { directory: work }
       const session = await client.sessions.create({ agent: "build", location })
-      await client.sessions.prompt({ sessionID: session.id, text: "activate the skills test", delivery: "queue" }).catch(() => undefined)
+      await client.sessions.prompt({ sessionID: session.id, text: "activate the skills test", delivery: "queue", resume: false })
       let state: { status: string; error?: string } | undefined
       for (const deadline = Date.now() + 30_000; Date.now() < deadline; ) {
         const { data } = (await client.plugin.list({ location })) as { data: { id?: string; state?: { status: string; error?: string } }[] }
@@ -330,7 +330,7 @@ describe("the built bundle on OpenCode 2.6.7", () => {
     try {
       const location = { directory: work }
       const session = await client.sessions.create({ agent: "build", location })
-      await client.sessions.prompt({ sessionID: session.id, text: "activate the MCP test", delivery: "queue" }).catch(() => undefined)
+      await client.sessions.prompt({ sessionID: session.id, text: "activate the MCP test", delivery: "queue", resume: false })
       let state: { status: string; error?: string } | undefined
       for (const deadline = Date.now() + 30_000; Date.now() < deadline; ) {
         const { data } = (await client.plugin.list({ location })) as { data: { id?: string; state?: { status: string; error?: string } }[] }
@@ -396,13 +396,15 @@ describe("the built bundle on OpenCode 2.6.7", () => {
         location,
         permissions: [{ action: "*", resource: "*", effect: "allow" }],
       })
-      await client.sessions.prompt({ sessionID: session.id, text: "activate the rpc test", delivery: "queue" }).catch(() => undefined)
+      await client.sessions.prompt({ sessionID: session.id, text: "activate the rpc test", delivery: "queue", resume: false })
       await waitForActivation({
         isActive: async () => {
           const list = (await client.plugin.list({ location })) as {
-            readonly data: readonly { readonly id?: string; readonly state: { readonly status: string } }[]
+            readonly data: readonly { readonly id?: string; readonly state: { readonly status: string; readonly error?: string } }[]
           }
-          return list.data.some((entry) => entry.id === "elevenlabs" && entry.state.status === "active")
+          const state = list.data.find((entry) => entry.id === "elevenlabs")?.state
+          if (state?.status === "failed") throw new Error(state.error ?? "the plugin failed to load")
+          return state?.status === "active"
         },
         timeoutMs: 30_000,
       })
