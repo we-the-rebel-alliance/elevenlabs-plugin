@@ -214,7 +214,7 @@ async function packedClient(plugin: Plugin.Plugin, database: string, config: str
 async function packedLocation(client: Awaited<ReturnType<typeof OpenCode.create>>, directory: string) {
   const location = { directory }
   const session = await client.sessions.create({ agent: "build", location, permissions: [{ action: "*", resource: "*", effect: "allow" }] })
-  await client.sessions.prompt({ sessionID: session.id, text: "activate the packed receipts test", delivery: "queue" }).catch(() => undefined)
+  await client.sessions.prompt({ sessionID: session.id, text: "activate the packed receipts test", delivery: "queue", resume: false })
   await waitForActivation({
     isActive: async () => {
       const list = (await client.plugin.list({ location })) as { readonly data: readonly { readonly id?: string; readonly state: { readonly status: string; readonly error?: string } }[] }
