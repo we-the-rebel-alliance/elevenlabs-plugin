@@ -11,6 +11,7 @@ import { createHost, waitForActivation } from "@we-the-rebel-alliance/plugin-con
 import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { parse as parseYaml } from "yaml"
 import { manifest } from "../../src/manifest.ts"
+import { runElevenLabsFixturePackedProof } from "../support/fixture-host.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const options = { access: "all", accounts: { work: {}, personal: {} } } as const
@@ -449,4 +450,8 @@ describe("the built bundle on OpenCode 2.6.7", () => {
       }
     }
   }, 180_000)
+
+  test("the byte-checked packed entry over the programmatic fixture proves all action pairs, files, accounting, accounts and cursors", async () => {
+    await runElevenLabsFixturePackedProof({ root })
+  }, 600_000)
 })
