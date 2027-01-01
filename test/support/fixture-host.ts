@@ -10,7 +10,7 @@
  */
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -20,7 +20,8 @@ import { OpenCode } from "@opencode/sdk"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { waitForActivation } from "@we-the-rebel-alliance/plugin-contract/kit"
 import type { SyntheticEffectInput } from "@we-the-rebel-alliance/plugin-contract/conformance"
-import { manifest } from "../../src/manifest.ts"
+import { makeEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { manifest, PACKAGE } from "../../src/manifest.ts"
 import { REGIONS } from "../../src/provider/elevenlabs.ts"
 import { canonicalJson, effectProblems, stateProblems } from "../conformance/fixture-checks.ts"
 import {
@@ -37,15 +38,29 @@ import {
   ELEVENLABS_SAVE_MEDIA_SHA256,
   ELEVENLABS_SAVE_MEDIA_URL,
   elevenLabsFixtureFetch,
+  type FixtureConversationRow,
   type FixtureState,
 } from "../conformance/synthetic-fixture.ts"
 
 export interface FixtureAttempt {
   readonly alias: string
   readonly tool: string
-  readonly input: Record<string, unknown>
+  readonly input: unknown
+  readonly request: unknown
+  readonly contextAccount: string
   ok: boolean
   error?: string | undefined
+  effects: number
+}
+
+export interface FixtureFetchRequestRecord {
+  readonly account: string | null
+  readonly url: string
+  readonly method: string
+  readonly headers: Readonly<Record<string, string>>
+  readonly body: string | undefined
+  readonly blocked: boolean
+  readonly reason?: string | undefined
 }
 
 export interface FixtureBackend {
@@ -53,9 +68,12 @@ export interface FixtureBackend {
   readonly effects: SyntheticEffectInput[]
   readonly attempts: FixtureAttempt[]
   readonly fetchAttempts: string[]
-  readonly fetchRequests: { readonly account: string; readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>> }[]
+  readonly fetchRequests: { readonly account: string; readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string | undefined }[]
+  readonly fetchAttemptLog: FixtureFetchRequestRecord[]
   readonly unexpectedFetchAttempts: string[]
   failAfterEffect: { readonly alias?: string | undefined; readonly tool: string } | undefined
+  downloadOwner: "work" | "personal" | undefined
+  storageFile: string | undefined
   readonly owners: {
     work: { id: string; label: string }
     personal: { id: string; label: string }
@@ -71,8 +89,11 @@ export function createFixtureBackend(): FixtureBackend {
     attempts: [],
     fetchAttempts: [],
     fetchRequests: [],
+    fetchAttemptLog: [],
     unexpectedFetchAttempts: [],
     failAfterEffect: undefined,
+    downloadOwner: undefined,
+    storageFile: undefined,
     owners: {
       work: { id: "cred-work", label: "Work sign-in" },
       personal: { id: "cred-personal", label: "Personal sign-in" },
@@ -80,6 +101,26 @@ export function createFixtureBackend(): FixtureBackend {
     servers: new Map(),
     storage: new Map(),
   }
+}
+
+function readStorage(backend: FixtureBackend, key: string): unknown {
+  if (backend.storageFile !== undefined) {
+    if (!existsSync(backend.storageFile)) return undefined
+    const parsed = JSON.parse(readFileSync(backend.storageFile, "utf8")) as Record<string, unknown>
+    return Object.hasOwn(parsed, key) ? parsed[key] : undefined
+  }
+  return backend.storage.get(key)
+}
+
+function writeStorage(backend: FixtureBackend, key: string, value: unknown): void {
+  if (backend.storageFile !== undefined) {
+    const parsed = existsSync(backend.storageFile) ? (JSON.parse(readFileSync(backend.storageFile, "utf8")) as Record<string, unknown>) : {}
+    if (value === undefined) delete parsed[key]
+    else parsed[key] = value
+    writeFileSync(backend.storageFile, JSON.stringify(parsed))
+  }
+  if (value === undefined) backend.storage.delete(key)
+  else backend.storage.set(key, structuredClone(value))
 }
 
 export function resetFixtureBackend(
@@ -92,14 +133,19 @@ export function resetFixtureBackend(
   backend.attempts.splice(0, backend.attempts.length)
   backend.fetchAttempts.splice(0, backend.fetchAttempts.length)
   backend.fetchRequests.splice(0, backend.fetchRequests.length)
+  backend.fetchAttemptLog.splice(0, backend.fetchAttemptLog.length)
   backend.unexpectedFetchAttempts.splice(0, backend.unexpectedFetchAttempts.length)
   backend.failAfterEffect = undefined
+  backend.downloadOwner = undefined
   if (options.resetOwners === true) {
     backend.owners.work = { id: "cred-work", label: "Work sign-in" }
     backend.owners.personal = { id: "cred-personal", label: "Personal sign-in" }
   }
   if (options.resetServers === true) backend.servers.clear()
-  if (options.clearStorage === true) backend.storage.clear()
+  if (options.clearStorage === true) {
+    backend.storage.clear()
+    if (backend.storageFile !== undefined && existsSync(backend.storageFile)) rmSync(backend.storageFile, { force: true })
+  }
 }
 
 function fixtureState(backend: FixtureBackend): FixtureState {
@@ -115,17 +161,29 @@ function vendorTools(backend: FixtureBackend) {
       description: `${toolName} on the fixture stand-in`,
       input: { type: "object", additionalProperties: true },
       execute: async (input: unknown) => {
-        const args = structuredClone((input ?? {}) as Record<string, unknown>)
-        const attempt: FixtureAttempt = { alias, tool: toolName, input: args, ok: false }
+        const request = { server, account: alias, tool: toolName, arguments: input }
+        const attempt: FixtureAttempt = {
+          alias,
+          tool: toolName,
+          input,
+          request: structuredClone(request),
+          contextAccount: alias,
+          ok: false,
+          effects: 0,
+        }
+        // Record the complete raw boundary request before the fixture adapter validates anything.
         backend.attempts.push(attempt)
         try {
           const answer = await callElevenLabsMcp(
-            { server, account: alias, tool: toolName, arguments: args },
+            { server, account: alias, tool: toolName, arguments: input as Record<string, unknown> },
             {
               state: backend.state,
               account: alias,
               credentials: { ...ELEVENLABS_FIXTURE_CREDENTIALS },
-              recordEffect: (effect) => backend.effects.push(effect),
+              recordEffect: (effect) => {
+                backend.effects.push(effect)
+                attempt.effects += 1
+              },
             },
           )
           const fault = backend.failAfterEffect
@@ -157,14 +215,14 @@ function fixturePlugin(
           if (property === "storage") {
             return {
               get: async (key: string) => {
-                const held = backend.storage.get(key)
+                const held = readStorage(backend, key)
                 return held === undefined ? undefined : structuredClone(held)
               },
               set: async (key: string, value: unknown) => {
-                backend.storage.set(key, structuredClone(value))
+                writeStorage(backend, key, structuredClone(value))
               },
               delete: async (key: string) => {
-                backend.storage.delete(key)
+                writeStorage(backend, key, undefined)
               },
             }
           }
@@ -514,15 +572,21 @@ async function withReceivePermission<T>(
   return { value: value!, replied: answerer.replied(), asks: answerer.asks() }
 }
 
-async function withFixtureFetch<T>(backend: FixtureBackend, account: "work" | "personal", run: () => Promise<T>): Promise<T> {
+async function withDownloadOwner<T>(backend: FixtureBackend, owner: "work" | "personal", run: () => Promise<T>): Promise<T> {
+  const previous = backend.downloadOwner
+  backend.downloadOwner = owner
+  try {
+    return await run()
+  } finally {
+    backend.downloadOwner = previous
+  }
+}
+
+/** Install the fixture's fetch interception for the whole proof lifetime, restored on exit. */
+function installFixtureFetch(backend: FixtureBackend): () => void {
   const original = globalThis.fetch
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
-    if (url !== ELEVENLABS_SAVE_MEDIA_URL) {
-      backend.unexpectedFetchAttempts.push(url)
-      throw new Error(`UNAVAILABLE: unexpected fixture fetch blocked: ${url}`)
-    }
-    backend.fetchAttempts.push(url)
     const method = init?.method ?? (input instanceof Request ? input.method : "GET")
     const headers: Record<string, string> = {}
     if (input instanceof Request) {
@@ -535,25 +599,39 @@ async function withFixtureFetch<T>(backend: FixtureBackend, account: "work" | "p
         headers[key] = value
       })
     }
-    backend.fetchRequests.push({ account, url, method, headers })
+    const body = typeof init?.body === "string" ? init.body : undefined
+    const owner = backend.downloadOwner ?? null
+    if (url !== ELEVENLABS_SAVE_MEDIA_URL) {
+      const reason = `unexpected fixture fetch blocked: ${url}`
+      backend.unexpectedFetchAttempts.push(url)
+      backend.fetchAttemptLog.push({ account: owner, url, method, headers, body, blocked: true, reason })
+      throw new Error(`UNAVAILABLE: ${reason}`)
+    }
+    if (owner === null) {
+      const reason = "fixture fetch attempted without an active profile"
+      backend.unexpectedFetchAttempts.push(url)
+      backend.fetchAttemptLog.push({ account: null, url, method, headers, body, blocked: true, reason })
+      throw new Error(`UNAVAILABLE: ${reason}`)
+    }
+    backend.fetchAttempts.push(url)
+    backend.fetchRequests.push({ account: owner, url, method, headers, body })
+    backend.fetchAttemptLog.push({ account: owner, url, method, headers, body, blocked: false })
     const answer = elevenLabsFixtureFetch(
-      { url, method, headers, body: "", json: undefined },
+      { url, method, headers, body: body ?? "", json: undefined },
       {
         state: backend.state,
-        account,
+        account: owner,
         credentials: { ...ELEVENLABS_FIXTURE_CREDENTIALS },
         recordEffect: (effect) => backend.effects.push(effect),
       },
     )
     const fault = backend.failAfterEffect
-    if (fault !== undefined && (fault.alias === undefined || fault.alias === account) && fault.tool === "save_media") {
+    if (fault !== undefined && (fault.alias === undefined || fault.alias === owner) && fault.tool === "save_media") {
       throw new Error("connection reset after dispatch")
     }
     return new Response(answer.body as string, { status: answer.status ?? 200, headers: answer.headers ?? {} })
   }) as typeof fetch
-  try {
-    return await run()
-  } finally {
+  return () => {
     globalThis.fetch = original
   }
 }
@@ -903,6 +981,100 @@ function expectSingleAsk(
   expect(result.asks[0]).toMatchObject({ action: expectedAction, resources: expectedResources, decision })
 }
 
+function expectedConversationEvents(alias: "work" | "personal", rows: readonly FixtureConversationRow[]): unknown[] {
+  return rows.map((row) => {
+    const call = row.direction === "inbound" || row.direction === "outbound" ? `${row.direction} call` : "call"
+    const outcome = ({ success: "successful", failure: "unsuccessful", unknown: "outcome unknown" } as Readonly<Record<string, string>>)[row.call_successful] ?? row.call_successful
+    const parts = [call, row.status, ...(row.status === "done" && row.call_successful !== "" ? [outcome] : [])]
+    return makeEvent({
+      source: "elevenlabs",
+      account: alias,
+      external_id: row.conversation_id,
+      kind: "session",
+      ids: { conversationId: row.conversation_id, agentId: row.agent_id },
+      occurred_at: row.start_time_unix_secs * 1000,
+      thread: null,
+      actors: [{ role: "agent", id: `elevenlabs:${encodeURIComponent(row.agent_id)}`, name: row.agent_name }],
+      title: `${row.agent_name}: ${parts.join(", ")}`,
+      text: "",
+      url: null,
+      labels: [`status:${row.status}`, `outcome:${row.call_successful}`, `direction:${row.direction}`],
+    })
+  })
+}
+
+function expectedEventOwner(alias: "work" | "personal"): { readonly id: string; readonly label: string; readonly verified: boolean } {
+  return alias === "work"
+    ? { id: "elevenlabs:credential:cred-work", label: "Work sign-in", verified: false }
+    : { id: "elevenlabs:credential:cred-personal", label: "Personal sign-in", verified: false }
+}
+
+function expectedEventAttempts(alias: "work" | "personal", afterMs: number): unknown[] {
+  const server = accountName(manifest.plugin.name, alias)
+  const requests: Record<string, unknown>[] = []
+  if (Date.now() - afterMs > 86_400_000) {
+    for (const archived of [false, true]) {
+      requests.push({ server, account: alias, tool: "agents_list", arguments: { page_size: 100, archived } })
+    }
+    const account = createFixtureState().accounts[alias]
+    for (const agent of Object.values(account.agents)) {
+      if (agent.archived === false) {
+        requests.push({ server, account: alias, tool: "agents_get", arguments: { agent_id: agent.agent_id, fields: ["platform_settings.privacy"] } })
+      }
+    }
+  }
+  requests.push({
+    server,
+    account: alias,
+    tool: "agents_list_conversations",
+    arguments: {
+      page_size: 100,
+      sort_direction: "asc",
+      summary_mode: "exclude",
+      call_start_after_unix: Math.max(0, Math.floor(afterMs / 1000) - 1),
+    },
+  })
+  return requests.map((request) => ({ request, contextAccount: alias, ok: true, effects: 0 }))
+}
+
+function attemptKeys(attempts: readonly FixtureAttempt[]): unknown[] {
+  return attempts.map((attempt) => ({
+    request: attempt.request,
+    contextAccount: attempt.contextAccount,
+    ok: attempt.ok,
+    effects: attempt.effects,
+  }))
+}
+
+interface FullEventPage {
+  readonly source: string
+  readonly account: string
+  readonly owner: { readonly id: string; readonly label: string; readonly verified: boolean }
+  readonly events: readonly unknown[]
+  readonly cursor: string
+  readonly more: boolean
+  readonly trust: string
+  readonly plugin: string
+  readonly asOf: string
+}
+
+function expectFullEventPage(
+  page: FullEventPage,
+  alias: "work" | "personal",
+  rows: readonly FixtureConversationRow[],
+  more: boolean,
+): void {
+  expect(page.source).toBe("elevenlabs")
+  expect(page.account).toBe(alias)
+  expect(page.owner).toEqual(expectedEventOwner(alias))
+  expect(page.events).toEqual(expectedConversationEvents(alias, rows))
+  expect(page.trust).toBe("untrusted")
+  expect(page.plugin).toBe(PACKAGE)
+  expect(Number.isFinite(Date.parse(page.asOf))).toBe(true)
+  expect(page.more).toBe(more)
+  expect(page.cursor.length).toBeGreaterThan(0)
+}
+
 /** Run the complete packed-entry fixture proof, asserting every requested property. */
 export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs): Promise<void> {
   const packed = packAndExtractEntry(inputs.root)
@@ -932,6 +1104,7 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
       work: `work-${label}`,
       pluginOptions,
     })
+  const restoreFixtureFetch = installFixtureFetch(backend)
   try {
     // Every action pair: undeclared input, effect-free preview with its complete independent output, changes and
     // cost, explicit declined ask with zero pre-dispatch work, approved ask with exact request and outcome, replay
@@ -959,6 +1132,7 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         expect(backend.effects, `${action.id} invalid preview effects`).toEqual([])
         expect(backend.attempts, `${action.id} invalid preview attempts`).toEqual([])
         expect(backend.fetchAttempts, `${action.id} invalid preview fetch attempts`).toEqual([])
+        expect(backend.fetchAttemptLog, `${action.id} invalid preview fetch log`).toEqual([])
         expect(canonicalJson(backend.state), `${action.id} invalid preview state`).toBe(canonicalJson(before))
         expect(treeOf(mediaRoot), `${action.id} invalid preview media tree`).toEqual([])
 
@@ -977,6 +1151,7 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         expect(backend.attempts, `${action.id} preview attempts`).toEqual([])
         expect(backend.fetchAttempts, `${action.id} preview fetch attempts`).toEqual([])
         expect(backend.fetchRequests, `${action.id} preview fetch requests`).toEqual([])
+        expect(backend.fetchAttemptLog, `${action.id} preview fetch log`).toEqual([])
         expect(canonicalJson(backend.state), `${action.id} preview state`).toBe(canonicalJson(before))
         expect(treeOf(mediaRoot), `${action.id} preview media tree`).toEqual([])
         const planId = planIdOf(preview)
@@ -993,6 +1168,7 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
           expect(backend.attempts, `${action.id} pre-reply attempts`).toEqual([])
           expect(backend.fetchAttempts, `${action.id} pre-reply fetch attempts`).toEqual([])
           expect(backend.fetchRequests, `${action.id} pre-reply fetch requests`).toEqual([])
+          expect(backend.fetchAttemptLog, `${action.id} pre-reply fetch log`).toEqual([])
           expect(canonicalJson(backend.state), `${action.id} pre-reply state`).toBe(canonicalJson(before))
           expect(treeOf(mediaRoot), `${action.id} pre-reply media tree`).toEqual([])
         }
@@ -1006,10 +1182,12 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         expect(backend.effects, `${action.id} declined effects`).toEqual([])
         expect(backend.attempts, `${action.id} declined provider attempts`).toEqual([])
         expect(backend.fetchAttempts, `${action.id} declined fetch attempts`).toEqual([])
+        expect(backend.fetchAttemptLog, `${action.id} declined fetch log`).toEqual([])
         expect(canonicalJson(backend.state), `${action.id} declined state`).toBe(canonicalJson(before))
         expect(treeOf(mediaRoot), `${action.id} declined media tree`).toEqual([])
 
-        const approved = await withFixtureFetch(backend, "work", () =>
+        const askedOwner = expectedActionResources[0]!.split(":")[0] as "work" | "personal"
+        const approved = await withDownloadOwner(backend, askedOwner, () =>
           withReceivePermission(actionsHost.client, askSession, "once", expectedActionAsk, expectedActionResources, () =>
             actionsHost.rpc(action.commit, { planId }, askSession),
             zeroPreDispatch,
@@ -1033,7 +1211,10 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
           expect(backend.attempts, `${action.id} approved provider attempts`).toEqual([])
           expect(backend.fetchAttempts, `${action.id} approved fetch attempt`).toEqual([ELEVENLABS_SAVE_MEDIA_URL])
           expect(backend.fetchRequests, `${action.id} approved fetch request`).toEqual([
-            { account: "work", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" } },
+            { account: "work", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" }, body: undefined },
+          ])
+          expect(backend.fetchAttemptLog, `${action.id} approved fetch log`).toEqual([
+            { account: "work", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" }, body: undefined, blocked: false },
           ])
           expect(treeOf(mediaRoot), `${action.id} approved media tree`).toEqual([ELEVENLABS_SAVE_MEDIA_NAME])
           const filePath = join(mediaRoot, ELEVENLABS_SAVE_MEDIA_NAME)
@@ -1041,15 +1222,22 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
           expect(sha256(readFileSync(filePath)), "save_media wrote the exact bytes").toBe(ELEVENLABS_SAVE_MEDIA_SHA256)
           expect(savedOutputPath(approvedValue.output), "save_media answered the written path").toBe(filePath)
         } else {
-          expect(backend.attempts, `${action.id} approved provider attempts`).toHaveLength(1)
-          expect(backend.attempts[0]).toMatchObject({
-            alias: "work",
-            tool: expected.operation.slice("elevenlabs.".length),
-            input: ELEVENLABS_ACTION_VENDOR_ARGUMENTS[action.id],
-            ok: true,
-          })
+          expect(attemptKeys(backend.attempts), `${action.id} complete ordered provider attempts`).toEqual([
+            {
+              request: {
+                server: "elevenlabs-work",
+                account: "work",
+                tool: expected.operation.slice("elevenlabs.".length),
+                arguments: ELEVENLABS_ACTION_VENDOR_ARGUMENTS[action.id],
+              },
+              contextAccount: "work",
+              ok: true,
+              effects: 1,
+            },
+          ])
           expect(backend.fetchAttempts, `${action.id} approved fetch attempts`).toEqual([])
           expect(backend.fetchRequests, `${action.id} approved fetch requests`).toEqual([])
+          expect(backend.fetchAttemptLog, `${action.id} approved fetch log`).toEqual([])
           expect(treeOf(mediaRoot), `${action.id} approved media tree`).toEqual([])
         }
         const afterApproved = structuredClone(fixtureState(backend))
@@ -1057,7 +1245,8 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         const approvedAttempts = backend.attempts.length
         const approvedFetches = backend.fetchAttempts.length
         const approvedRequests = backend.fetchRequests.length
-        const replay = await withFixtureFetch(backend, "work", () => actionsHost.rpc(action.commit, { planId }, allowed))
+        const approvedFetchLog = backend.fetchAttemptLog.length
+        const replay = await withDownloadOwner(backend, "work", () => actionsHost.rpc(action.commit, { planId }, allowed))
         expect(replay.ok, `${action.id} replay`).toBe(true)
         if (replay.ok) expect(replay.output, `${action.id} replay answer`).toEqual(approvedValue.output)
         expect(canonicalJson(fixtureState(backend)), `${action.id} replay state`).toBe(canonicalJson(afterApproved))
@@ -1065,6 +1254,7 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         expect(backend.attempts, `${action.id} replay attempts`).toHaveLength(approvedAttempts)
         expect(backend.fetchAttempts, `${action.id} replay fetch attempts`).toHaveLength(approvedFetches)
         expect(backend.fetchRequests, `${action.id} replay fetch requests`).toHaveLength(approvedRequests)
+        expect(backend.fetchAttemptLog, `${action.id} replay fetch log`).toHaveLength(approvedFetchLog)
         expect(treeOf(mediaRoot), `${action.id} replay media tree`).toEqual(action.id === "elevenlabs.media.save" ? [ELEVENLABS_SAVE_MEDIA_NAME] : [])
         if (action.id === "elevenlabs.media.save") {
           expect(readFileSync(join(mediaRoot, ELEVENLABS_SAVE_MEDIA_NAME), "utf8")).toBe(ELEVENLABS_SAVE_MEDIA_CONTENT)
@@ -1083,27 +1273,61 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
       resetFixtureBackend(backend)
       rmSync(mediaRoot, { recursive: true, force: true })
       const beforeUnexpected = structuredClone(fixtureState(backend))
-      await withFixtureFetch(backend, "work", async () => {
-        await expect(fetch("https://unexpected.example.test/never-real")).rejects.toThrow(/unexpected fixture fetch blocked/)
-      })
+      await expect(fetch("https://unexpected.example.test/never-real", { method: "POST", body: "unexpected body" })).rejects.toThrow(/unexpected fixture fetch blocked/)
       expect(backend.unexpectedFetchAttempts).toEqual(["https://unexpected.example.test/never-real"])
       expect(backend.fetchAttempts).toEqual([])
       expect(backend.fetchRequests).toEqual([])
+      expect(backend.fetchAttemptLog).toEqual([
+        {
+          account: null,
+          url: "https://unexpected.example.test/never-real",
+          method: "POST",
+          headers: {},
+          body: "unexpected body",
+          blocked: true,
+          reason: "unexpected fixture fetch blocked: https://unexpected.example.test/never-real",
+        },
+      ])
       expect(backend.effects).toEqual([])
       expect(canonicalJson(backend.state), "unexpected fetch state").toBe(canonicalJson(beforeUnexpected))
       expect(treeOf(mediaRoot), "unexpected fetch media tree").toEqual([])
 
       resetFixtureBackend(backend)
       rmSync(mediaRoot, { recursive: true, force: true })
-      const personalPreview = await actionsHost.rpc("plan_save_media", { account: "personal", ...ELEVENLABS_ACTION_INPUTS["elevenlabs.media.save"] }, allowed)
+      const personalAsk = await actionsHost.session([
+        { action: "*", resource: "*", effect: "allow" },
+        { action: "elevenlabs.save_media", resource: "*", effect: "ask" },
+      ])
+      const personalPreview = await actionsHost.rpc("plan_save_media", { account: "personal", ...ELEVENLABS_ACTION_INPUTS["elevenlabs.media.save"] }, personalAsk)
       expect(personalPreview.ok, `personal save preview: ${personalPreview.ok ? "" : personalPreview.message}`).toBe(true)
+      expect(backend.fetchAttemptLog, "personal preview made no fetch").toEqual([])
       const personalPlanId = planIdOf(personalPreview)
-      const personalCommit = await withFixtureFetch(backend, "personal", () => actionsHost.rpc("save_media", { planId: personalPlanId }, allowed))
+      const personalResources = expectedAskResources("save_media", "personal")
+      const personal = await withDownloadOwner(backend, "personal", () =>
+        withReceivePermission(
+          actionsHost.client,
+          personalAsk,
+          "once",
+          "elevenlabs.save_media",
+          personalResources,
+          () => actionsHost.rpc("save_media", { planId: personalPlanId }, personalAsk),
+          () => {
+            expect(backend.fetchAttemptLog).toEqual([])
+            expect(backend.effects).toEqual([])
+            expect(backend.attempts).toEqual([])
+          },
+        ),
+      )
+      expectSingleAsk(personal, "elevenlabs.save_media", personalResources, "once")
+      const personalCommit = personal.value
       expect(personalCommit.ok, `personal save commit: ${personalCommit.ok ? "" : personalCommit.message}`).toBe(true)
       if (!personalCommit.ok) throw new Error("personal save commit failed")
       expect(personalCommit.output).toEqual(expectedCommitEnvelope("elevenlabs.media.save", mediaRoot))
       expect(backend.fetchRequests).toEqual([
-        { account: "personal", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" } },
+        { account: "personal", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" }, body: undefined },
+      ])
+      expect(backend.fetchAttemptLog).toEqual([
+        { account: "personal", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" }, body: undefined, blocked: false },
       ])
       expect(backend.attempts).toEqual([])
       expect(backend.effects).toEqual([
@@ -1142,12 +1366,13 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         const before = structuredClone(fixtureState(backend))
         const preview = await uncertaintyHost.rpc(action.preview, { account: "work", ...actionInput }, allowed)
         expect(preview.ok, `${action.id} uncertainty preview`).toBe(true)
+        expect(backend.fetchAttemptLog, `${action.id} uncertainty preview fetch log`).toEqual([])
         const planId = planIdOf(preview)
         backend.failAfterEffect = {
           alias: "work",
           tool: action.commit === "save_media" ? "save_media" : expected.operation.slice("elevenlabs.".length),
         }
-        const failed = await withFixtureFetch(backend, "work", () => uncertaintyHost.rpc(action.commit, { planId }, allowed))
+        const failed = await withDownloadOwner(backend, "work", () => uncertaintyHost.rpc(action.commit, { planId }, allowed))
         expect(failed.ok, `${action.id} uncertain commit should fail`).toBe(false)
         if (!failed.ok) {
           expect(failed.code, `${action.id} uncertain code`).toBe("UNAVAILABLE")
@@ -1159,23 +1384,41 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         if (action.id === "elevenlabs.media.save") {
           expect(backend.attempts, `${action.id} uncertain provider attempts`).toEqual([])
           expect(backend.fetchAttempts, `${action.id} uncertain fetch attempts`).toEqual([ELEVENLABS_SAVE_MEDIA_URL])
+          expect(backend.fetchAttemptLog, `${action.id} uncertain fetch log`).toEqual([
+            { account: "work", url: ELEVENLABS_SAVE_MEDIA_URL, method: "GET", headers: { accept: "*/*" }, body: undefined, blocked: false },
+          ])
           expect(treeOf(mediaRoot), `${action.id} uncertain media tree`).toEqual([])
         } else {
           expect(backend.attempts, `${action.id} uncertain provider attempts`).toHaveLength(1)
-          expect(backend.attempts[0]).toMatchObject({ alias: "work", ok: false })
+          expect(attemptKeys(backend.attempts), `${action.id} uncertain raw attempt`).toEqual([
+            {
+              request: {
+                server: "elevenlabs-work",
+                account: "work",
+                tool: expected.operation.slice("elevenlabs.".length),
+                arguments: ELEVENLABS_ACTION_VENDOR_ARGUMENTS[action.id],
+              },
+              contextAccount: "work",
+              ok: false,
+              effects: 1,
+            },
+          ])
           expect(backend.attempts[0]?.error, `${action.id} uncertain attempt error`).toMatch(/connection reset after dispatch/)
           expect(backend.fetchAttempts, `${action.id} uncertain fetch attempts`).toEqual([])
+          expect(backend.fetchAttemptLog, `${action.id} uncertain fetch log`).toEqual([])
         }
         const afterFailed = structuredClone(fixtureState(backend))
         const effectCount = backend.effects.length
         const attemptCount = backend.attempts.length
         const fetchCount = backend.fetchAttempts.length
-        const replay = await withFixtureFetch(backend, "work", () => uncertaintyHost.rpc(action.commit, { planId }, allowed))
+        const fetchLogCount = backend.fetchAttemptLog.length
+        const replay = await withDownloadOwner(backend, "work", () => uncertaintyHost.rpc(action.commit, { planId }, allowed))
         expect(replay, `${action.id} uncertain replay`).toMatchObject({ ok: false, code: "PLAN_USED" })
         expect(canonicalJson(fixtureState(backend)), `${action.id} replay after uncertainty state`).toBe(canonicalJson(afterFailed))
         expect(backend.effects, `${action.id} replay after uncertainty effects`).toHaveLength(effectCount)
         expect(backend.attempts, `${action.id} replay after uncertainty attempts`).toHaveLength(attemptCount)
         expect(backend.fetchAttempts, `${action.id} replay after uncertainty fetches`).toHaveLength(fetchCount)
+        expect(backend.fetchAttemptLog, `${action.id} replay after uncertainty fetch log`).toHaveLength(fetchLogCount)
         expect(treeOf(mediaRoot), `${action.id} replay after uncertainty media tree`).toEqual([])
       }
       expect(backend.state).toBeDefined()
@@ -1228,11 +1471,15 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
       await sequenceHost.close()
     }
 
-    // Dynamic host-local accounts: add one disposable alias, verify durable storage and registrations, reopen after
-    // add and after a declined removal, approve removal, reopen again, preserving complete sibling identities and
-    // server configs throughout with zero provider attempts or effects.
+    // Dynamic host-local accounts: durable isolated storage, exact registrations and full account listings survive
+    // reopen after a declined add, an approved add, a declined remove and an approved remove, with zero provider
+    // attempts, effects or fetches and unchanged provider fixture state throughout.
     resetFixtureBackend(backend, { clearStorage: true, resetServers: true, resetOwners: true })
     const accountsBase = join(base, "accounts")
+    mkdirSync(accountsBase, { recursive: true })
+    const accountsStorageFile = join(accountsBase, "durable-storage.json")
+    rmSync(accountsStorageFile, { force: true })
+    backend.storageFile = accountsStorageFile
     const openAccountsHost = (label: string) =>
       startFixtureHost(loaded, backend, {
         base: accountsBase,
@@ -1241,13 +1488,24 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
         work: `work-accounts-${label}`,
         pluginOptions,
       })
-    const storedRecords = (): readonly Record<string, unknown>[] => {
-      const raw = backend.storage.get("accounts.dynamic.v1")
-      expect(Array.isArray(raw), "durable dynamic account storage is an array").toBe(true)
-      return raw as readonly Record<string, unknown>[]
+    const durableFile = (): Record<string, unknown> | undefined => {
+      if (!existsSync(accountsStorageFile)) return undefined
+      const parsed = JSON.parse(readFileSync(accountsStorageFile, "utf8")) as unknown
+      expect(parsed).toBeTypeOf("object")
+      expect(parsed).not.toBeNull()
+      return parsed as Record<string, unknown>
+    }
+    const durableFileText = (): string | undefined => (existsSync(accountsStorageFile) ? readFileSync(accountsStorageFile, "utf8") : undefined)
+    const durableRecords = (): readonly Record<string, unknown>[] => {
+      const parsed = durableFile()
+      expect(parsed, "durable storage file exists").toBeDefined()
+      expect(Object.keys(parsed ?? {})).toEqual(["accounts.dynamic.v1"])
+      const records = parsed?.["accounts.dynamic.v1"]
+      expect(Array.isArray(records), "durable dynamic account records are an array").toBe(true)
+      return records as readonly Record<string, unknown>[]
     }
     const expectStoredFixturetemp = (): void => {
-      const records = storedRecords()
+      const records = durableRecords()
       expect(records).toHaveLength(1)
       const record = records[0]!
       expect(Object.keys(record).sort()).toEqual(["addedAt", "alias", "label", "profile"])
@@ -1255,274 +1513,311 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
       expect(record["addedAt"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
       expect(Number.isFinite(Date.parse(String(record["addedAt"])))).toBe(true)
     }
-    const expectAccountEntries = (answer: RpcAnswer, expected: readonly Record<string, unknown>[]): void => {
-      expect(answer.ok, "accounts_list succeeded").toBe(true)
-      if (!answer.ok) throw new Error(`accounts_list failed: ${answer.code}: ${answer.message}`)
-      expect((answer.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts).toEqual(expected)
+    const expectAccountEntries = (answer: RpcAnswer, expected: readonly Record<string, unknown>[], label: string): void => {
+      expect(answer.ok, `${label} accounts_list`).toBe(true)
+      if (!answer.ok) throw new Error(`${label} accounts_list failed: ${answer.code}: ${answer.message}`)
+      expect((answer.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts, `${label} full account entries`).toEqual(expected)
+    }
+    const expectServers = (expectedKeys: readonly string[], expectedConfigs: ReadonlyMap<string, unknown>, label: string): void => {
+      expect([...backend.servers.keys()].sort(), `${label} registration set`).toEqual([...expectedKeys].sort())
+      for (const [name, config] of expectedConfigs) expect(backend.servers.get(name), `${label} ${name} config`).toEqual(config)
+    }
+    const expectNoProviderWork = (label: string): void => {
+      expect(backend.effects, `${label} effects`).toEqual([])
+      expect(backend.attempts, `${label} attempts`).toEqual([])
+      expect(backend.fetchAttempts, `${label} fetch attempts`).toEqual([])
+      expect(backend.fetchAttemptLog, `${label} fetch log`).toEqual([])
+      expect(backend.unexpectedFetchAttempts, `${label} unexpected fetches`).toEqual([])
     }
 
-    let beforeAccounts: readonly Record<string, unknown>[] = []
-    let beforeServers = new Map<string, unknown>()
-    let tempServerConfig: unknown
+    const beforeAccounts: readonly Record<string, unknown>[] = [
+      { account: "work", server: "elevenlabs-work", region: "eu", integrationID: "int-work", credentialID: "cred-work", label: "Work sign-in", active: true },
+      { account: "personal", server: "elevenlabs-personal", region: "global", integrationID: "int-personal", credentialID: "cred-personal", label: "Personal sign-in", active: true },
+    ]
+    const tempAccount = { account: "fixturetemp", server: "elevenlabs-fixturetemp", region: "in", active: false }
+    const accountsWithTemp = [...beforeAccounts, tempAccount]
     const addInput = ELEVENLABS_FIXTURE_INPUTS["accounts_add"]!
     const removeInput = ELEVENLABS_FIXTURE_INPUTS["accounts_remove"]!
     expect(addInput).toEqual({ alias: "fixturetemp", profile: { region: "in" }, label: "Fixture Studio" })
     expect(removeInput).toEqual({ alias: "fixturetemp" })
+    const addResources = expectedAskResources("accounts_add", "default")
+    const removeResources = expectedAskResources("accounts_remove", "default")
+    const initialState = canonicalJson(fixtureState(backend))
 
-    let accountsHost = await openAccountsHost("add")
+    let beforeServers = new Map<string, unknown>()
+    let tempServerConfig: unknown
+
+    // First host: prove initial state, decline an add and reopen.
+    let accountsHost = await openAccountsHost("declined-add")
     try {
       const allowed = await accountsHost.session([{ action: "*", resource: "*", effect: "allow" }])
-      const before = await accountsHost.rpc("accounts_list", {}, allowed)
-      expect(before.ok, `accounts_list: ${before.ok ? "" : before.message}`).toBe(true)
-      if (!before.ok) throw new Error("accounts_list failed")
-      beforeAccounts = (before.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts
-      expect(beforeAccounts.map((entry) => entry["account"])).toEqual(["work", "personal"])
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), beforeAccounts, "initial")
       beforeServers = new Map(backend.servers)
-      expect([...beforeServers.keys()].sort()).toEqual(["elevenlabs-personal", "elevenlabs-work"])
-      expect(backend.storage.has("accounts.dynamic.v1")).toBe(false)
+      expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "initial")
+      expect(durableFile(), "initial durable storage is absent").toBeUndefined()
+      const addAsk = await accountsHost.session([
+        { action: "*", resource: "*", effect: "allow" },
+        { action: "elevenlabs.accounts_add", resource: "*", effect: "ask" },
+      ])
+      const addBefore = durableFileText()
+      const declinedAdd = await withReceivePermission(accountsHost.client, addAsk, "reject", "elevenlabs.accounts_add", addResources, () =>
+        accountsHost.rpc("accounts_add", addInput, addAsk),
+        () => {
+          expect(durableFileText()).toBe(addBefore)
+          expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "pre-reply declined add")
+          expectNoProviderWork("pre-reply declined add")
+        },
+      )
+      expectSingleAsk(declinedAdd, "elevenlabs.accounts_add", addResources, "reject")
+      expect(declinedAdd.value.ok).toBe(false)
+      if (!declinedAdd.value.ok) expect(declinedAdd.value.code).toBe("PERMISSION_DENIED")
+      expect(durableFile(), "declined add wrote no durable storage").toBeUndefined()
+      expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "declined add")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), beforeAccounts, "declined add")
+      expect(canonicalJson(backend.state)).toBe(initialState)
+      expectNoProviderWork("declined add")
+    } finally {
+      await accountsHost.close()
+    }
+
+    // Reopen after declined add, then approve add and reopen after add.
+    backend.servers.clear()
+    accountsHost = await openAccountsHost("before-add")
+    try {
+      const allowed = await accountsHost.session([{ action: "*", resource: "*", effect: "allow" }])
+      expect(durableFile(), "reopen after declined add keeps absent storage").toBeUndefined()
+      expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "reopen after declined add")
+      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), beforeAccounts, "reopen after declined add")
+      expectNoProviderWork("reopen after declined add")
 
       const addAsk = await accountsHost.session([
         { action: "*", resource: "*", effect: "allow" },
         { action: "elevenlabs.accounts_add", resource: "*", effect: "ask" },
       ])
-      const addStoredBefore = canonicalJson([...backend.storage.entries()])
-      const added = await withReceivePermission(accountsHost.client, addAsk, "once", "elevenlabs.accounts_add", expectedAskResources("accounts_add", "default"), () =>
+      const added = await withReceivePermission(accountsHost.client, addAsk, "once", "elevenlabs.accounts_add", addResources, () =>
         accountsHost.rpc("accounts_add", addInput, addAsk),
         () => {
-          expect(backend.effects).toEqual([])
-          expect(backend.attempts).toEqual([])
-          expect(backend.fetchAttempts).toEqual([])
-          expect(canonicalJson([...backend.storage.entries()])).toBe(addStoredBefore)
-          expect([...backend.servers.keys()].sort()).toEqual([...beforeServers.keys()].sort())
-          for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
+          expect(durableFile(), "pre-add storage still absent").toBeUndefined()
+          expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "pre-reply add")
+          expectNoProviderWork("pre-reply add")
         },
       )
-      expectSingleAsk(added, "elevenlabs.accounts_add", expectedAskResources("accounts_add", "default"), "once")
+      expectSingleAsk(added, "elevenlabs.accounts_add", addResources, "once")
       expect(added.value.ok, `accounts_add: ${added.value.ok ? "" : added.value.message}`).toBe(true)
-      if (added.value.ok) expect(added.value.output).toMatchObject({ alias: "fixturetemp", name: "elevenlabs-fixturetemp", problems: [] })
+      if (!added.value.ok) throw new Error("accounts_add failed")
+      const addedOutput = added.value.output as Record<string, unknown>
+      expect(Object.keys(addedOutput).sort()).toEqual(["addedAt", "alias", "label", "name", "problems"])
+      expect(addedOutput).toMatchObject({ alias: "fixturetemp", name: "elevenlabs-fixturetemp", label: "Fixture Studio", problems: [] })
       expectStoredFixturetemp()
+      const record = durableRecords()[0]!
+      expect(addedOutput["addedAt"]).toBe(record["addedAt"])
       expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(true)
       tempServerConfig = backend.servers.get("elevenlabs-fixturetemp")
-      expect(tempServerConfig).toMatchObject({ type: "remote", url: REGIONS.in })
-      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
-      expect(backend.effects).toEqual([])
-      expect(backend.attempts).toEqual([])
-      expect(backend.fetchAttempts).toEqual([])
-      expect(backend.unexpectedFetchAttempts).toEqual([])
-
-      const listed = await accountsHost.rpc("accounts_list", {}, allowed)
-      expect(listed.ok).toBe(true)
-      if (listed.ok) {
-        const entries = (listed.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts
-        expect(entries.map((entry) => entry["account"])).toEqual(["work", "personal", "fixturetemp"])
-        expect(entries.slice(0, 2)).toEqual(beforeAccounts)
-        expect(entries[2]).toMatchObject({ account: "fixturetemp", server: "elevenlabs-fixturetemp", region: "in", active: false })
-      }
+      expect(tempServerConfig).toEqual({ ...(beforeServers.get("elevenlabs-work") as Record<string, unknown>), url: REGIONS.in })
+      expectServers(["elevenlabs-personal", "elevenlabs-work", "elevenlabs-fixturetemp"], new Map([...beforeServers, ["elevenlabs-fixturetemp", tempServerConfig]]), "approved add")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), accountsWithTemp, "approved add")
+      expect(canonicalJson(backend.state)).toBe(initialState)
+      expectNoProviderWork("approved add")
     } finally {
       await accountsHost.close()
     }
 
-    // Reopen after add: durable storage and the effective registration and alias survive a fresh host and empty map.
+    // Reopen after add: durable file, registrations and full listings persist, then decline a remove.
     backend.servers.clear()
     accountsHost = await openAccountsHost("after-add")
     try {
-      expectStoredFixturetemp()
-      expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(true)
-      expect(backend.servers.get("elevenlabs-fixturetemp")).toEqual(tempServerConfig)
-      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
       const allowed = await accountsHost.session([{ action: "*", resource: "*", effect: "allow" }])
-      const reopenedListed = await accountsHost.rpc("accounts_list", {}, allowed)
-      expect(reopenedListed.ok).toBe(true)
-      if (reopenedListed.ok) {
-        const entries = (reopenedListed.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts
-        expect(entries.map((entry) => entry["account"])).toEqual(["work", "personal", "fixturetemp"])
-        expect(entries.slice(0, 2)).toEqual(beforeAccounts)
-        expect(entries[2]).toMatchObject({ account: "fixturetemp", server: "elevenlabs-fixturetemp", region: "in", active: false })
-      }
-      expect(backend.effects).toEqual([])
-      expect(backend.attempts).toEqual([])
-      expect(backend.fetchAttempts).toEqual([])
+      expectStoredFixturetemp()
+      expectServers(["elevenlabs-personal", "elevenlabs-work", "elevenlabs-fixturetemp"], new Map([...beforeServers, ["elevenlabs-fixturetemp", tempServerConfig]]), "reopen after add")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), accountsWithTemp, "reopen after add")
+      expectNoProviderWork("reopen after add")
 
       const removeAsk = await accountsHost.session([
         { action: "*", resource: "*", effect: "allow" },
         { action: "elevenlabs.accounts_remove", resource: "*", effect: "ask" },
       ])
-      const removeResources = expectedAskResources("accounts_remove", "default")
-      const storageBeforeDecline = canonicalJson([...backend.storage.entries()])
-      const declined = await withReceivePermission(accountsHost.client, removeAsk, "reject", "elevenlabs.accounts_remove", removeResources, () =>
+      const storageBeforeDecline = durableFileText()
+      const declinedRemove = await withReceivePermission(accountsHost.client, removeAsk, "reject", "elevenlabs.accounts_remove", removeResources, () =>
         accountsHost.rpc("accounts_remove", removeInput, removeAsk),
         () => {
-          expect(backend.effects).toEqual([])
-          expect(backend.attempts).toEqual([])
-          expect(backend.fetchAttempts).toEqual([])
-          expect(canonicalJson([...backend.storage.entries()])).toBe(storageBeforeDecline)
+          expect(durableFileText()).toBe(storageBeforeDecline)
           expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(true)
-          for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
+          expectNoProviderWork("pre-reply declined remove")
         },
       )
-      expectSingleAsk(declined, "elevenlabs.accounts_remove", removeResources, "reject")
-      expect(declined.value.ok).toBe(false)
-      if (!declined.value.ok) expect(declined.value.code).toBe("PERMISSION_DENIED")
+      expectSingleAsk(declinedRemove, "elevenlabs.accounts_remove", removeResources, "reject")
+      expect(declinedRemove.value.ok).toBe(false)
+      if (!declinedRemove.value.ok) expect(declinedRemove.value.code).toBe("PERMISSION_DENIED")
       expectStoredFixturetemp()
-      expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(true)
-      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
-      const stillListed = await accountsHost.rpc("accounts_list", {}, allowed)
-      expect(stillListed.ok).toBe(true)
-      if (stillListed.ok) expect((stillListed.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts.map((entry) => entry["account"])).toEqual(["work", "personal", "fixturetemp"])
-      expect(backend.effects).toEqual([])
-      expect(backend.attempts).toEqual([])
-      expect(backend.fetchAttempts).toEqual([])
+      expect(durableFileText()).toBe(storageBeforeDecline)
+      expectServers(["elevenlabs-personal", "elevenlabs-work", "elevenlabs-fixturetemp"], new Map([...beforeServers, ["elevenlabs-fixturetemp", tempServerConfig]]), "declined remove")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), accountsWithTemp, "declined remove")
+      expect(canonicalJson(backend.state)).toBe(initialState)
+      expectNoProviderWork("declined remove")
     } finally {
       await accountsHost.close()
     }
 
-    // Reopen after declined removal: the alias is still stored, registered and listed.
+    // Reopen after declined removal: still stored, registered and listed, then approve remove and reopen.
     backend.servers.clear()
     accountsHost = await openAccountsHost("after-decline")
     try {
-      expectStoredFixturetemp()
-      expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(true)
-      expect(backend.servers.get("elevenlabs-fixturetemp")).toEqual(tempServerConfig)
-      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
       const allowed = await accountsHost.session([{ action: "*", resource: "*", effect: "allow" }])
-      const listed = await accountsHost.rpc("accounts_list", {}, allowed)
-      expect(listed.ok).toBe(true)
-      if (listed.ok) expect((listed.output as { readonly accounts: readonly Record<string, unknown>[] }).accounts.map((entry) => entry["account"])).toEqual(["work", "personal", "fixturetemp"])
+      expectStoredFixturetemp()
+      expectServers(["elevenlabs-personal", "elevenlabs-work", "elevenlabs-fixturetemp"], new Map([...beforeServers, ["elevenlabs-fixturetemp", tempServerConfig]]), "reopen after decline")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), accountsWithTemp, "reopen after decline")
+      expectNoProviderWork("reopen after decline")
 
       const removeAsk = await accountsHost.session([
         { action: "*", resource: "*", effect: "allow" },
         { action: "elevenlabs.accounts_remove", resource: "*", effect: "ask" },
       ])
-      const removeResources = expectedAskResources("accounts_remove", "default")
-      const storageBeforeRemove = canonicalJson([...backend.storage.entries()])
-      const stateBeforeRemove = canonicalJson(backend.state)
-      const approved = await withReceivePermission(accountsHost.client, removeAsk, "once", "elevenlabs.accounts_remove", removeResources, () =>
+      const storageBeforeRemove = durableFileText()
+      const approvedRemove = await withReceivePermission(accountsHost.client, removeAsk, "once", "elevenlabs.accounts_remove", removeResources, () =>
         accountsHost.rpc("accounts_remove", removeInput, removeAsk),
         () => {
-          expect(backend.effects).toEqual([])
-          expect(backend.attempts).toEqual([])
-          expect(backend.fetchAttempts).toEqual([])
-          expect(canonicalJson([...backend.storage.entries()])).toBe(storageBeforeRemove)
-          expect(canonicalJson(backend.state)).toBe(stateBeforeRemove)
+          expect(durableFileText()).toBe(storageBeforeRemove)
           expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(true)
+          expect(canonicalJson(backend.state)).toBe(initialState)
+          expectNoProviderWork("pre-reply remove")
         },
       )
-      expectSingleAsk(approved, "elevenlabs.accounts_remove", removeResources, "once")
-      expect(approved.value.ok, `accounts_remove: ${approved.value.ok ? "" : approved.value.message}`).toBe(true)
-      if (approved.value.ok) expect(approved.value.output).toMatchObject({ alias: "fixturetemp", name: "elevenlabs-fixturetemp", removed: true, problems: [] })
-      expect(storedRecords()).toEqual([])
-      expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(false)
-      expect([...backend.servers.keys()].sort()).toEqual([...beforeServers.keys()].sort())
-      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
-      const after = await accountsHost.rpc("accounts_list", {}, allowed)
-      expectAccountEntries(after, beforeAccounts)
-      expect(canonicalJson(backend.state)).toBe(stateBeforeRemove)
-      expect(backend.effects).toEqual([])
-      expect(backend.attempts).toEqual([])
-      expect(backend.fetchAttempts).toEqual([])
+      expectSingleAsk(approvedRemove, "elevenlabs.accounts_remove", removeResources, "once")
+      expect(approvedRemove.value.ok, `accounts_remove: ${approvedRemove.value.ok ? "" : approvedRemove.value.message}`).toBe(true)
+      if (approvedRemove.value.ok) expect(approvedRemove.value.output).toEqual({ alias: "fixturetemp", name: "elevenlabs-fixturetemp", removed: true, problems: [] })
+      expect(durableRecords()).toEqual([])
+      expect(durableFileText()).toBe(JSON.stringify({ "accounts.dynamic.v1": [] }))
+      expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "approved remove")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), beforeAccounts, "approved remove")
+      expect(canonicalJson(backend.state)).toBe(initialState)
+      expectNoProviderWork("approved remove")
     } finally {
       await accountsHost.close()
     }
 
-    // Reopen after removal: the durable record stays removed, no alias or registration comes back.
+    // Reopen after removal: removed durable record stays removed, no registration or alias returns.
     backend.servers.clear()
     accountsHost = await openAccountsHost("after-remove")
     try {
-      expect(storedRecords()).toEqual([])
-      expect(backend.servers.has("elevenlabs-fixturetemp")).toBe(false)
-      expect([...backend.servers.keys()].sort()).toEqual([...beforeServers.keys()].sort())
-      for (const [name, config] of beforeServers) expect(backend.servers.get(name)).toEqual(config)
       const allowed = await accountsHost.session([{ action: "*", resource: "*", effect: "allow" }])
-      const listed = await accountsHost.rpc("accounts_list", {}, allowed)
-      expectAccountEntries(listed, beforeAccounts)
-      expect(backend.effects).toEqual([])
-      expect(backend.attempts).toEqual([])
-      expect(backend.fetchAttempts).toEqual([])
-      expect(backend.unexpectedFetchAttempts).toEqual([])
+      expect(durableRecords()).toEqual([])
+      expect(durableFileText()).toBe(JSON.stringify({ "accounts.dynamic.v1": [] }))
+      expectServers(["elevenlabs-personal", "elevenlabs-work"], beforeServers, "reopen after remove")
+      expectAccountEntries(await accountsHost.rpc("accounts_list", {}, allowed), beforeAccounts, "reopen after remove")
+      expect(canonicalJson(backend.state)).toBe(initialState)
+      expectNoProviderWork("reopen after remove")
     } finally {
       await accountsHost.close()
     }
+    backend.storageFile = undefined
 
-    // Conversations cursor: distinct nonempty pages, time filtering that excludes earlier events, terminal cursor
-    // after restart returning an empty page with more false, cross-alias/tampered cursor refusals and owner-swap.
+    // Conversations cursor: full event envelopes and ordered provider attempts for two nonempty pages, time
+    // filtering that excludes earlier events, refusal negatives with unchanged state and no provider attempts,
+    // continuation across restarts, a terminal cursor after another restart, and a newly added row after that.
     resetFixtureBackend(backend, { clearStorage: true, resetServers: true, resetOwners: true })
     const cursorBase = join(base, "cursor")
     const cursorOptions = { base: cursorBase, database: "cursor-first.db", config: join(cursorBase, "config"), work: "work-first", pluginOptions }
-    type EventPage = {
-      readonly events: readonly { readonly external_id: string }[]
-      readonly cursor: string
-      readonly more: boolean
-    }
-    const pageOf = (answer: RpcAnswer, label: string): EventPage => {
+    const initialRows = structuredClone(fixtureState(backend).accounts)
+    const workRows = initialRows.work.conversations
+    const personalRows = initialRows.personal.conversations
+    const work1 = workRows[0]!
+    const work2 = workRows[1]!
+    const work3 = workRows[2]!
+    const personal1 = personalRows[0]!
+    const sinceStart = Date.parse("2026-11-18T00:00:00Z")
+    const since1100 = Date.parse("2026-11-18T11:00:00Z")
+    const since1300 = Date.parse("2026-11-18T13:00:00Z")
+    const since1110 = Date.parse("2026-11-18T11:10:00Z")
+    const sinceFuture = Date.parse("2030-01-01T00:00:00Z")
+    const pageOf = (answer: RpcAnswer, label: string): FullEventPage => {
       expect(answer.ok, `${label}: ${answer.ok ? "" : answer.message}`).toBe(true)
       if (!answer.ok) throw new Error(`${label} failed: ${answer.code}: ${answer.message}`)
-      return answer.output as EventPage
+      return answer.output as FullEventPage
     }
     let firstCursor = ""
     let terminalCursor = ""
     let personalCursor = ""
+    let secondTerminalCursor = ""
     let cursorHost = await startFixtureHost(loaded, backend, cursorOptions)
-    const allWorkIds: string[] = []
     try {
       const allowed = await cursorHost.session([{ action: "*", resource: "*", effect: "allow" }])
+      let mark = backend.attempts.length
       const first = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T00:00:00Z", limit: 1, account: "work" }, allowed), "first work page")
-      expect(first.events.map((event) => event.external_id)).toEqual(["conv_work_1"])
-      expect(first.more).toBe(true)
-      expect(typeof first.cursor).toBe("string")
-      expect(first.cursor.length).toBeGreaterThan(0)
+      expectFullEventPage(first, "work", [work1], true)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", sinceStart))
       firstCursor = first.cursor
-      allWorkIds.push(...first.events.map((event) => event.external_id))
+
+      mark = backend.attempts.length
       const second = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: firstCursor, limit: 1, account: "work" }, allowed), "second work page")
-      expect(second.events.map((event) => event.external_id)).toEqual(["conv_work_2"])
+      expectFullEventPage(second, "work", [work2], true)
       expect(second.cursor).not.toBe(firstCursor)
-      expect(second.more).toBe(true)
-      allWorkIds.push(...second.events.map((event) => event.external_id))
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work1.start_time_unix_secs * 1000))
+
+      mark = backend.attempts.length
       const third = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: second.cursor, limit: 1, account: "work" }, allowed), "third work page")
-      expect(third.events.map((event) => event.external_id)).toEqual(["conv_work_3"])
-      expect(third.more).toBe(false)
-      expect(typeof third.cursor).toBe("string")
-      expect(third.cursor.length).toBeGreaterThan(0)
-      allWorkIds.push(...third.events.map((event) => event.external_id))
+      expectFullEventPage(third, "work", [work3], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work2.start_time_unix_secs * 1000))
       terminalCursor = third.cursor
-      expect(allWorkIds).toEqual(["conv_work_1", "conv_work_2", "conv_work_3"])
-      expect(new Set(allWorkIds).size).toBe(allWorkIds.length)
+
+      mark = backend.attempts.length
       const terminal = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: terminalCursor, limit: 1, account: "work" }, allowed), "terminal cursor page")
-      expect(terminal.events).toEqual([])
-      expect(terminal.more).toBe(false)
+      expectFullEventPage(terminal, "work", [], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work3.start_time_unix_secs * 1000))
 
-      // Time filtering excludes events before `since`, including an empty window in the future.
+      mark = backend.attempts.length
       const filtered = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T11:00:00Z", limit: 10, account: "work" }, allowed), "time filtered work events")
-      expect(filtered.events.map((event) => event.external_id)).toEqual(["conv_work_2", "conv_work_3"])
-      expect(filtered.more).toBe(false)
+      expectFullEventPage(filtered, "work", [work2, work3], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", since1100))
+
+      mark = backend.attempts.length
       const later = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T13:00:00Z", limit: 10, account: "work" }, allowed), "late time filtered work events")
-      expect(later.events.map((event) => event.external_id)).toEqual(["conv_work_3"])
+      expectFullEventPage(later, "work", [work3], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", since1300))
+
+      mark = backend.attempts.length
       const empty = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2030-01-01T00:00:00Z", limit: 10, account: "work" }, allowed), "future empty events")
-      expect(empty.events).toEqual([])
-      expect(empty.more).toBe(false)
+      expectFullEventPage(empty, "work", [], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", sinceFuture))
 
+      mark = backend.attempts.length
       const personal = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T00:00:00Z", limit: 1, account: "personal" }, allowed), "personal page")
-      expect(personal.events.map((event) => event.external_id)).toEqual(["conv_personal_1"])
-      expect(personal.more).toBe(false)
+      expectFullEventPage(personal, "personal", [personal1], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("personal", sinceStart))
       personalCursor = personal.cursor
-      const personalFiltered = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T11:10:00Z", limit: 10, account: "personal" }, allowed), "time filtered personal events")
-      expect(personalFiltered.events).toEqual([])
-      expect(personalFiltered.more).toBe(false)
 
-      const crossWork = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: firstCursor, limit: 1, account: "personal" }, allowed)
-      expect(crossWork).toMatchObject({ ok: false, code: "CURSOR_INVALID" })
-      const crossPersonal = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: personalCursor, limit: 1, account: "work" }, allowed)
-      expect(crossPersonal).toMatchObject({ ok: false, code: "CURSOR_INVALID" })
-      const tampered = `not-a-valid-cursor-${firstCursor}`
-      const tamperedPage = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: tampered, limit: 1, account: "work" }, allowed)
-      expect(tamperedPage).toMatchObject({ ok: false, code: "CURSOR_INVALID" })
-      const wrongSource = await cursorHost.rpc("events_list", { source: "other", limit: 1, account: "work" }, allowed)
-      expect(wrongSource).toMatchObject({ ok: false, code: "SOURCE_UNKNOWN" })
-      const invalidLimit = await cursorHost.rpc("events_list", { source: "elevenlabs", limit: 0, account: "work" }, allowed)
-      expect(invalidLimit.ok).toBe(false)
-      if (!invalidLimit.ok) expect(invalidLimit.code).toMatch(/INPUT_INVALID|rpc\.invalid_input/)
+      mark = backend.attempts.length
+      const personalFiltered = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T11:10:00Z", limit: 10, account: "personal" }, allowed), "time filtered personal events")
+      expectFullEventPage(personalFiltered, "personal", [], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("personal", since1110))
+
+      const expectRefusal = async (label: string, input: Readonly<Record<string, unknown>>, code: string | RegExp): Promise<void> => {
+        const beforeState = canonicalJson(backend.state)
+        const attemptMark = backend.attempts.length
+        const effectMark = backend.effects.length
+        const fetchMark = backend.fetchAttemptLog.length
+        const answer = await cursorHost.rpc("events_list", input, allowed)
+        expect(answer.ok, label).toBe(false)
+        if (!answer.ok) {
+          if (typeof code === "string") expect(answer.code, label).toBe(code)
+          else expect(answer.code, label).toMatch(code)
+        }
+        expect(canonicalJson(backend.state), `${label} unchanged fixture state`).toBe(beforeState)
+        expect(backend.attempts.length, `${label} provider attempts unchanged`).toBe(attemptMark)
+        expect(backend.effects.length, `${label} effects unchanged`).toBe(effectMark)
+        expect(backend.fetchAttemptLog.length, `${label} fetch log unchanged`).toBe(fetchMark)
+      }
+      await expectRefusal("cross account cursor", { source: "elevenlabs", cursor: firstCursor, limit: 1, account: "personal" }, "CURSOR_INVALID")
+      await expectRefusal("cross account personal cursor", { source: "elevenlabs", cursor: personalCursor, limit: 1, account: "work" }, "CURSOR_INVALID")
+      await expectRefusal("tampered cursor", { source: "elevenlabs", cursor: `not-a-valid-cursor-${firstCursor}`, limit: 1, account: "work" }, "CURSOR_INVALID")
+      await expectRefusal("wrong source", { source: "other", limit: 1, account: "work" }, "SOURCE_UNKNOWN")
+      await expectRefusal("invalid limit", { source: "elevenlabs", limit: 0, account: "work" }, /INPUT_INVALID|rpc\.invalid_input/)
+      expect(backend.effects).toEqual([])
+      expect(backend.fetchAttemptLog).toEqual([])
     } finally {
       await cursorHost.close()
     }
+
     backend.servers.clear()
     cursorHost = await startFixtureHost(loaded, backend, {
       base: cursorBase,
@@ -1533,39 +1828,98 @@ export async function runElevenLabsFixturePackedProof(inputs: FixtureProofInputs
     })
     try {
       const allowed = await cursorHost.session([{ action: "*", resource: "*", effect: "allow" }])
+      let mark = backend.attempts.length
       const resumed = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: firstCursor, limit: 1, account: "work" }, allowed), "restarted cursor")
-      expect(resumed.events.map((event) => event.external_id)).toEqual(["conv_work_2"])
+      expectFullEventPage(resumed, "work", [work2], true)
       expect(resumed.cursor).not.toBe(firstCursor)
-      expect(resumed.more).toBe(true)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work1.start_time_unix_secs * 1000))
+
+      mark = backend.attempts.length
       const thirdRestart = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: resumed.cursor, limit: 1, account: "work" }, allowed), "third restarted page")
-      expect(thirdRestart.events.map((event) => event.external_id)).toEqual(["conv_work_3"])
-      expect(thirdRestart.more).toBe(false)
-      expect(thirdRestart.cursor.length).toBeGreaterThan(0)
+      expectFullEventPage(thirdRestart, "work", [work3], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work2.start_time_unix_secs * 1000))
+      secondTerminalCursor = thirdRestart.cursor
 
-      // The terminal cursor from before the restart still answers an empty page with more false.
+      mark = backend.attempts.length
       const terminalAfterRestart = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: terminalCursor, limit: 1, account: "work" }, allowed), "terminal cursor after restart")
-      expect(terminalAfterRestart.events).toEqual([])
-      expect(terminalAfterRestart.more).toBe(false)
-      const fresh = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T00:00:00Z", limit: 10, account: "work" }, allowed), "fresh work events after restart")
-      expect(fresh.events.map((event) => event.external_id)).toEqual(["conv_work_1", "conv_work_2", "conv_work_3"])
-      expect(new Set(fresh.events.map((event) => event.external_id)).size).toBe(3)
-      const filteredAfterRestart = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T11:00:00Z", limit: 10, account: "work" }, allowed), "time filtered after restart")
-      expect(filteredAfterRestart.events.map((event) => event.external_id)).toEqual(["conv_work_2", "conv_work_3"])
-      expect(filteredAfterRestart.more).toBe(false)
+      expectFullEventPage(terminalAfterRestart, "work", [], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work3.start_time_unix_secs * 1000))
 
+      mark = backend.attempts.length
+      const fresh = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T00:00:00Z", limit: 10, account: "work" }, allowed), "fresh work events after restart")
+      expectFullEventPage(fresh, "work", [work1, work2, work3], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", sinceStart))
+
+      mark = backend.attempts.length
+      const filteredAfterRestart = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", since: "2026-11-18T11:00:00Z", limit: 10, account: "work" }, allowed), "time filtered after restart")
+      expectFullEventPage(filteredAfterRestart, "work", [work2, work3], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", since1100))
+      expect(backend.effects).toEqual([])
+      expect(backend.fetchAttemptLog).toEqual([])
+    } finally {
+      await cursorHost.close()
+    }
+
+    // Another restart resumes the terminal cursor: empty first, then a newly added row after the terminal position,
+    // then the new terminal cursor, with every refusal leaving the complete state and attempt trace unchanged.
+    backend.servers.clear()
+    cursorHost = await startFixtureHost(loaded, backend, {
+      base: cursorBase,
+      database: "cursor-third.db",
+      config: join(cursorBase, "config"),
+      work: "work-third",
+      pluginOptions,
+    })
+    try {
+      const allowed = await cursorHost.session([{ action: "*", resource: "*", effect: "allow" }])
+      let mark = backend.attempts.length
+      const terminalResumed = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: secondTerminalCursor, limit: 1, account: "work" }, allowed), "terminal cursor after another restart")
+      expectFullEventPage(terminalResumed, "work", [], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work3.start_time_unix_secs * 1000))
+
+      const work4: FixtureConversationRow = {
+        conversation_id: "conv_work_4",
+        start_time_unix_secs: 1_795_100_000,
+        agent_id: "agent_1",
+        agent_name: "Fixture Agent One",
+        status: "done",
+        call_successful: "success",
+        direction: "inbound",
+      }
+      const conversations = (backend.state["accounts"] as { work: { conversations: FixtureConversationRow[] } }).work.conversations
+      conversations.push(work4)
+      mark = backend.attempts.length
+      const addedAfterTerminal = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: secondTerminalCursor, limit: 1, account: "work" }, allowed), "new row after terminal cursor")
+      expectFullEventPage(addedAfterTerminal, "work", [work4], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work3.start_time_unix_secs * 1000))
+
+      mark = backend.attempts.length
+      const newTerminal = pageOf(await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: addedAfterTerminal.cursor, limit: 1, account: "work" }, allowed), "terminal after new row")
+      expectFullEventPage(newTerminal, "work", [], false)
+      expect(attemptKeys(backend.attempts.slice(mark))).toEqual(expectedEventAttempts("work", work4.start_time_unix_secs * 1000))
+
+      const beforeSwapState = canonicalJson(backend.state)
       backend.owners.work = { id: "cred-work-swapped", label: "Swapped sign-in" }
+      const attemptMark = backend.attempts.length
+      const effectMark = backend.effects.length
+      const fetchMark = backend.fetchAttemptLog.length
       const ownerSwap = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: firstCursor, limit: 1, account: "work" }, allowed)
       expect(ownerSwap).toMatchObject({ ok: false, code: "ACCOUNT_MISMATCH" })
-      const terminalOwnerSwap = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: terminalCursor, limit: 1, account: "work" }, allowed)
+      const terminalOwnerSwap = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: secondTerminalCursor, limit: 1, account: "work" }, allowed)
       expect(terminalOwnerSwap).toMatchObject({ ok: false, code: "ACCOUNT_MISMATCH" })
       const stillCrossed = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: firstCursor, limit: 1, account: "personal" }, allowed)
       expect(stillCrossed).toMatchObject({ ok: false, code: "CURSOR_INVALID" })
-      const tamperedAfterRestart = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: `not-a-valid-cursor-${terminalCursor}`, limit: 1, account: "work" }, allowed)
+      const tamperedAfterRestart = await cursorHost.rpc("events_list", { source: "elevenlabs", cursor: `not-a-valid-cursor-${secondTerminalCursor}`, limit: 1, account: "work" }, allowed)
       expect(tamperedAfterRestart).toMatchObject({ ok: false, code: "CURSOR_INVALID" })
+      expect(canonicalJson(backend.state), "refusals leave fixture state unchanged").toBe(beforeSwapState)
+      expect(backend.attempts.length, "refusals make no provider attempts").toBe(attemptMark)
+      expect(backend.effects.length, "refusals record no effects").toBe(effectMark)
+      expect(backend.fetchAttemptLog.length, "refusals make no fetches").toBe(fetchMark)
     } finally {
       await cursorHost.close()
     }
   } finally {
+    restoreFixtureFetch()
     if (previousDataHome === undefined) delete process.env["XDG_DATA_HOME"]
     else process.env["XDG_DATA_HOME"] = previousDataHome
   }

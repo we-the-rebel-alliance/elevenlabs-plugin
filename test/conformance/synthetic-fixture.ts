@@ -18,8 +18,10 @@
  * packed host suites exercise the real plugin callbacks, permission asks, replay, files, accounts and cursors.
  */
 import { createHash } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import {
+  type SyntheticAccountSpec,
   type SyntheticAsk,
   type SyntheticAskDecision,
   type SyntheticEffectInput,
@@ -34,6 +36,7 @@ import {
   syntheticProviderFixture,
 } from "@we-the-rebel-alliance/plugin-contract/conformance"
 import { manifest } from "../../src/manifest.ts"
+import { AUTHORED_EXPECTED_EFFECTS, AUTHORED_EXPECTED_RESPONSES } from "./synthetic-fixture-authored.ts"
 
 /** Deterministic clock used by the fixture host reads and the fixed conversation rows. */
 export const ELEVENLABS_FIXTURE_NOW = Date.parse("2026-11-20T12:00:00.000Z")
@@ -119,6 +122,8 @@ export interface FixtureDocument {
   readonly name: string
   readonly type: string
   readonly created_at_unix_secs: number
+  readonly text?: string | undefined
+  readonly url?: string | undefined
 }
 
 export interface FixtureGenerationLink {
@@ -580,6 +585,7 @@ function initialAccountResources(): Record<string, Record<string, FixtureResourc
     branches: {
       fixture_branch: { branch_id: "fixture_branch", agent_id: "agent_1", name: "Fixture branch", merged: false, rebased: false },
       main: { branch_id: "main", agent_id: "agent_1", name: "Main branch", merged: false, rebased: false },
+      feature: { branch_id: "feature", agent_id: "agent_2", name: "Feature branch", merged: false, rebased: false },
     },
     workflows: {
       workflow_1: {
@@ -594,7 +600,15 @@ function initialAccountResources(): Record<string, Record<string, FixtureResourc
         edges: { edge_1: { edge_id: "edge_1", source_node_id: "node_2", target_node_id: "node_3", label: "initial" } },
       },
     },
-    procedures: { procedure_1: { procedure_id: "procedure_1", agent_id: "agent_1", name: "Fixture procedure", visibility: "private" } },
+    procedures: {
+      procedure_1: {
+        procedure_id: "procedure_1",
+        agent_id: "agent_1",
+        name: "Fixture procedure",
+        visibility: "private",
+        draft: { procedure_id: "procedure_1", agent_id: "agent_1", name: "Fixture procedure draft", visibility: "private" },
+      },
+    },
     secrets: { secret_1: { secret_id: "secret_1", agent_id: "agent_1", name: "FIXTURE_SECRET_ONE", value: "synthetic-fixture-value" } },
     mcp_servers: { mcp_server_1: { mcp_server_id: "mcp_server_1", agent_id: "agent_1", name: "Fixture server", url: "https://mcp-initial.example.test" } },
     phone_numbers: { phone_number_1: { phone_number_id: "phone_number_1", phone_number: "+15550101", label: "Fixture number" } },
@@ -693,19 +707,6 @@ const INITIAL_STATE: FixtureState = {
 export const createFixtureState = (): FixtureState => structuredClone(INITIAL_STATE)
 
 const recordOf = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
-function stableJson(value: unknown): string {
-  if (value === null) return "null"
-  if (Array.isArray(value)) return `[${value.map((item) => stableJson(item)).join(",")}]`
-  if (typeof value === "object") {
-    const record = value as Record<string, unknown>
-    return `{${Object.keys(record)
-      .sort()
-      .filter((key) => record[key] !== undefined)
-      .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
-      .join(",")}}`
-  }
-  return JSON.stringify(value)
-}
 
 function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   if (typeof value !== "object" || value === null) return value
@@ -861,8 +862,11 @@ function validateReadArguments(tool: string, args: Record<string, unknown>): voi
   if (tool === "agents_get") {
     allowed(["agent_id", "fields"])
     if (typeof args["agent_id"] !== "string" || args["agent_id"] === "") throw new Error("UNAVAILABLE: agents_get requires a non-empty agent_id")
-    if (args["fields"] !== undefined && (!Array.isArray(args["fields"]) || args["fields"].some((entry) => typeof entry !== "string"))) {
-      throw new Error("UNAVAILABLE: agents_get.fields must be a list of strings")
+    if (
+      args["fields"] !== undefined &&
+      (!Array.isArray(args["fields"]) || args["fields"].length === 0 || args["fields"].some((entry) => typeof entry !== "string" || entry.trim() === ""))
+    ) {
+      throw new Error("UNAVAILABLE: agents_get.fields must be a non-empty list of non-empty strings")
     }
     return
   }
@@ -887,6 +891,7 @@ function validateReadArguments(tool: string, args: Record<string, unknown>): voi
     "issue_id",
     "ticket_id",
     "conversation_id",
+    "batch_id",
     "flow_id",
     "node_id",
     "edge_id",
@@ -907,9 +912,29 @@ function validateReadArguments(tool: string, args: Record<string, unknown>): voi
     "test_ids",
   ]
   allowed(readKeys)
+  const arrayKeys = new Set(["fields", "test_ids"])
+  const booleanKeys = new Set(["archived", "raw_text"])
+  const integerKeys = new Set(["page_size", "limit"])
   for (const key of readKeys) {
-    if (key === "page_size" || key === "limit" || key === "archived" || key === "test_ids") continue
-    if (args[key] !== undefined && typeof args[key] !== "string" && !Array.isArray(args[key])) throw new Error(`UNAVAILABLE: ${tool}.${key} must be a string`)
+    const value = args[key]
+    if (value === undefined) continue
+    if (integerKeys.has(key)) {
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 500) {
+        throw new Error(`UNAVAILABLE: ${tool}.${key} must be a positive integer`)
+      }
+      continue
+    }
+    if (booleanKeys.has(key)) {
+      if (typeof value !== "boolean") throw new Error(`UNAVAILABLE: ${tool}.${key} must be a boolean`)
+      continue
+    }
+    if (arrayKeys.has(key)) {
+      if (!Array.isArray(value) || value.length === 0 || value.some((entry) => typeof entry !== "string" || entry.trim() === "")) {
+        throw new Error(`UNAVAILABLE: ${tool}.${key} must be a non-empty list of non-empty strings`)
+      }
+      continue
+    }
+    if (typeof value !== "string" || value.trim() === "") throw new Error(`UNAVAILABLE: ${tool}.${key} must be a non-empty string`)
   }
 }
 
@@ -1011,7 +1036,13 @@ function readTool(tool: string, args: Record<string, unknown>, alias: Alias, sta
   if (tool === "agents_get_test") return readResource(account, "tests", args, "test_id")
   if (tool === "agents_get_tool") return readResource(account, "tools", args, "tool_id")
   if (tool === "agents_get_branch") return readResource(account, "branches", args, "branch_id")
-  if (tool === "agents_get_procedure" || tool === "agents_get_procedure_draft") return readResource(account, "procedures", args, "procedure_id")
+  if (tool === "agents_get_procedure") return readResource(account, "procedures", args, "procedure_id")
+  if (tool === "agents_get_procedure_draft") {
+    const procedure = readResource(account, "procedures", args, "procedure_id")
+    const draft = procedure["draft"]
+    if (!recordOf(draft)) throw new Error(`UNAVAILABLE: agents_get_procedure_draft has no draft for ${String(procedure["procedure_id"])}`)
+    return structuredClone(draft)
+  }
   if (tool === "agents_get_mcp_server") return readResource(account, "mcp_servers", args, "mcp_server_id")
   if (tool === "agents_get_phone_number") return readResource(account, "phone_numbers", args, "phone_number_id")
   if (tool === "agents_get_pronunciation_dictionary") return readResource(account, "pronunciation_dictionaries", args, "pronunciation_dictionary_id")
@@ -1308,6 +1339,7 @@ function mutateActionBacked(tool: string, args: Record<string, unknown>, alias: 
       tags = tagsValue as string[]
     }
     if (name === undefined && tags === undefined && branch === undefined) throw new Error("UNAVAILABLE: agents_update requires a field to change")
+    if (branch !== undefined && account.resources["branches"]?.[branch] === undefined) throw new Error(`UNAVAILABLE: agents_update has no branch ${branch}`)
     const updated: FixtureAgent = {
       ...before,
       ...(name === undefined ? {} : { name }),
@@ -1335,6 +1367,7 @@ function mutateActionBacked(tool: string, args: Record<string, unknown>, alias: 
     const documentId = stringArg("document_id")
     const name = optionalString("name")
     if (account.agents[agentId] === undefined) throw new Error(`UNAVAILABLE: agents_attach_kb_document has no agent ${agentId}`)
+    if (account.resources["branches"]?.[branchId] === undefined) throw new Error(`UNAVAILABLE: agents_attach_kb_document has no branch ${branchId}`)
     if (!account.documents.some((document) => document.documentation_id === documentId)) throw new Error(`UNAVAILABLE: agents_attach_kb_document has no document ${documentId}`)
     const target = `${agentId}:${branchId}:${documentId}`
     const record: FixtureAttachment = { agent_id: agentId, branch_id: branchId, document_id: documentId, ...(name === undefined ? {} : { name }) }
@@ -1473,6 +1506,7 @@ function mutateGeneric(tool: string, args: Record<string, unknown>, alias: Alias
     if (typeof args["workflow_id"] === "string") mustRes("workflows", args["workflow_id"])
     if (typeof args["target_agent_id"] === "string") mustAgent(args["target_agent_id"])
   }
+  validateReferenced()
 
   // Agents and their child resources.
   if (tool === "agents_delete") {
@@ -1506,11 +1540,19 @@ function mutateGeneric(tool: string, args: Record<string, unknown>, alias: Alias
     const draftId = str("draft_id")
     return updateRes("drafts", draftId, { name: str("name") }, "draft_id")
   }
-  if (tool === "agents_update_procedure_draft" || tool === "agents_update_procedure_visibility") {
+  if (tool === "agents_update_procedure_draft") {
     const agentId = str("agent_id")
     mustAgent(agentId)
     const procedureId = str("procedure_id")
-    return updateRes("procedures", procedureId, tool === "agents_update_procedure_draft" ? { name: str("name") } : { visibility: str("visibility") }, "procedure_id")
+    const procedure = mustRes("procedures", procedureId)
+    if (!recordOf(procedure["draft"])) throw new Error(`UNAVAILABLE: agents_update_procedure_draft has no draft for ${procedureId}`)
+    return updateRes("procedures", procedureId, { draft: { ...procedure["draft"], name: str("name") } }, "procedure_id")
+  }
+  if (tool === "agents_update_procedure_visibility") {
+    const agentId = str("agent_id")
+    mustAgent(agentId)
+    const procedureId = str("procedure_id")
+    return updateRes("procedures", procedureId, { visibility: str("visibility") }, "procedure_id")
   }
   if (tool === "agents_update_test") return updateRes("tests", str("test_id"), { name: str("name") }, "test_id")
   if (tool === "agents_update_workflow_edge" || tool === "agents_update_workflow_node") {
@@ -1699,11 +1741,16 @@ function mutateGeneric(tool: string, args: Record<string, unknown>, alias: Alias
     while (account.documents.some((entry) => entry.documentation_id === id)) {
       throw new Error(`UNAVAILABLE: ${tool} already has document ${id}`)
     }
+    const name = typeof args["name"] === "string" ? args["name"] : typeof args["url"] === "string" ? args["url"] : id
+    const text = tool === "agents_create_kb_text" ? str("text") : undefined
+    const url = tool === "agents_create_kb_text" ? undefined : str("url")
     const document: FixtureDocument = {
       documentation_id: id,
-      name: typeof args["name"] === "string" ? args["name"] : typeof args["url"] === "string" ? args["url"] : id,
+      name,
       type: tool === "agents_create_kb_crawl" ? "crawl" : tool === "agents_create_kb_url" ? "url" : "text",
       created_at_unix_secs: 1_795_000_000,
+      ...(text === undefined ? {} : { text }),
+      ...(url === undefined ? {} : { url }),
     }
     replaceDocs([...account.documents, document])
     return { target: id, response: { ok: true, documentation_id: id, agent_id: agentId } }
@@ -1845,12 +1892,24 @@ function mutateGeneric(tool: string, args: Record<string, unknown>, alias: Alias
     const agentId = str("agent_id")
     mustAgent(agentId)
     const id = nextResId("procedures", "procedure_")
-    return createRes("procedures", id, { procedure_id: id, agent_id: agentId, name: str("name"), visibility: "private" }, "procedure_id")
+    const name = str("name")
+    const procedure = { procedure_id: id, agent_id: agentId, name, visibility: "private" }
+    return createRes("procedures", id, { ...procedure, draft: { ...procedure } }, "procedure_id")
   }
-  if (tool === "agents_delete_procedure" || tool === "agents_delete_procedure_draft") {
+  if (tool === "agents_delete_procedure") {
     const agentId = str("agent_id")
     mustAgent(agentId)
     return deleteRes("procedures", str("procedure_id"), "procedure_id")
+  }
+  if (tool === "agents_delete_procedure_draft") {
+    const agentId = str("agent_id")
+    mustAgent(agentId)
+    const procedureId = str("procedure_id")
+    const procedure = mustRes("procedures", procedureId)
+    if (!recordOf(procedure["draft"])) throw new Error(`UNAVAILABLE: agents_delete_procedure_draft has no draft for ${procedureId}`)
+    const { draft: _removed, ...rest } = procedure
+    res("procedures")[procedureId] = rest
+    return { target: procedureId, response: { ok: true, procedure_id: procedureId, deleted: true } }
   }
   if (tool === "agents_create_pronunciation_dictionary") {
     const id = nextResId("pronunciation_dictionaries", "dictionary_")
@@ -2228,262 +2287,10 @@ const RAW_FIXTURE_INPUTS: Readonly<Record<string, Readonly<Record<string, unknow
 
 export const ELEVENLABS_FIXTURE_INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = deepFreeze(structuredClone(RAW_FIXTURE_INPUTS))
 
-function effectAt(operation: string, target: string, path: readonly string[], before: unknown, after: unknown): SyntheticExpectedEffect {
-  return {
-    operation,
-    account: "work",
-    target,
-    state: {
-      path,
-      ...(before === undefined ? {} : { before: structuredClone(before) }),
-      ...(after === undefined ? {} : { after: structuredClone(after) }),
-    },
-  }
-}
-
-function referenceFlowRecords(index: number, tool: string, kind: FixtureGeneration["kind"], model: string, takes: number, credits: number, extra: { readonly prompt?: string | undefined; readonly voice?: string | undefined }): FixtureGeneration {
-  const flowId = `flow_${index}`
-  const extension = kind === "speech" ? ".mp3" : kind === "image" || kind === "image-edit" ? ".png" : kind === "video" ? ".mp4" : ".txt"
-  const linkKind: FixtureGenerationLink["kind"] = kind === "speech" ? "audio" : kind === "image" || kind === "image-edit" ? "image" : kind === "video" ? "video" : "text"
-  return {
-    flow_id: flowId,
-    tool,
-    kind,
-    model,
-    ...(extra.prompt === undefined ? {} : { prompt: extra.prompt }),
-    ...(extra.voice === undefined ? {} : { voice: extra.voice }),
-    takes,
-    credits,
-    session_ids: Array.from({ length: takes }, (_, offset) => `session_${index}_${offset + 1}`),
-    links: Array.from({ length: takes }, (_, offset) => ({
-      generation_id: `gen_${index}_${offset + 1}`,
-      kind: linkKind,
-      download_url: `https://elevenlabsusercontent.com/${flowId}-${offset + 1}${extension}`,
-    })),
-  }
-}
-
-function expectedActionEffect(tool: string, args: Readonly<Record<string, unknown>>): SyntheticExpectedEffect {
-  const operation = `elevenlabs.${tool}`
-  const account = INITIAL_STATE.accounts.work
-  if (tool === "creative_generate_speech" || tool === "creative_generate_image" || tool === "creative_generate_video" || tool === "creative_transcribe_audio" || tool === "creative_edit_image") {
-    const takes = tool === "creative_transcribe_audio" ? 1 : Number(args["generations_count"])
-    const model = String(args["model_id"])
-    const kind: FixtureGeneration["kind"] =
-      tool === "creative_generate_speech" ? "speech" : tool === "creative_generate_image" ? "image" : tool === "creative_generate_video" ? "video" : tool === "creative_edit_image" ? "image-edit" : "transcription"
-    const creditsPerTake =
-      kind === "speech"
-        ? ELEVENLABS_CREDITS.speech
-        : kind === "image"
-          ? ELEVENLABS_CREDITS.image
-          : kind === "video"
-            ? ELEVENLABS_CREDITS.video
-            : kind === "image-edit"
-              ? ELEVENLABS_CREDITS.imageEdit
-              : ELEVENLABS_CREDITS.transcription
-    const record = referenceFlowRecords(1, tool, kind, model, takes, takes * creditsPerTake, {
-      ...(typeof args["prompt"] === "string" ? { prompt: args["prompt"] } : {}),
-      ...(typeof args["voice_id"] === "string" ? { voice: args["voice_id"] } : {}),
-    })
-    return effectAt(operation, record.flow_id, ["accounts", "work", "generations", record.flow_id], undefined, record)
-  }
-  if (tool === "creative_design_voice") {
-    const id = "voice_generated_1"
-    const record: FixtureGeneratedVoice = {
-      generated_voice_id: id,
-      voice_description: String(args["voice_description"]),
-      text: String(args["text"]),
-      language: String(args["language"]),
-      ...(typeof args["model_id"] === "string" ? { model: args["model_id"] } : {}),
-      credits: ELEVENLABS_CREDITS.voiceDesign,
-      previews: [{ generated_voice_id: id }],
-    }
-    return effectAt(operation, id, ["accounts", "work", "generatedVoices", id], undefined, record)
-  }
-  if (tool === "creative_save_designed_voice") {
-    const id = "voice_saved_1"
-    const record: FixtureSavedVoice = {
-      voice_id: id,
-      generated_voice_id: String(args["generated_voice_id"]),
-      name: String(args["name"]),
-      description: String(args["description"]),
-      credits: 0,
-    }
-    return effectAt(operation, id, ["accounts", "work", "savedVoices", id], undefined, record)
-  }
-  if (tool === "agents_create") {
-    const id = "agent_3"
-    const tags = Array.isArray(args["tags"]) ? (args["tags"] as string[]) : []
-    const record: FixtureAgent = {
-      agent_id: id,
-      name: typeof args["name"] === "string" ? args["name"] : "",
-      tags,
-      archived: false,
-      branch_id: "main",
-      documents: [],
-      created_at_unix_secs: 1_795_000_000,
-      prompt: String(args["prompt"]),
-      language: typeof args["language"] === "string" ? args["language"] : "en",
-      ...(typeof args["first_message"] === "string" ? { first_message: args["first_message"] } : {}),
-      ...(typeof args["voice_id"] === "string" ? { voice_id: args["voice_id"] } : {}),
-    }
-    return effectAt(operation, id, ["accounts", "work", "agents", id], undefined, record)
-  }
-  if (tool === "agents_update") {
-    const id = String(args["agent_id"])
-    const before = account.agents[id]
-    if (before === undefined) throw new Error(`the fixture initial state has no agent ${id}`)
-    const after: FixtureAgent = {
-      ...before,
-      ...(typeof args["name"] === "string" ? { name: args["name"] } : {}),
-      ...(typeof args["branch_id"] === "string" ? { branch_id: args["branch_id"] } : {}),
-      ...(Array.isArray(args["tags"]) ? { tags: args["tags"] as string[] } : {}),
-    }
-    return effectAt(operation, id, ["accounts", "work", "agents", id], before, after)
-  }
-  if (tool === "agents_add_triage_ticket_comment") {
-    const id = String(args["issue_id"])
-    const before = account.tickets[id]
-    if (before === undefined) throw new Error(`the fixture initial state has no ticket ${id}`)
-    const comment = String((args["body"] as { readonly comment: string }).comment)
-    const after = { issue_id: id, comments: [...before.comments, comment] }
-    return effectAt(operation, id, ["accounts", "work", "tickets", id], before, after)
-  }
-  if (tool === "agents_attach_kb_document") {
-    const id = `${String(args["agent_id"])}:${String(args["branch_id"])}:${String(args["document_id"])}`
-    const record: FixtureAttachment = {
-      agent_id: String(args["agent_id"]),
-      branch_id: String(args["branch_id"]),
-      document_id: String(args["document_id"]),
-      ...(typeof args["name"] === "string" ? { name: args["name"] } : {}),
-    }
-    return effectAt(operation, id, ["accounts", "work", "attachments", id], undefined, record)
-  }
-  if (tool === "agents_cancel_batch_call") {
-    const id = String(args["batch_id"])
-    const before = account.batches[id]
-    if (before === undefined) throw new Error(`the fixture initial state has no batch ${id}`)
-    return effectAt(operation, id, ["accounts", "work", "batches", id], before, { batch_id: id, status: "cancelled" })
-  }
-  if (tool === "agents_run_tests") {
-    const id = "test_run_1"
-    const agentId = String(args["agent_id"])
-    const tests = ((args["body"] as { readonly tests: readonly { readonly test_id: string }[] }).tests).map((entry) => entry.test_id)
-    const record: FixtureTestRun = { run_id: id, agent_id: agentId, tests, credits: tests.length * ELEVENLABS_CREDITS.agentTest }
-    return effectAt(operation, id, ["accounts", "work", "testRuns", id], undefined, record)
-  }
-  throw new Error(`the fixture expected-effect table has no action-backed builder for ${tool}`)
-}
-
-function transitionOf(before: FixtureAccountState, after: FixtureAccountState, target: string): { readonly path: readonly string[]; readonly before?: unknown; readonly after?: unknown } {
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => stableJson((before as unknown as Record<string, unknown>)[key]) !== stableJson((after as unknown as Record<string, unknown>)[key]))
-  if (keys.length === 0) throw new Error(`the fixture reference mutation for ${target} did not change state`)
-  if (keys.length === 1) {
-    const key = keys[0]!
-    const beforeValue = (before as unknown as Record<string, unknown>)[key]
-    const afterValue = (after as unknown as Record<string, unknown>)[key]
-    if (key === "resources") {
-      const beforeResources = beforeValue as Record<string, Record<string, unknown>>
-      const afterResources = afterValue as Record<string, Record<string, unknown>>
-      const kinds = [...new Set([...Object.keys(beforeResources), ...Object.keys(afterResources)])].filter((kind) => stableJson(beforeResources[kind]) !== stableJson(afterResources[kind]))
-      if (kinds.length === 1) {
-        const kind = kinds[0]!
-        const beforeKind = beforeResources[kind] ?? {}
-        const afterKind = afterResources[kind] ?? {}
-        const ids = [...new Set([...Object.keys(beforeKind), ...Object.keys(afterKind)])].filter((id) => stableJson(beforeKind[id]) !== stableJson(afterKind[id]))
-        if (ids.length === 1) {
-          const id = ids[0]!
-          const hasBefore = Object.hasOwn(beforeKind, id)
-          const hasAfter = Object.hasOwn(afterKind, id)
-          return {
-            path: ["accounts", "work", "resources", kind, id],
-            ...(hasBefore ? { before: structuredClone(beforeKind[id]) } : {}),
-            ...(hasAfter ? { after: structuredClone(afterKind[id]) } : {}),
-          }
-        }
-      }
-      return { path: ["accounts", "work", "resources"], before: structuredClone(beforeResources), after: structuredClone(afterResources) }
-    }
-    if (key === "documents" || key === "conversations") {
-      return { path: ["accounts", "work", key], before: structuredClone(beforeValue), after: structuredClone(afterValue) }
-    }
-    if (recordOf(beforeValue) && recordOf(afterValue)) {
-      const beforeRecord = beforeValue as Record<string, unknown>
-      const afterRecord = afterValue as Record<string, unknown>
-      const ids = [...new Set([...Object.keys(beforeRecord), ...Object.keys(afterRecord)])].filter((id) => stableJson(beforeRecord[id]) !== stableJson(afterRecord[id]))
-      if (ids.length === 1) {
-        const id = ids[0]!
-        const hasBefore = Object.hasOwn(beforeRecord, id)
-        const hasAfter = Object.hasOwn(afterRecord, id)
-        return {
-          path: ["accounts", "work", key, id],
-          ...(hasBefore ? { before: structuredClone(beforeRecord[id]) } : {}),
-          ...(hasAfter ? { after: structuredClone(afterRecord[id]) } : {}),
-        }
-      }
-    }
-    return {
-      path: ["accounts", "work", key],
-      ...(beforeValue === undefined ? {} : { before: structuredClone(beforeValue) }),
-      ...(afterValue === undefined ? {} : { after: structuredClone(afterValue) }),
-    }
-  }
-  return { path: ["accounts", "work"], before: structuredClone(before), after: structuredClone(after) }
-}
-
-function expectedRawEffect(tool: string, args: Readonly<Record<string, unknown>>): SyntheticExpectedEffect {
-  const operation = `elevenlabs.${tool}`
-  if (ACTION_BACKED_TOOLS.has(tool)) return expectedActionEffect(tool, args)
-  const beforeState = createFixtureState()
-  const before = structuredClone(beforeState.accounts.work)
-  const afterState = structuredClone(beforeState)
-  const outcome = mutateGeneric(tool, structuredClone(args) as Record<string, unknown>, "work", afterState)
-  const after = structuredClone(afterState.accounts.work)
-  const transition = transitionOf(before, after, outcome.target)
-  return {
-    operation,
-    account: "work",
-    target: outcome.target,
-    state: {
-      path: transition.path,
-      ...(Object.hasOwn(transition, "before") ? { before: structuredClone(transition.before) } : {}),
-      ...(Object.hasOwn(transition, "after") ? { after: structuredClone(transition.after) } : {}),
-    },
-  }
-}
-
 /** The independent expected effect table: fourteen action commits and 142 mutating raw MCP tools. */
-export const ELEVENLABS_EXPECTED_EFFECTS: Readonly<Record<string, SyntheticExpectedEffect>> = (() => {
-  const effects: Record<string, SyntheticExpectedEffect> = {}
-  for (const action of manifest.actions) {
-    if (action.id === "elevenlabs.media.save") {
-      effects[action.commit] = effectAt(
-        "elevenlabs.media.save",
-        ELEVENLABS_SAVE_MEDIA_NAME,
-        ["accounts", "work", "downloads", ELEVENLABS_SAVE_MEDIA_NAME],
-        undefined,
-        {
-          url: ELEVENLABS_SAVE_MEDIA_URL,
-          name: ELEVENLABS_SAVE_MEDIA_NAME,
-          bytes: ELEVENLABS_SAVE_MEDIA_BYTES,
-          sha256: ELEVENLABS_SAVE_MEDIA_SHA256,
-          mime: "audio/mpeg",
-        } satisfies FixtureDownload,
-      )
-      continue
-    }
-    const tool = ACTION_TOOL_BY_ID[action.id]
-    const args = ELEVENLABS_ACTION_VENDOR_ARGUMENTS[action.id]
-    if (tool === undefined || args === undefined) throw new Error(`the synthetic fixture has no effect case for ${action.id}`)
-    effects[action.commit] = expectedActionEffect(tool, args)
-  }
-  for (const tool of ELEVENLABS_MUTATING_MCP_TOOLS) {
-    const args = ELEVENLABS_RAW_MUTATION_ARGUMENTS[tool]
-    if (args === undefined) throw new Error(`the synthetic fixture has no raw arguments for ${tool}`)
-    effects[`mcp:${tool}`] = expectedRawEffect(tool, args)
-  }
-  return deepFreeze(effects)
-})()
+export const ELEVENLABS_EXPECTED_EFFECTS: Readonly<Record<string, SyntheticExpectedEffect>> = deepFreeze(structuredClone(AUTHORED_EXPECTED_EFFECTS))
+/** Exact expected responses for the 155 adapter probe arguments, authored beside the expected transitions. */
+export const ELEVENLABS_EXPECTED_RESPONSES: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(AUTHORED_EXPECTED_RESPONSES))
 
 /** The raw MCP tools with their independent mutating flags and exact default arguments for conformance probes. */
 export const ELEVENLABS_MCP_TOOLS: readonly SyntheticMcpTool[] = deepFreeze(
@@ -2532,11 +2339,70 @@ interface ExtendedFixtureSpec extends SyntheticProviderFixtureSpec {
 }
 
 interface CanonicalFixtureExpectations {
-  readonly accounts: string
-  readonly state: string
-  readonly inputs: string
-  readonly expectedEffects: string
+  readonly accounts: readonly SyntheticAccountSpec[]
+  readonly state: Readonly<Record<string, unknown>>
+  readonly inputs: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+  readonly expectedEffects: Readonly<Record<string, SyntheticExpectedEffect>>
   readonly expectedEffectKeys: readonly string[]
+  readonly options: Readonly<Record<string, unknown>>
+  readonly mcpStatus: Readonly<Record<string, ElevenLabsMcpStatus>>
+}
+
+function invalidBuilt(what: string): never {
+  throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${what}`)
+}
+
+/** Check exact own data descriptors of every public value, recursively frozen, with no extras or accessors. */
+function assertFrozenExact(value: unknown, where: string, active = new WeakSet<object>()): void {
+  if (value === null) return
+  const type = typeof value
+  if (type === "string" || type === "boolean") return
+  if (type === "number") {
+    if (!Number.isFinite(value as number)) invalidBuilt(`${where} must be a finite JSON number`)
+    return
+  }
+  if (type !== "object") invalidBuilt(`${where} must be a JSON value`)
+  const object = value as object
+  if (!Object.isFrozen(object)) invalidBuilt(`${where} must be frozen`)
+  if (active.has(object)) return
+  active.add(object)
+  try {
+    if (Array.isArray(object)) {
+      if (Object.getPrototypeOf(object) !== Array.prototype) invalidBuilt(`${where} must be an ordinary array`)
+      const keys = Reflect.ownKeys(object)
+      if (keys.length !== object.length + 1) invalidBuilt(`${where} must be a dense array with no extra or symbol keys`)
+      for (let index = 0; index < object.length; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(object, String(index))
+        if (descriptor === undefined || !("value" in descriptor) || descriptor.writable || descriptor.configurable || !descriptor.enumerable) {
+          invalidBuilt(`${where}[${index}] must be a frozen enumerable data property`)
+        }
+        assertFrozenExact(descriptor.value, `${where}[${index}]`, active)
+      }
+      const length = Object.getOwnPropertyDescriptor(object, "length")
+      if (length === undefined || length.enumerable || length.configurable || length.writable) {
+        invalidBuilt(`${where}.length must be a frozen non-enumerable data property`)
+      }
+      return
+    }
+    const prototype = Object.getPrototypeOf(object)
+    if (prototype !== Object.prototype && prototype !== null) invalidBuilt(`${where} must be a plain object`)
+    for (const key of Reflect.ownKeys(object)) {
+      if (typeof key !== "string") invalidBuilt(`${where} must have no symbol keys`)
+      const descriptor = Object.getOwnPropertyDescriptor(object, key)
+      if (descriptor === undefined || !("value" in descriptor) || descriptor.writable || descriptor.configurable || !descriptor.enumerable) {
+        invalidBuilt(`${where}.${key} must be a frozen enumerable data property`)
+      }
+      assertFrozenExact(descriptor.value, `${where}.${key}`, active)
+    }
+  } finally {
+    active.delete(object)
+  }
+}
+
+function ownDataValue(value: object, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key)
+  if (descriptor === undefined || !("value" in descriptor)) invalidBuilt(`the fixture field ${key} is not a data property`)
+  return descriptor.value
 }
 
 /**
@@ -2563,11 +2429,13 @@ export function createFixture(
   // Keep canonical snapshots outside the spec the injected factory receives, so a factory cannot erase both sides
   // of the comparison by mutating its spec in place.
   const canonical: CanonicalFixtureExpectations = {
-    accounts: stableJson(accounts),
-    state: stableJson(state),
-    inputs: stableJson(inputs),
-    expectedEffects: stableJson(expectedEffects),
+    accounts: structuredClone(accounts) as unknown as readonly SyntheticAccountSpec[],
+    state: structuredClone(state),
+    inputs: structuredClone(inputs),
+    expectedEffects: structuredClone(expectedEffects),
     expectedEffectKeys: Object.keys(expectedEffects).sort(),
+    options: structuredClone(controls.options ?? {}),
+    mcpStatus: structuredClone(controls.mcpStatus ?? {}),
   }
   const spec: ExtendedFixtureSpec = {
     plugin: manifest.plugin.name,
@@ -2586,24 +2454,39 @@ export function createFixture(
   }
   const built = factory(spec as SyntheticProviderFixtureSpec)
   validateBuiltFixture(built, canonical)
-  deepFreeze(built["expectedEffects"])
   return built
 }
 
 function validateBuiltFixture(built: unknown, canonical: CanonicalFixtureExpectations): asserts built is SyntheticProviderFixture {
-  if (!recordOf(built)) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory returned no fixture object")
-  if (built["kind"] !== "synthetic-provider-fixture") throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory returned a value that is not a synthetic provider fixture")
-  if (built["plugin"] !== manifest.plugin.name) throw new Error(`SYNTHETIC_FIXTURE_INVALID: the factory built a fixture for ${String(built["plugin"])}, not ${manifest.plugin.name}`)
-  if (stableJson(built["accounts"]) !== canonical.accounts) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory changed the fixture accounts")
-  if (stableJson(built["state"]) !== canonical.state) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory changed the fixture state")
-  if (stableJson(built["inputs"]) !== canonical.inputs) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory changed the fixture inputs")
-  const effects = built["expectedEffects"]
-  if (!recordOf(effects)) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory returned no expected effects map")
-  if (stableJson(effects) !== canonical.expectedEffects) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory changed or zeroed the fixture expected effects")
+  if (typeof built !== "object" || built === null || Array.isArray(built)) invalidBuilt("the factory returned no fixture object")
+  if (Object.getPrototypeOf(built) !== Object.prototype) invalidBuilt("the factory returned an object that is not a plain fixture")
+  assertFrozenExact(built, "fixture")
+  const keys = Reflect.ownKeys(built)
+  if (keys.some((key) => typeof key !== "string")) invalidBuilt("the factory returned a fixture with a symbol field")
+  const fields = keys as string[]
+  const required = ["kind", "plugin", "accounts", "state", "inputs", "expectedEffects"] as const
+  for (const field of required) if (!fields.includes(field)) invalidBuilt(`the factory returned a fixture without ${field}`)
+  const allowed = new Set<string>([...required, "options", "mcpStatus"])
+  for (const field of fields) if (!allowed.has(field)) invalidBuilt(`the factory returned an unexpected ${field} field`)
+  if (ownDataValue(built, "kind") !== "synthetic-provider-fixture") invalidBuilt("the factory returned a value that is not a synthetic provider fixture")
+  const plugin = ownDataValue(built, "plugin")
+  if (plugin !== manifest.plugin.name) invalidBuilt(`the factory built a fixture for ${String(plugin)}, not ${manifest.plugin.name}`)
+  if (!isDeepStrictEqual(ownDataValue(built, "accounts"), canonical.accounts)) invalidBuilt("the factory changed the fixture accounts")
+  if (!isDeepStrictEqual(ownDataValue(built, "state"), canonical.state)) invalidBuilt("the factory changed the fixture state")
+  if (!isDeepStrictEqual(ownDataValue(built, "inputs"), canonical.inputs)) invalidBuilt("the factory changed the fixture inputs")
+  const effects = ownDataValue(built, "expectedEffects")
+  if (!recordOf(effects)) invalidBuilt("the factory returned no expected effects map")
+  if (!isDeepStrictEqual(effects, canonical.expectedEffects)) invalidBuilt("the factory changed or zeroed the fixture expected effects")
   if (Object.keys(effects).sort().join("\u0000") !== canonical.expectedEffectKeys.join("\u0000")) {
-    throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory returned an incomplete fixture expected effects table")
+    invalidBuilt("the factory returned an incomplete fixture expected effects table")
   }
-  if (Object.keys(effects).length === 0) throw new Error("SYNTHETIC_FIXTURE_INVALID: the factory zeroed the fixture expected effects")
+  if (Object.keys(effects).length === 0) invalidBuilt("the factory zeroed the fixture expected effects")
+  if (fields.includes("options") && !isDeepStrictEqual(ownDataValue(built, "options"), canonical.options)) {
+    invalidBuilt("the factory changed the fixture options")
+  }
+  if (fields.includes("mcpStatus") && !isDeepStrictEqual(ownDataValue(built, "mcpStatus"), canonical.mcpStatus)) {
+    invalidBuilt("the factory changed the fixture mcpStatus")
+  }
 }
 
 /** The trusted programmatic fixture, consumable by the public conformance surface. */

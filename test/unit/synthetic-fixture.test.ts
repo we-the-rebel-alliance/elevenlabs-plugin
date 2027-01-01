@@ -3,12 +3,18 @@
 // classification of all 245 raw MCP methods, deterministic generation accounting and agent transitions, dynamic
 // host-local account inputs without invented provider effects, and negative controls for wrong answers. The pinned
 // v0.8.3 generic worker is not invoked here; real packed-entry callbacks are exercised in the pack suite.
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { isDeepStrictEqual } from "node:util"
 import { describe, expect, test } from "vitest"
 import { rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import {
   isTrustedSyntheticFixture,
   type SyntheticEffectInput,
   type SyntheticProviderContext,
+  type SyntheticProviderFixture,
   type SyntheticProviderFixtureSpec,
   syntheticProviderFixture,
 } from "@we-the-rebel-alliance/plugin-contract/conformance"
@@ -22,6 +28,7 @@ import {
   ELEVENLABS_ACTION_VENDOR_ARGUMENTS,
   ELEVENLABS_CREDITS,
   ELEVENLABS_EXPECTED_EFFECTS,
+  ELEVENLABS_EXPECTED_RESPONSES,
   ELEVENLABS_FIXTURE_ALIASES,
   ELEVENLABS_FIXTURE_CREDENTIALS,
   ELEVENLABS_FIXTURE_INPUTS,
@@ -44,7 +51,9 @@ import {
 interface AttemptRecord {
   readonly alias: string
   readonly tool: string
-  readonly arguments: Record<string, unknown>
+  readonly arguments: unknown
+  readonly request: unknown
+  readonly contextAccount: string | null | undefined
   ok: boolean
   error?: string | undefined
   effects: number
@@ -96,47 +105,53 @@ const callbacks = captureCallbacks()
 
 async function attemptAdapter(
   tool: string,
-  args: Readonly<Record<string, unknown>>,
+  args: unknown,
   options: {
     readonly state?: FixtureState
     readonly account?: "work" | "personal"
-    readonly callAccount?: string | undefined
-    readonly contextAccount?: "work" | "personal" | undefined
-    readonly server?: string
+    readonly callAccount?: string | null | undefined
+    readonly contextAccount?: "work" | "personal" | null | undefined
+    readonly server?: string | null | undefined
     readonly extraCallKey?: string
+    readonly rawCall?: unknown
   } = {},
 ): Promise<AdapterCall & { readonly ok: boolean; readonly error?: string }> {
   const state = options.state ?? createFixtureState()
   const account = options.account ?? "work"
   const contextAccount = Object.hasOwn(options, "contextAccount") ? options.contextAccount : account
   const callAccount = Object.hasOwn(options, "callAccount") ? options.callAccount : account
-  const server = Object.hasOwn(options, "server") ? (options.server as string) : account === "work" ? "elevenlabs-work" : "elevenlabs-personal"
+  const server = Object.hasOwn(options, "server") ? options.server : account === "work" ? "elevenlabs-work" : "elevenlabs-personal"
   const startEffects = callbacks.effects.length
   const startAttempts = callbacks.attempts.length
+  const call: Record<string, unknown> | unknown = options.rawCall !== undefined
+    ? options.rawCall
+    : {
+        server,
+        ...(callAccount === undefined ? {} : { account: callAccount }),
+        tool,
+        arguments: structuredClone(args),
+        ...(options.extraCallKey === undefined ? {} : { [options.extraCallKey]: "sentinel" }),
+      }
   const attempt: AttemptRecord = {
     alias: String(callAccount ?? contextAccount ?? ""),
     tool,
-    arguments: structuredClone(args) as Record<string, unknown>,
+    arguments: args,
+    request: structuredClone(call),
+    contextAccount,
     ok: false,
     effects: 0,
   }
+  // Record the complete raw callback request before the callback validates anything.
   callbacks.attempts.push(attempt)
-  const context: SyntheticProviderContext = {
+  const context = {
     state: state as unknown as Record<string, unknown>,
     ...(contextAccount === undefined ? {} : { account: contextAccount }),
     credentials: { ...ELEVENLABS_FIXTURE_CREDENTIALS },
-    recordEffect(input) {
+    recordEffect(input: SyntheticEffectInput) {
       callbacks.effects.push(input)
       attempt.effects += 1
     },
-  }
-  const call: Record<string, unknown> = {
-    server,
-    ...(callAccount === undefined ? {} : { account: callAccount }),
-    tool,
-    arguments: structuredClone(args),
-  }
-  if (options.extraCallKey !== undefined) call[options.extraCallKey] = "sentinel"
+  } as unknown as SyntheticProviderContext
   const attemptLog = () => callbacks.attempts.slice(startAttempts)
   const effectsNow = () => callbacks.effects.slice(startEffects)
   try {
@@ -175,47 +190,6 @@ const adapterCases = [
     args: ELEVENLABS_RAW_MUTATION_ARGUMENTS[tool]!,
   })),
 ]
-
-function resultProblems(tool: string, args: Readonly<Record<string, unknown>>, result: unknown, expectedTarget: string): string[] {
-  if (typeof result !== "object" || result === null || Array.isArray(result)) return ["result is not an object"]
-  const answer = result as Record<string, unknown>
-  const problems: string[] = []
-  const expect = (condition: boolean, message: string) => {
-    if (!condition) problems.push(message)
-  }
-  if (["creative_generate_speech", "creative_generate_image", "creative_generate_video", "creative_edit_image", "creative_transcribe_audio"].includes(tool)) {
-    const takes = tool === "creative_transcribe_audio" ? 1 : Number(args["generations_count"])
-    expect(answer["flow_id"] === expectedTarget, `${tool} answer flow_id differs from the target`)
-    expect(Array.isArray(answer["session_ids"]) && (answer["session_ids"] as unknown[]).length === takes, `${tool} answer session count differs`)
-    expect(Array.isArray(answer["generation_links"]) && (answer["generation_links"] as unknown[]).length === takes, `${tool} answer link count differs`)
-    const summary = answer["summary"] as Record<string, unknown> | undefined
-    expect(summary?.["generations_started"] === takes && summary?.["failed"] === 0, `${tool} answer summary differs`)
-  } else if (tool === "creative_design_voice") {
-    expect(answer["generated_voice_id"] === expectedTarget, "voice design answer id differs")
-    expect(Array.isArray(answer["generated_voice_ids"]) && (answer["generated_voice_ids"] as string[])[0] === expectedTarget, "voice design id list differs")
-  } else if (tool === "creative_save_designed_voice") {
-    expect(answer["voice_id"] === expectedTarget, "voice save answer id differs")
-  } else if (tool === "agents_create") {
-    expect(answer["agent_id"] === expectedTarget, "agent create answer id differs")
-  } else if (tool === "agents_update") {
-    expect(answer["agent_id"] === expectedTarget, "agent update answer id differs")
-    expect(answer["name"] === (args["name"] ?? null), "agent update answer name differs from the call")
-  } else if (tool === "agents_add_triage_ticket_comment") {
-    expect(answer["issue_id"] === expectedTarget, "ticket comment answer ticket differs")
-  } else if (tool === "agents_attach_kb_document") {
-    expect(answer["agent_id"] === args["agent_id"] && answer["document_id"] === args["document_id"], "kb attach answer differs from the call")
-  } else if (tool === "agents_cancel_batch_call") {
-    expect(answer["batch_id"] === expectedTarget && answer["status"] === "cancelled", "batch cancel answer differs")
-  } else if (tool === "agents_run_tests" || tool === "agents_run_attached_tests") {
-    expect(answer["status"] === "started", `${tool} answer did not start`)
-    expect(Array.isArray(answer["test_run_ids"]) && (answer["test_run_ids"] as string[])[0] === expectedTarget, `${tool} answer id differs`)
-  } else {
-    expect(answer["ok"] === true, `${tool} answer lacks ok`)
-    if (ELEVENLABS_MCP_CLASSES[tool] === "delete") expect(answer["deleted"] === true, `${tool} delete answer lacks deleted`)
-    expect(JSON.stringify(answer).includes(JSON.stringify(expectedTarget)), `${tool} answer does not name its changed target ${expectedTarget}`)
-  }
-  return problems
-}
 
 function readArgumentsFor(tool: string): Record<string, unknown> {
   if (tool === "agents_get") return { agent_id: "agent_1", fields: ["platform_settings.privacy"] }
@@ -279,7 +253,6 @@ function expectedReadAnswer(tool: string, args: Readonly<Record<string, unknown>
     agents_get_tool: ["tools", "tool_id", "tool_1"],
     agents_get_branch: ["branches", "branch_id", "fixture_branch"],
     agents_get_procedure: ["procedures", "procedure_id", "procedure_1"],
-    agents_get_procedure_draft: ["procedures", "procedure_id", "procedure_1"],
     agents_get_mcp_server: ["mcp_servers", "mcp_server_id", "mcp_server_1"],
     agents_get_phone_number: ["phone_numbers", "phone_number_id", "phone_number_1"],
     agents_get_pronunciation_dictionary: ["pronunciation_dictionaries", "pronunciation_dictionary_id", "dictionary_1"],
@@ -293,6 +266,10 @@ function expectedReadAnswer(tool: string, args: Readonly<Record<string, unknown>
   if (tool in getShapes) {
     const [kind, key, fallback] = getShapes[tool]!
     return resource(kind, key, fallback)
+  }
+  if (tool === "agents_get_procedure_draft") {
+    const procedure = resource("procedures", "procedure_id", "procedure_1")
+    return copy(procedure["draft"] ?? null)
   }
   if (tool === "agents_get_batch_call") return copy(account.batches[typeof args["batch_id"] === "string" ? args["batch_id"] : "batch_1"])
   if (tool === "agents_get_kb_document") {
@@ -393,6 +370,24 @@ function wrongValue(value: unknown): unknown {
   if (Array.isArray(value)) return "wrong-type"
   if (typeof value === "object" && value !== null) return "wrong-type"
   return 1
+}
+
+function frozenExact(value: unknown, active = new Set<object>()): boolean {
+  if (value === null || typeof value !== "object") return ["string", "boolean"].includes(typeof value) || value === null || Number.isFinite(value as number)
+  if (!Object.isFrozen(value) || active.has(value)) return false
+  const array = Array.isArray(value)
+  const keys = Reflect.ownKeys(value)
+  if (array ? Object.getPrototypeOf(value) !== Array.prototype || keys.length !== (value as unknown[]).length + 1 : ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return false
+  active.add(value)
+  const ok = keys.every((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || descriptor.configurable || !("value" in descriptor) || descriptor.writable) return false
+    if (array && key === "length") return !descriptor.enumerable
+    if (array && (!/^(0|[1-9]\d*)$/.test(String(key)) || Number(key) >= (value as unknown[]).length)) return false
+    return typeof key === "string" && descriptor.enumerable && frozenExact(descriptor.value, active)
+  })
+  active.delete(value)
+  return ok
 }
 
 describe("the programmatic ElevenLabs syntheticProviderFixture", () => {
@@ -509,6 +504,225 @@ describe("the programmatic ElevenLabs syntheticProviderFixture", () => {
     expect(Object.isFrozen(injected.expectedEffects["commit_speech_generate"])).toBe(true)
     expect(Object.isFrozen(injected.expectedEffects["commit_speech_generate"]?.state)).toBe(true)
     expect(JSON.stringify(elevenlabsSyntheticFixture.expectedEffects)).toBe(JSON.stringify(ELEVENLABS_EXPECTED_EFFECTS))
+
+    let getters = 0
+    const rejectFactory = (mutate: (value: SyntheticProviderFixture) => unknown, message: RegExp) => {
+      expect(() =>
+        createFixture((spec) => {
+          const value = syntheticProviderFixture(spec)
+          const copy = (mutate(value) ?? value) as SyntheticProviderFixture
+          return Object.freeze(copy)
+        }),
+      ).toThrow(message)
+    }
+    rejectFactory((value) => ({ ...value, uncertain: { method: "unexpected_method" } }), /uncertain|frozen/)
+    rejectFactory((value) => {
+      const copy = { ...value }
+      Object.defineProperty(copy, "uncertain", { value: Object.freeze({ method: "extra" }) })
+      return copy
+    }, /enumerable|uncertain/)
+    rejectFactory((value) => ({ ...value, extra: null }), /unexpected extra/)
+    rejectFactory((value) => {
+      const copy = { ...value }
+      Object.defineProperty(copy, Symbol("extra"), { value: true })
+      return copy
+    }, /symbol/)
+    rejectFactory((value) => ({ ...value, uncertain: undefined }), /JSON value|uncertain/)
+    rejectFactory((value) => ({ ...value, state: { ...value.state } }), /must be frozen/)
+    rejectFactory((value) => ({ ...value, inputs: Object.freeze({ ...value.inputs, extra: undefined }) }), /must be a JSON value/)
+    rejectFactory((value) => {
+      const copy = { ...value }
+      Object.defineProperty(copy, "plugin", {
+        get() {
+          getters += 1
+          return manifest.plugin.name
+        },
+        enumerable: true,
+      })
+      return copy
+    }, /data property/)
+    expect(getters, "descriptor validation never invokes an accessor").toBe(0)
+    rejectFactory((value) => ({ ...value, accounts: null }), /changed the fixture accounts/)
+    rejectFactory((value) => ({ ...value, accounts: Object.freeze(Object.assign([...value.accounts], { unexpected: true })) }), /dense array/)
+    rejectFactory((value) => ({ ...value, accounts: Object.freeze(Array(value.accounts.length)) }), /dense array/)
+    rejectFactory((value) => ({ ...value, options: Object.freeze({ unrelated: true }) }), /changed the fixture options/)
+    rejectFactory((value) => ({ ...value, mcpStatus: Object.freeze({ unrelated: true }) }), /changed the fixture mcpStatus/)
+    rejectFactory((value) => ({ ...value, kind: "replacement" }), /not a synthetic provider fixture/)
+
+    const freezeDeep = <T>(value: T): T => {
+      if (value !== null && typeof value === "object") {
+        for (const child of Object.values(value as Record<string, unknown>)) freezeDeep(child)
+        Object.freeze(value)
+      }
+      return value
+    }
+    const withNewerFields = (spec: SyntheticProviderFixtureSpec) => {
+      const base = syntheticProviderFixture(spec)
+      const record = spec as unknown as Record<string, unknown>
+      return Object.freeze({
+        ...base,
+        options: freezeDeep(structuredClone(record["options"] ?? {})),
+        mcpStatus: freezeDeep(structuredClone(record["mcpStatus"] ?? {})),
+      }) as SyntheticProviderFixture
+    }
+    const newerDefault = createFixture(withNewerFields)
+    expect(frozenExact(newerDefault)).toBe(true)
+    expect((newerDefault as unknown as Record<string, unknown>)["options"]).toEqual({})
+    expect((newerDefault as unknown as Record<string, unknown>)["mcpStatus"]).toEqual({})
+    const newerWithControls = createFixture(withNewerFields, {
+      options: { mediaRoot: "/tmp/elevenlabs-fixture-newer" },
+      mcpStatus: { "elevenlabs-work": { status: "connected" } },
+    })
+    expect(frozenExact(newerWithControls)).toBe(true)
+    expect((newerWithControls as unknown as Record<string, unknown>)["options"]).toEqual({ mediaRoot: "/tmp/elevenlabs-fixture-newer" })
+    expect((newerWithControls as unknown as Record<string, unknown>)["mcpStatus"]).toEqual({ "elevenlabs-work": { status: "connected" } })
+  })
+
+  test("the factory returns exact frozen descriptors and separate clean and instrumented kits expose the real adapters", async () => {
+    const root = mkdtempSync(join(tmpdir(), "elevenlabs-fixture-kits-"))
+    try {
+      const source = dirname(fileURLToPath(import.meta.resolve("@we-the-rebel-alliance/plugin-contract/conformance")))
+      const loadKit = async (name: string, instrument: boolean) => {
+        const directory = join(root, name)
+        cpSync(source, directory, { recursive: true })
+        writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }))
+        const chunks = join(directory, "chunks")
+        const files = readdirSync(chunks)
+          .filter((entry) => entry.endsWith(".js"))
+          .map((entry) => join(chunks, entry))
+        const entries = files.filter((entry) => readFileSync(entry, "utf8").includes("function serializeSyntheticFixture("))
+        expect(entries).toHaveLength(1)
+        if (instrument) appendFileSync(entries[0]!, "\nexport { serializeSyntheticFixture as observeRealFixture }\n")
+        const mod = (await import(`${pathToFileURL(join(directory, "conformance.js")).href}?kit=${name}`)) as {
+          syntheticProviderFixture: typeof syntheticProviderFixture
+          isTrustedSyntheticFixture: typeof isTrustedSyntheticFixture
+        }
+        const observerModule = instrument
+          ? ((await import(pathToFileURL(entries[0]!).href)) as {
+              observeRealFixture?: (fixture: SyntheticProviderFixture) => {
+                readonly serialized: Record<string, unknown>
+                readonly adapters: { readonly fetch?: SyntheticProviderFixtureSpec["fetch"]; readonly answerAsk?: SyntheticProviderFixtureSpec["answerAsk"]; readonly mcpCall?: NonNullable<NonNullable<SyntheticProviderFixtureSpec["mcp"]>["call"]> }
+              }
+            })
+          : undefined
+        return { mod, observe: observerModule?.observeRealFixture }
+      }
+      const clean = await loadKit("clean", false)
+      const probe = await loadKit("probe", true)
+      expect(clean.mod.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      expect(probe.mod.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      expect(probe.observe).toBeTypeOf("function")
+
+      const pinned = createFixture()
+      expect(isTrustedSyntheticFixture(pinned)).toBe(true)
+      expect(frozenExact(pinned)).toBe(true)
+      let calls = 0
+      let declared: { options: Record<string, unknown>; mcpStatus: Record<string, unknown> } | undefined
+      const captured = createFixture(function capture(spec) {
+        expect(arguments.length).toBe(1)
+        calls += 1
+        declared = structuredClone({
+          options: (spec as unknown as Record<string, unknown>)["options"] ?? {},
+          mcpStatus: (spec as unknown as Record<string, unknown>)["mcpStatus"] ?? {},
+        }) as { options: Record<string, unknown>; mcpStatus: Record<string, unknown> }
+        return clean.mod.syntheticProviderFixture(spec)
+      })
+      expect(calls).toBe(1)
+      expect(declared).toEqual({ options: {}, mcpStatus: {} })
+      expect(clean.mod.isTrustedSyntheticFixture(captured)).toBe(true)
+      expect(isTrustedSyntheticFixture(captured)).toBe(false)
+      expect(frozenExact(captured)).toBe(true)
+      expect(isDeepStrictEqual(captured, pinned)).toBe(true)
+
+      for (const kit of [clean, probe]) {
+        const foreign = createFixture(kit.mod.syntheticProviderFixture)
+        expect(kit.mod.isTrustedSyntheticFixture(foreign)).toBe(true)
+        expect(isTrustedSyntheticFixture(foreign)).toBe(false)
+        expect(frozenExact(foreign)).toBe(true)
+        expect(isDeepStrictEqual(foreign, pinned)).toBe(true)
+      }
+
+      const observedFixture = createFixture(probe.mod.syntheticProviderFixture)
+      const observed = probe.observe!(observedFixture)
+      expect(observed.serialized["plugin"]).toBe(manifest.plugin.name)
+      expect(observed.serialized["mcpTools"]).toEqual(callbacks.spec.mcp?.tools)
+      expect(observed.serialized).toMatchObject({ hasFetch: true, hasAnswerAsk: true, hasMcp: true, hasMcpCall: true })
+      expect(observed.serialized["accounts"]).toEqual(observedFixture.accounts)
+      expect(observed.serialized["state"]).toEqual(observedFixture.state)
+      expect(observed.serialized["inputs"]).toEqual(observedFixture.inputs)
+      expect(observed.serialized["expectedEffects"]).toEqual(observedFixture.expectedEffects)
+      expect(observed.adapters.fetch).toBe(callbacks.fetchCall)
+      expect(observed.adapters.answerAsk).toBe(callbacks.askCall)
+      expect(observed.adapters.mcpCall).toBe(callbacks.mcpCall)
+
+      // Exercise the actual returned adapters, not only the module exports.
+      const state = createFixtureState()
+      const observedEffects: SyntheticEffectInput[] = []
+      const omcp = observed.adapters.mcpCall
+      if (omcp === undefined) throw new Error("the observed fixture has no MCP adapter")
+      const observedArgs = ELEVENLABS_RAW_MUTATION_ARGUMENTS["agents_update"]!
+      const observedAnswer = await omcp(
+        { server: "elevenlabs-work", account: "work", tool: "agents_update", arguments: observedArgs },
+        {
+          state: state as unknown as Record<string, unknown>,
+          account: "work",
+          credentials: { ...ELEVENLABS_FIXTURE_CREDENTIALS },
+          recordEffect: (effect) => observedEffects.push(effect),
+        },
+      )
+      expect(observedAnswer).toEqual(ELEVENLABS_EXPECTED_RESPONSES["mcp:agents_update"])
+      expect(state.accounts.work.agents["agent_1"]).toMatchObject({ name: "Raw triage v3", tags: ["raw"] })
+      expect(observedEffects).toEqual([
+        { operation: "elevenlabs.agents_update", account: "work", target: "agent_1", detail: { tool: "agents_update", account: "work" } },
+      ])
+      expect(await observed.adapters.answerAsk?.({ action: "elevenlabs.commit_agent_update", resources: ["*"], probe: "refusal" })).toBe("deny")
+      const badFetchState = createFixtureState()
+      let refusedFetch = false
+      try {
+        await observed.adapters.fetch?.(
+          { url: "https://synthetic.invalid/unknown_probe", method: "POST", headers: {}, body: "{}", json: {}, account: "work" },
+          {
+            state: badFetchState as unknown as Record<string, unknown>,
+            account: "work",
+            credentials: { ...ELEVENLABS_FIXTURE_CREDENTIALS },
+            recordEffect: () => undefined,
+          },
+        )
+      } catch {
+        refusedFetch = true
+      }
+      expect(refusedFetch).toBe(true)
+      expect(badFetchState).toEqual(createFixtureState())
+
+      // Private substitutions leave the public fixture exact but the combined observation fails.
+      const substitutions: Record<string, (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixtureSpec> = {
+        fetch: (spec) => ({ ...spec, fetch: () => ({ status: 200, body: {} }) }),
+        answerAsk: (spec) => ({ ...spec, answerAsk: () => "approve" }),
+        mcpCall: (spec) => ({ ...spec, mcp: { ...spec.mcp, tools: spec.mcp?.tools ?? [], call: () => null } }),
+        tools: (spec) => ({ ...spec, mcp: { ...spec.mcp, tools: [] } }),
+      }
+      for (const [name, substitute] of Object.entries(substitutions)) {
+        let original: { readonly adapters: Record<string, unknown>; readonly serialized: Record<string, unknown> } | undefined
+        const substituted = createFixture((spec) => {
+          const mcpTools = structuredClone(spec.mcp?.tools ?? [])
+          const adapters = { fetch: spec.fetch, answerAsk: spec.answerAsk, mcpCall: spec.mcp?.call }
+          const serialized = { mcpTools }
+          const built = probe.mod.syntheticProviderFixture(substitute(spec))
+          original = { adapters, serialized }
+          return built
+        })
+        expect(isTrustedSyntheticFixture(substituted)).toBe(false)
+        const seen = probe.observe!(substituted)
+        if (original === undefined) throw new Error("the instrumented factory was not called")
+        if (name === "tools") {
+          expect(isDeepStrictEqual(seen.serialized["mcpTools"], original.serialized["mcpTools"])).toBe(false)
+        } else {
+          expect(isDeepStrictEqual(seen.adapters[name as keyof typeof seen.adapters], original.adapters[name])).toBe(false)
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   test("newer-kit controls stay opt-in, reject authority fields and validate controlled MCP status", () => {
@@ -592,7 +806,8 @@ describe("the programmatic ElevenLabs syntheticProviderFixture", () => {
       expect(canonicalJson(call.state), `${entry.label} changed no real state`).not.toBe(canonicalJson(before))
       expect(call.effects, entry.label).toHaveLength(1)
       expect(canonicalJson(call.state.accounts.personal), `${entry.label} personal isolation`).toBe(canonicalJson(before.accounts.personal))
-      expect(resultProblems(entry.tool, entry.args, call.result, expected!.target), entry.label).toEqual([])
+      expect(ELEVENLABS_EXPECTED_RESPONSES[entry.expectedKey], `${entry.label} authored response`).toBeDefined()
+      expect(canonicalJson(call.result), `${entry.label} exact independent response`).toBe(canonicalJson(ELEVENLABS_EXPECTED_RESPONSES[entry.expectedKey]))
     }
     expect(callbacks.attempts.length - startedAttempts, "one recorded callback attempt per mutation").toBe(adapterCases.length)
     expect(JSON.stringify(ELEVENLABS_EXPECTED_EFFECTS), "the expected effects table is unchanged after calls").toBe(expectedEffectsBefore)
@@ -639,6 +854,22 @@ describe("the programmatic ElevenLabs syntheticProviderFixture", () => {
     expect((await callAdapter("creative_list_voices", { search: "Fixture" })).result).toMatchObject({ voices: [expect.objectContaining({ voice_id: "voice_announcer" }), expect.objectContaining({ voice_id: "voice_custom" })], has_more: false })
     expect((await callAdapter("agents_list_knowledge_base", { search: "FAQ" })).result).toMatchObject({ documents: [expect.objectContaining({ documentation_id: "doc_faq" })], has_more: false })
     expect((await callAdapter("agents_get", { agent_id: "agent_1", fields: ["platform_settings.privacy"] })).result).toMatchObject({ agent_id: "agent_1", platform_settings: { privacy: { retention_days: 730 } } })
+
+    for (const [tool, invalidArguments, message] of [
+      ["agents_get_test", { test_id: [] }, /test_id must be a non-empty string/],
+      ["agents_get_test_run", { limit: null }, /limit must be a positive integer/],
+      ["agents_list_conversations", { page_size: null }, /page_size must be an integer/],
+      ["agents_list", { archived: "yes" }, /archived must be a boolean/],
+      ["agents_get", { agent_id: "agent_1", fields: [] }, /fields must be a non-empty list/],
+    ] as const) {
+      const invalidState = createFixtureState()
+      const snapshot = structuredClone(invalidState)
+      const invalidRead = await attemptAdapter(tool, invalidArguments, { state: invalidState })
+      expect(invalidRead.ok, `${tool} invalid arguments`).toBe(false)
+      expect(invalidRead.error, tool).toMatch(message)
+      expect(invalidRead.effects, tool).toEqual([])
+      expect(canonicalJson(invalidState), `${tool} invalid read mutated state`).toBe(canonicalJson(snapshot))
+    }
   })
 
   test("rejects unknown extra arguments, wrong aliases, foreign servers, malformed calls and wrong payloads before any effect", async () => {
@@ -771,15 +1002,79 @@ describe("the programmatic ElevenLabs syntheticProviderFixture", () => {
     expect(missingDetach.effects).toEqual([])
     expect(canonicalJson(missingDetachState)).toBe(canonicalJson(initial))
 
+    // Nested argument shapes and target references validate before any mutation.
+    const nestedState = createFixtureState()
+    const nested = await attemptAdapter("agents_add_pronunciation_dictionary_rules", { pronunciation_dictionary_id: "dictionary_1", rules: [{ word: "fixture" }] }, { state: nestedState })
+    expect(nested.ok).toBe(false)
+    expect(nested.error).toMatch(/invalid agents_add_pronunciation_dictionary_rules fixture call/)
+    expect(nested.effects).toEqual([])
+    expect(canonicalJson(nestedState)).toBe(canonicalJson(initial))
+
+    const deploymentState = createFixtureState()
+    const missingBranch = await attemptAdapter("agents_create_deployment", { agent_id: "agent_1", branch_id: "missing_branch" }, { state: deploymentState })
+    expect(missingBranch.ok).toBe(false)
+    expect(missingBranch.error).toMatch(/has no branches missing_branch/)
+    expect(missingBranch.effects).toEqual([])
+    expect(canonicalJson(deploymentState)).toBe(canonicalJson(initial))
+
+    // Deleting a procedure draft leaves the procedure itself, and KB text stores its text.
+    const draftState = createFixtureState()
+    const draftDeleted = await callAdapter("agents_delete_procedure_draft", { agent_id: "agent_1", procedure_id: "procedure_1" }, { state: draftState })
+    expect(draftDeleted.result).toEqual({ ok: true, procedure_id: "procedure_1", deleted: true })
+    expect(draftState.accounts.work.resources["procedures"]?.["procedure_1"]).toEqual({
+      procedure_id: "procedure_1",
+      agent_id: "agent_1",
+      name: "Fixture procedure",
+      visibility: "private",
+    })
+    const draftRead = await attemptAdapter("agents_get_procedure_draft", { procedure_id: "procedure_1" }, { state: draftState })
+    expect(draftRead.ok).toBe(false)
+    expect(draftRead.error).toMatch(/has no draft/)
+    const textState = createFixtureState()
+    const textCreated = await callAdapter("agents_create_kb_text", { agent_id: "agent_1", name: "Fixture text", text: "Synthetic knowledge text" }, { state: textState })
+    expect(textCreated.result).toEqual({ ok: true, documentation_id: "doc_3", agent_id: "agent_1" })
+    expect(textState.accounts.work.documents.find((entry) => entry.documentation_id === "doc_3")).toEqual({
+      documentation_id: "doc_3",
+      name: "Fixture text",
+      type: "text",
+      created_at_unix_secs: 1_795_000_000,
+      text: "Synthetic knowledge text",
+    })
+
+    // Malformed raw calls are recorded complete, in order, before callback validation.
+    const malformedState = createFixtureState()
+    const nullServer = await attemptAdapter("agents_list", {}, { state: malformedState, server: null, callAccount: "work", contextAccount: "work" })
+    expect(nullServer.ok).toBe(false)
+    const nullAccount = await attemptAdapter("agents_list", {}, { state: malformedState, server: "elevenlabs-work", callAccount: null, contextAccount: "work" })
+    expect(nullAccount.ok).toBe(false)
+    const extraCall = await attemptAdapter("agents_list", {}, { state: malformedState, extraCallKey: "__rogue" })
+    expect(extraCall.ok).toBe(false)
+    const nullBody = await attemptAdapter("agents_add_triage_ticket_comment", { issue_id: "ticket_2", body: null }, { state: malformedState })
+    expect(nullBody.ok).toBe(false)
+    const validBodyState = createFixtureState()
+    const validBody = await callAdapter("agents_add_triage_ticket_comment", { issue_id: "ticket_2", body: { comment: "  Exact body comment  " } }, { state: validBodyState })
+    expect(validBody.result).toEqual({ issue_id: "ticket_2", comment: "  Exact body comment  " })
+    expect(validBodyState.accounts.work.tickets["ticket_2"]?.comments).toEqual(["  Exact body comment  "])
+
     const recorded = callbacks.attempts.slice(startedAt)
-    expect(recorded.map((entry) => ({ tool: entry.tool, ok: entry.ok, effects: entry.effects }))).toEqual([
-      { tool: "creative_delete_brand_kit_item", ok: false, effects: 0 },
-      { tool: "agents_bulk_delete_knowledge_base", ok: false, effects: 0 },
-      { tool: "agents_delete", ok: true, effects: 1 },
-      { tool: "agents_list", ok: true, effects: 0 },
-      { tool: "agents_update", ok: false, effects: 0 },
-      { tool: "agents_delete_kb_document", ok: false, effects: 0 },
-      { tool: "agents_detach_test", ok: false, effects: 0 },
+    expect(recorded.map((entry) => ({ request: entry.request, contextAccount: entry.contextAccount, ok: entry.ok, effects: entry.effects }))).toEqual([
+      { request: { server: "elevenlabs-work", account: "work", tool: "creative_delete_brand_kit_item", arguments: { brand_kit_id: "brand_kit_1", item_id: "missing_item" } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_bulk_delete_knowledge_base", arguments: { document_ids: ["missing_doc"] } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_delete", arguments: { agent_id: "agent_2" } }, contextAccount: "work", ok: true, effects: 1 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_list", arguments: { archived: false } }, contextAccount: "work", ok: true, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_update", arguments: { agent_id: "agent_2", name: "Should fail", tags: ["x"] } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_delete_kb_document", arguments: { agent_id: "agent_1", document_id: "missing_doc" } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_detach_test", arguments: { agent_id: "agent_1", test_id: "test_2" } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_add_pronunciation_dictionary_rules", arguments: { pronunciation_dictionary_id: "dictionary_1", rules: [{ word: "fixture" }] } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_create_deployment", arguments: { agent_id: "agent_1", branch_id: "missing_branch" } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_delete_procedure_draft", arguments: { agent_id: "agent_1", procedure_id: "procedure_1" } }, contextAccount: "work", ok: true, effects: 1 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_get_procedure_draft", arguments: { procedure_id: "procedure_1" } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_create_kb_text", arguments: { agent_id: "agent_1", name: "Fixture text", text: "Synthetic knowledge text" } }, contextAccount: "work", ok: true, effects: 1 },
+      { request: { server: null, account: "work", tool: "agents_list", arguments: {} }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: null, tool: "agents_list", arguments: {} }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_list", arguments: {}, __rogue: "sentinel" }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_add_triage_ticket_comment", arguments: { issue_id: "ticket_2", body: null } }, contextAccount: "work", ok: false, effects: 0 },
+      { request: { server: "elevenlabs-work", account: "work", tool: "agents_add_triage_ticket_comment", arguments: { issue_id: "ticket_2", body: { comment: "  Exact body comment  " } } }, contextAccount: "work", ok: true, effects: 1 },
     ])
     expect(recorded.filter((entry) => !entry.ok).every((entry) => typeof entry.error === "string" && entry.error.startsWith("UNAVAILABLE:"))).toBe(true)
   })
