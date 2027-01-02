@@ -246,10 +246,11 @@ describe("the release version", () => {
 })
 
 describe("the CI workflows", () => {
-  // Every reusable workflow except the release runs from master, so a reviewed fix reaches every caller. The release
-  // workflow pins one commit, because a release is cut from exactly the workflow that was reviewed.
+  // The plugin CI runs from master, so a reviewed fix reaches every caller. The repository check v2 and the release
+  // workflow pin one reviewed commit, and the repository check enables the shared site asset and llms checks.
   const reusable = (name: string): string =>
     `we-the-rebel-alliance/.github/.github/workflows/${name}@master`
+  const REPOSITORY_PIN = "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1"
   const RELEASE = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 
   test("the required ci check runs always and fails unless every job succeeded", () => {
@@ -280,8 +281,16 @@ describe("the CI workflows", () => {
 
   test("the repo-check job calls the reusable repository check as a plugin", () => {
     const { jobs } = workflow(".github/workflows/ci.yml")
-    expect(jobs["repo-check"]?.uses).toBe(reusable("reusable-repository-check.yml"))
-    expect(jobs["repo-check"]?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
+    expect(jobs["repo-check"]?.uses).toBe(
+      `we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@${REPOSITORY_PIN}`,
+    )
+    expect(jobs["repo-check"]?.with).toEqual({
+      runner: "boxd-public",
+      kind: "plugin",
+      scripts_ref: REPOSITORY_PIN,
+      check_site_assets: true,
+      check_llms: true,
+    })
     expect(jobs["repo-check"]?.["runs-on"]).toBeUndefined()
   })
 

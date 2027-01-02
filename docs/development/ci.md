@@ -15,7 +15,7 @@ fails unless every one of them succeeded, so a skipped job can never pass the re
 | `pack` | the pack test: build and install the tarball in a temporary project |
 | `docs` | `mkdocs build --strict`, then the typeface proof: the built site carries the four OpenMono faces and the two Inter faces, each with its licence, sets code in OpenMono and text in Inter, and asks no font host |
 | `brand` | `scripts/brand-check.mjs`: no product brand in a tracked path or text, proved by its own `--self-test` |
-| `repo-check` | the organisation's reusable repository check, called from `master` as `kind: plugin`: the README managed header, the `AGENTS.md` baseline, the house style, the workflow pins and the docs faces |
+| `repo-check` | the organisation's reusable repository check v2, pinned to one reviewed commit with `scripts_ref` and the site asset and llms checks enabled, run as `kind: plugin`: the README managed header, the `AGENTS.md` baseline, the house style, the workflow pins and the docs faces |
 | `ci` | the aggregate: fails unless `plugin`, `host`, `pack`, `docs`, `brand` and `repo-check` all succeeded |
 
 The gate is the same one a person runs locally with `npm ci --ignore-scripts && npm run check`; see
